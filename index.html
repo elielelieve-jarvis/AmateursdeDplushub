@@ -15,10 +15,15 @@
   <section id="screen-login" class="screen active">
     <div class="card login-card">
       <div class="login-hero">
-        <img src="./logo.jpg" alt="Amateurs de D+" class="hub-logo" onerror="this.style.display='none'" />
+        <img
+          src="./logo.jpg"
+          alt="Amateurs de D+"
+          class="hub-logo"
+          onerror="if(!this.dataset.f){this.dataset.f=1;this.src='./LOGO A+ png.jpg';}else{this.style.display='none';}"
+        />
         <div class="badge">MULTIJOUEUR TEMPS RÉEL</div>
         <h1 class="neon-title">AMATEURS DE <span>D+ HUB</span></h1>
-        <p class="subtitle">Crée ta tête, choisis ton blase et rejoins le vocal.</p>
+        <p class="subtitle">Fabrique l'abomination la plus cringe possible et rejoins le vocal.</p>
       </div>
 
       <form id="login-form">
@@ -43,10 +48,10 @@
           <button type="button" class="color-dot" data-color="#8b5cf6" style="--c:#8b5cf6" title="Indigo Nuit"></button>
         </div>
 
-        <!-- STUDIO AVATAR (MASCOTTE OU DESSIN) -->
+        <!-- STUDIO AVATAR -->
         <div class="avatar-studio">
           <div class="studio-tabs">
-            <button type="button" class="studio-tab active" data-tab="mascot">😎 Mascotte rapide</button>
+            <button type="button" class="studio-tab active" data-tab="mascot">💀 Mascotte Brainrot</button>
             <button type="button" class="studio-tab" data-tab="draw">✏️ Dessin libre</button>
           </div>
 
@@ -54,7 +59,7 @@
           <div id="panel-mascot" class="studio-panel active">
             <div class="mascot-preview-col">
               <canvas id="mascot-canvas" width="160" height="160"></canvas>
-              <button type="button" id="btn-random-mascot" class="btn-ghost btn-mini">🎲 Aléatoire</button>
+              <button type="button" id="btn-random-mascot" class="btn-ghost btn-mini">🎲 Cringe aléatoire</button>
             </div>
             <div class="mascot-controls">
               <div class="ctrl-row">
@@ -64,12 +69,12 @@
               </div>
               <div class="ctrl-row">
                 <button type="button" class="ctrl-arrow" data-part="hair" data-dir="-1">◀</button>
-                <span class="ctrl-label">Tête : <strong id="lbl-hair"></strong></span>
+                <span class="ctrl-label">Crâne : <strong id="lbl-hair"></strong></span>
                 <button type="button" class="ctrl-arrow" data-part="hair" data-dir="1">▶</button>
               </div>
               <div class="ctrl-row">
                 <button type="button" class="ctrl-arrow" data-part="eyes" data-dir="-1">◀</button>
-                <span class="ctrl-label">Yeux : <strong id="lbl-eyes"></strong></span>
+                <span class="ctrl-label">Regard : <strong id="lbl-eyes"></strong></span>
                 <button type="button" class="ctrl-arrow" data-part="eyes" data-dir="1">▶</button>
               </div>
               <div class="ctrl-row">
@@ -91,7 +96,7 @@
                 <button type="button" class="draw-swatch" data-dcolor="#ff006e" style="--dc:#ff006e"></button>
                 <button type="button" class="draw-swatch" data-dcolor="#00d4ff" style="--dc:#00d4ff"></button>
                 <button type="button" class="draw-swatch" data-dcolor="#6366f1" style="--dc:#6366f1"></button>
-                <button type="button" class="draw-swatch" data-dcolor="#10b981" style="--dc:#10b981"></button>
+                <button type="button" class="draw-swatch" data-dcolor="#84cc16" style="--dc:#84cc16"></button>
                 <button type="button" class="draw-swatch" data-dcolor="#0b0d18" style="--dc:#0b0d18" title="Gomme"></button>
               </div>
               <div class="draw-actions">
@@ -116,9 +121,19 @@
   <section id="screen-lobby" class="screen">
     <header class="topbar">
       <div class="brand">
-        <img src="./logo.jpg" alt="A+" class="topbar-logo" onerror="this.style.display='none'" />
-        <span class="pulse-dot"></span>
-        <span>SALON : <strong id="display-room">DPLUS</strong></span>
+        <div class="topbar-logo-wrap">
+          <img
+            src="./logo.jpg"
+            alt="A+"
+            class="topbar-logo"
+            onerror="if(!this.dataset.f){this.dataset.f=1;this.src='./LOGO A+ png.jpg';}else{this.parentElement.style.display='none';}"
+          />
+          <span class="pulse-dot" title="Connecté en temps réel"></span>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">AMATEURS DE D+</span>
+          <span class="brand-room">SALON : <strong id="display-room">DPLUS</strong></span>
+        </div>
       </div>
       <div class="topbar-right">
         <span id="host-status-badge" class="role-badge">JOUEUR</span>
@@ -147,8 +162,15 @@
   <section id="screen-game" class="screen">
     <header class="topbar">
       <div class="brand">
-        <img src="./logo.jpg" alt="A+" class="topbar-logo" onerror="this.style.display='none'" />
-        <span class="pulse-dot"></span>
+        <div class="topbar-logo-wrap">
+          <img
+            src="./logo.jpg"
+            alt="A+"
+            class="topbar-logo"
+            onerror="if(!this.dataset.f){this.dataset.f=1;this.src='./LOGO A+ png.jpg';}else{this.parentElement.style.display='none';}"
+          />
+          <span class="pulse-dot" title="Connecté en temps réel"></span>
+        </div>
         <strong id="active-game-title">JEU</strong>
       </div>
       <div class="topbar-right">
