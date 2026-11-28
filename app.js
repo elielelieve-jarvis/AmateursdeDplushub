@@ -55,47 +55,53 @@ const GAMES_CATALOG = [
   }
 ];
 
-// --- OPTIONS DE LA MASCOTTE ---
+// --- PANOPLIE BRAINROT / CRINGE ---
 const MASCOT_PARTS = {
   skin: [
-    { name: "Clair", fill: "#f6c9a0", shade: "#e0a575" },
-    { name: "Hâlé", fill: "#d99b66", shade: "#b87a46" },
-    { name: "Foncé", fill: "#8d5524", shade: "#6b3e17" },
+    { name: "Humain", fill: "#f6c9a0", shade: "#dc9d6b" },
+    { name: "Coup de soleil", fill: "#ff6b6b", shade: "#c92a2a" },
+    { name: "Shrek Toxic", fill: "#84cc16", shade: "#4d7c0f" },
+    { name: "Marron Caca", fill: "#854d0e", shade: "#573207" },
+    { name: "Cadavre", fill: "#cbd5e1", shade: "#64748b" },
+    { name: "Jaunisse", fill: "#facc15", shade: "#ca8a04" },
     { name: "Glacier", fill: "#38bdf8", shade: "#0284c7" },
-    { name: "Soleil", fill: "#fb923c", shade: "#ea580c" },
-    { name: "Alien", fill: "#4ade80", shade: "#16a34a" },
-    { name: "Fantôme", fill: "#e2e8f0", shade: "#94a3b8" },
     { name: "Néon", fill: "#c084fc", shade: "#7e22ce" }
   ],
   hair: [
-    { name: "Casquette D+" },
+    { name: "Chauve Brillant" },
+    { name: "Calvitie Stade 4" },
+    { name: "Étron sur le crâne" },
+    { name: "Coupe Brocoli" },
+    { name: "Cône de chantier" },
+    { name: "Casquette A+" },
     { name: "Bonnet Trail" },
-    { name: "Piques" },
     { name: "Crête Punk" },
-    { name: "Bandeau Ninja" },
-    { name: "Coupe Bol" },
-    { name: "Cheveux Longs" },
-    { name: "Chauve" }
+    { name: "Antenne Alien" },
+    { name: "Coupe Bol" }
   ],
   eyes: [
+    { name: "Louche à mort" },
+    { name: "Cyclope Géant" },
+    { name: "Yeux Explosés" },
+    { name: "Zéro QI" },
+    { name: "3 Yeux" },
+    { name: "Chiale sa race" },
     { name: "Lunettes Trail" },
-    { name: "Classiques" },
     { name: "Visière Cyber" },
-    { name: "Masque Ski" },
-    { name: "Rondes" },
     { name: "Vénère" },
-    { name: "Fou" },
-    { name: "Clin d'œil" }
+    { name: "Censuré" }
   ],
   mouth: [
-    { name: "Sourire" },
-    { name: "Moustache" },
-    { name: "Barbe" },
-    { name: "Blasé" },
-    { name: "Langue" },
-    { name: "Choc" },
-    { name: "Maléfique" },
-    { name: "Dent cassée" }
+    { name: "Cul à la bouche" },
+    { name: "Bave Dégueu" },
+    { name: "Dents Pourries" },
+    { name: "Langue Géante" },
+    { name: "Vomi Arc-en-ciel" },
+    { name: "Lèvres Botox" },
+    { name: "Sourire Sigma" },
+    { name: "Moustache Louche" },
+    { name: "Barbe d'Ermite" },
+    { name: "Choc Total" }
   ]
 };
 
@@ -106,18 +112,20 @@ let myColor = localStorage.getItem("dplus_color") || "#fb5607";
 let myAvatar = "";
 let roomCode = localStorage.getItem("dplus_room") || "DPLUS";
 
-let avatarMode = "mascot"; // "mascot" ou "draw"
+let avatarMode = "mascot";
 let mascotState = (() => {
   try {
     const saved = JSON.parse(localStorage.getItem("dplus_mascot"));
-    if (saved && typeof saved.skin === "number") return saved;
+    if (saved && typeof saved.skin === "number") {
+      return {
+        skin: Math.abs(saved.skin) % MASCOT_PARTS.skin.length,
+        hair: Math.abs(saved.hair) % MASCOT_PARTS.hair.length,
+        eyes: Math.abs(saved.eyes) % MASCOT_PARTS.eyes.length,
+        mouth: Math.abs(saved.mouth) % MASCOT_PARTS.mouth.length
+      };
+    }
   } catch {}
-  return {
-    skin: Math.floor(Math.random() * 3),
-    hair: Math.floor(Math.random() * MASCOT_PARTS.hair.length),
-    eyes: Math.floor(Math.random() * MASCOT_PARTS.eyes.length),
-    mouth: Math.floor(Math.random() * MASCOT_PARTS.mouth.length)
-  };
+  return { skin: 0, hair: 0, eyes: 0, mouth: 0 };
 })();
 
 let players = {};
@@ -145,7 +153,6 @@ const elGameTitle = document.getElementById("active-game-title");
 const elGameStage = document.getElementById("game-stage");
 const btnBackLobby = document.getElementById("btn-back-lobby");
 
-// Pré-remplissage depuis le navigateur
 if (myPseudo) inputPseudo.value = myPseudo;
 if (roomCode) inputRoom.value = roomCode;
 
@@ -161,7 +168,7 @@ function showScreen(name) {
 }
 
 // ==========================================
-// STUDIO AVATAR : 1. GÉNÉRATEUR DE MASCOTTE
+// STUDIO AVATAR : 1. GÉNÉRATEUR BRAINROT
 // ==========================================
 const mascotCanvas = document.getElementById("mascot-canvas");
 const mCtx = mascotCanvas.getContext("2d");
@@ -172,7 +179,7 @@ function renderMascot() {
   const H = mascotCanvas.height;
   const skin = MASCOT_PARTS.skin[mascotState.skin];
 
-  // Fond sombre + halo de la couleur néon choisie
+  // Fond sombre + halo néon
   c.clearRect(0, 0, W, H);
   const bg = c.createRadialGradient(W / 2, H / 2, 12, W / 2, H / 2, 95);
   bg.addColorStop(0, myColor + "55");
@@ -180,7 +187,7 @@ function renderMascot() {
   c.fillStyle = bg;
   c.fillRect(0, 0, W, H);
 
-  // Épaules / Maillot D+
+  // Épaules / Maillot
   c.fillStyle = myColor;
   c.beginPath();
   c.ellipse(80, 158, 52, 34, 0, Math.PI, 0);
@@ -192,14 +199,6 @@ function renderMascot() {
   // Cou
   c.fillStyle = skin.shade;
   c.fillRect(68, 114, 24, 20);
-
-  // Cheveux longs (arrière-plan)
-  if (mascotState.hair === 6) {
-    c.fillStyle = "#1e1b4b";
-    c.beginPath();
-    c.roundRect(30, 48, 100, 88, 30);
-    c.fill();
-  }
 
   // Oreilles
   c.fillStyle = skin.shade;
@@ -213,52 +212,78 @@ function renderMascot() {
   c.beginPath();
   c.arc(80, 82, 44, 0, Math.PI * 2);
   c.fill();
-  c.strokeStyle = "rgba(0,0,0,0.28)";
+  c.strokeStyle = "rgba(0,0,0,0.3)";
   c.lineWidth = 3;
   c.stroke();
 
-  // --- BOUCHE / BARBE ---
-  const m = mascotState.mouth;
-  c.strokeStyle = "#18181b";
-  c.fillStyle = "#18181b";
-  c.lineWidth = 3.5;
+  // --- REGARD / YEUX ---
+  const e = mascotState.eyes;
   c.lineCap = "round";
 
-  if (m === 0) { // Sourire
-    c.beginPath(); c.arc(80, 95, 14, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
-  } else if (m === 1) { // Moustache
+  if (e === 0) { // Louche à mort
+    c.fillStyle = "#ffffff";
+    c.strokeStyle = "#111827"; c.lineWidth = 2.5;
+    c.beginPath(); c.arc(62, 76, 12, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.arc(98, 79, 10, 0, Math.PI * 2); c.fill(); c.stroke();
+    // Pupilles qui se rentrent dedans
+    c.fillStyle = "#111827";
+    c.beginPath(); c.arc(70, 73, 4.5, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(91, 82, 4.5, 0, Math.PI * 2); c.fill();
+  } else if (e === 1) { // Cyclope Géant
+    c.fillStyle = "#ffffff";
+    c.strokeStyle = "#111827"; c.lineWidth = 3;
+    c.beginPath(); c.arc(80, 74, 21, 0, Math.PI * 2); c.fill(); c.stroke();
+    // Petites veines rouges
+    c.strokeStyle = "#ef4444"; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(62, 72); c.lineTo(68, 74); c.moveTo(98, 76); c.lineTo(92, 75); c.stroke();
+    // Iris + pupille
+    c.fillStyle = "#00d4ff";
+    c.beginPath(); c.arc(80, 74, 10, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#090b14";
+    c.beginPath(); c.arc(80, 74, 5, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#ffffff";
+    c.beginPath(); c.arc(76, 70, 2.5, 0, Math.PI * 2); c.fill();
+    // Gros monosourcil
+    c.strokeStyle = "#18181b"; c.lineWidth = 5;
+    c.beginPath(); c.moveTo(56, 51); c.quadraticCurveTo(80, 45, 104, 51); c.stroke();
+  } else if (e === 2) { // Yeux Explosés (3h du mat)
+    c.fillStyle = "#fee2e2";
+    c.strokeStyle = "#991b1b"; c.lineWidth = 2.5;
+    c.beginPath(); c.arc(62, 76, 13, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.arc(98, 76, 13, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.strokeStyle = "#ef4444"; c.lineWidth = 1.6;
     c.beginPath();
-    c.moveTo(80, 96); c.quadraticCurveTo(66, 89, 58, 99); c.quadraticCurveTo(70, 103, 80, 99);
-    c.quadraticCurveTo(90, 103, 102, 99); c.quadraticCurveTo(94, 89, 80, 96);
-    c.fill();
-    c.beginPath(); c.moveTo(72, 107); c.lineTo(88, 107); c.stroke();
-  } else if (m === 2) { // Barbe
-    c.fillStyle = "#27272a";
-    c.beginPath(); c.arc(80, 88, 42, 0.12 * Math.PI, 0.88 * Math.PI); c.fill();
-    c.strokeStyle = "#ffffff";
-    c.beginPath(); c.arc(80, 98, 10, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
-  } else if (m === 3) { // Blasé
-    c.beginPath(); c.moveTo(67, 103); c.lineTo(93, 101); c.stroke();
-  } else if (m === 4) { // Langue
-    c.beginPath(); c.arc(80, 96, 13, 0.1 * Math.PI, 0.9 * Math.PI); c.stroke();
-    c.fillStyle = "#ff006e";
-    c.beginPath(); c.ellipse(86, 108, 6, 9, 0.15, 0, Math.PI * 2); c.fill();
-  } else if (m === 5) { // Choc
-    c.beginPath(); c.ellipse(80, 103, 8, 11, 0, 0, Math.PI * 2); c.fill();
-  } else if (m === 6) { // Maléfique
+    c.moveTo(50, 74); c.lineTo(57, 76); c.moveTo(68, 86); c.lineTo(65, 80);
+    c.moveTo(110, 75); c.lineTo(103, 76); c.moveTo(92, 66); c.lineTo(96, 72);
+    c.stroke();
+    c.fillStyle = "#000000";
+    c.beginPath(); c.arc(62, 76, 2.8, 0, Math.PI * 2); c.arc(98, 76, 2.8, 0, Math.PI * 2); c.fill();
+  } else if (e === 3) { // Zéro QI (strabisme divergent + asymétrique)
     c.fillStyle = "#ffffff";
-    c.beginPath(); c.moveTo(64, 98); c.quadraticCurveTo(80, 115, 96, 98); c.closePath(); c.fill(); c.stroke();
-  } else if (m === 7) { // Dent cassée
-    c.fillStyle = "#18181b";
-    c.beginPath(); c.roundRect(66, 97, 28, 14, 6); c.fill();
-    c.fillStyle = "#ffffff";
-    c.fillRect(70, 97, 7, 6);
-    c.fillRect(84, 97, 7, 6);
-  }
-
-  // --- YEUX / LUNETTES ---
-  const e = mascotState.eyes;
-  if (e === 0) { // Lunettes Trail (Pit Viper gradient)
+    c.strokeStyle = "#111827"; c.lineWidth = 2;
+    c.beginPath(); c.arc(58, 72, 10, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.arc(102, 82, 11, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = "#111827";
+    c.beginPath(); c.arc(52, 71, 3.5, 0, Math.PI * 2); c.arc(108, 84, 3.5, 0, Math.PI * 2); c.fill();
+  } else if (e === 4) { // 3 Yeux
+    const drawEye = (x, y, r) => {
+      c.fillStyle = "#ffffff"; c.strokeStyle = "#111827"; c.lineWidth = 2;
+      c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = "#111827";
+      c.beginPath(); c.arc(x, y, r * 0.45, 0, Math.PI * 2); c.fill();
+    };
+    drawEye(62, 79, 8.5);
+    drawEye(98, 79, 8.5);
+    drawEye(80, 58, 9);
+  } else if (e === 5) { // Chiale sa race
+    c.fillStyle = "rgba(0, 212, 255, 0.78)";
+    c.beginPath(); c.roundRect(56, 78, 12, 36, 6); c.roundRect(92, 78, 12, 36, 6); c.fill();
+    c.fillStyle = "#ffffff"; c.strokeStyle = "#0284c7"; c.lineWidth = 2.5;
+    c.beginPath(); c.arc(62, 76, 10, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.arc(98, 76, 10, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = "#090b14";
+    c.beginPath(); c.arc(62, 74, 4.5, 0, Math.PI * 2); c.arc(98, 74, 4.5, 0, Math.PI * 2); c.fill();
+  } else if (e === 6) { // Lunettes Trail A+
     const g = c.createLinearGradient(44, 68, 116, 86);
     g.addColorStop(0, "#ffb703"); g.addColorStop(0.5, "#ff006e"); g.addColorStop(1, "#00d4ff");
     c.fillStyle = g;
@@ -267,53 +292,75 @@ function renderMascot() {
     c.lineTo(80, 79); c.lineTo(74, 86); c.lineTo(46, 86); c.closePath();
     c.fill();
     c.strokeStyle = "#ffffff"; c.lineWidth = 2.5; c.stroke();
-  } else if (e === 1) { // Classiques
-    c.fillStyle = "#ffffff";
-    c.beginPath(); c.arc(64, 77, 8, 0, Math.PI * 2); c.arc(96, 77, 8, 0, Math.PI * 2); c.fill();
-    c.fillStyle = "#111827";
-    c.beginPath(); c.arc(65, 77, 4.2, 0, Math.PI * 2); c.arc(97, 77, 4.2, 0, Math.PI * 2); c.fill();
-  } else if (e === 2) { // Visière Cyber
+  } else if (e === 7) { // Visière Cyber
     c.fillStyle = "#090b14";
     c.beginPath(); c.roundRect(42, 67, 76, 18, 8); c.fill();
     c.strokeStyle = "#00d4ff"; c.lineWidth = 3; c.stroke();
     c.strokeStyle = "#ff006e"; c.lineWidth = 3;
     c.beginPath(); c.moveTo(50, 76); c.lineTo(110, 76); c.stroke();
-  } else if (e === 3) { // Masque Ski
-    c.fillStyle = "#1e293b";
-    c.beginPath(); c.roundRect(40, 62, 80, 28, 12); c.fill();
-    const g = c.createLinearGradient(46, 66, 114, 86);
-    g.addColorStop(0, "#00d4ff"); g.addColorStop(1, "#4f46e5");
-    c.fillStyle = g;
-    c.beginPath(); c.roundRect(46, 66, 68, 20, 8); c.fill();
-  } else if (e === 4) { // Lunettes Rondes
-    c.fillStyle = "#111827";
-    c.beginPath(); c.arc(64, 77, 4, 0, Math.PI * 2); c.arc(96, 77, 4, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = "#ffb703"; c.lineWidth = 3;
-    c.beginPath(); c.arc(64, 77, 12, 0, Math.PI * 2); c.stroke();
-    c.beginPath(); c.arc(96, 77, 12, 0, Math.PI * 2); c.stroke();
-    c.beginPath(); c.moveTo(76, 77); c.lineTo(84, 77); c.stroke();
-  } else if (e === 5) { // Vénère
+  } else if (e === 8) { // Vénère
     c.fillStyle = "#ffffff";
-    c.beginPath(); c.arc(64, 79, 7, 0, Math.PI * 2); c.arc(96, 79, 7, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(64, 79, 8, 0, Math.PI * 2); c.arc(96, 79, 8, 0, Math.PI * 2); c.fill();
     c.fillStyle = "#ff006e";
-    c.beginPath(); c.arc(65, 79, 3.5, 0, Math.PI * 2); c.arc(95, 79, 3.5, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = "#111827"; c.lineWidth = 4;
-    c.beginPath(); c.moveTo(52, 67); c.lineTo(74, 74); c.moveTo(108, 67); c.lineTo(86, 74); c.stroke();
-  } else if (e === 6) { // Fou
-    c.fillStyle = "#ffffff";
-    c.beginPath(); c.arc(63, 77, 10, 0, Math.PI * 2); c.arc(97, 77, 6.5, 0, Math.PI * 2); c.fill();
-    c.fillStyle = "#111827";
-    c.beginPath(); c.arc(66, 75, 3, 0, Math.PI * 2); c.arc(95, 79, 3.5, 0, Math.PI * 2); c.fill();
-  } else if (e === 7) { // Clin d'œil
-    c.fillStyle = "#111827";
-    c.beginPath(); c.arc(64, 77, 5, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = "#111827"; c.lineWidth = 3.5;
-    c.beginPath(); c.arc(96, 78, 8, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
+    c.beginPath(); c.arc(65, 79, 4, 0, Math.PI * 2); c.arc(95, 79, 4, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = "#111827"; c.lineWidth = 4.5;
+    c.beginPath(); c.moveTo(50, 66); c.lineTo(75, 74); c.moveTo(110, 66); c.lineTo(85, 74); c.stroke();
+  } else if (e === 9) { // Censuré
+    c.fillStyle = "#000000";
+    c.fillRect(38, 66, 84, 22);
+    c.strokeStyle = "#ff006e"; c.lineWidth = 2; c.strokeRect(38, 66, 84, 22);
+    c.fillStyle = "#ffffff"; c.font = "900 11px sans-serif"; c.textAlign = "center";
+    c.fillText("CENSURÉ", 80, 81);
   }
 
-  // --- CHEVEUX / COUVRE-CHEFS ---
+  // --- CRÂNE / CHEVEUX ---
   const h = mascotState.hair;
-  if (h === 0) { // Casquette D+
+  if (h === 0) { // Chauve Brillant (reflet boule de bowling)
+    c.strokeStyle = "rgba(255,255,255,0.85)";
+    c.lineWidth = 4;
+    c.beginPath(); c.arc(80, 82, 35, Math.PI * 1.18, Math.PI * 1.42); c.stroke();
+    c.fillStyle = "#ffffff";
+    // Petite étoile de brillance
+    c.beginPath();
+    c.moveTo(58, 43); c.lineTo(60, 49); c.lineTo(66, 51); c.lineTo(60, 53);
+    c.lineTo(58, 59); c.lineTo(56, 53); c.lineTo(50, 51); c.lineTo(56, 49);
+    c.closePath(); c.fill();
+  } else if (h === 1) { // Calvitie Stade 4 (touffes sur les côtés + 3 mèches désespérées)
+    c.fillStyle = "#3f3f46";
+    c.beginPath();
+    c.arc(38, 72, 10, 0, Math.PI * 2); c.arc(35, 81, 8, 0, Math.PI * 2);
+    c.arc(122, 72, 10, 0, Math.PI * 2); c.arc(125, 81, 8, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = "#27272a"; c.lineWidth = 2.5;
+    c.beginPath();
+    c.moveTo(64, 42); c.quadraticCurveTo(80, 32, 98, 46);
+    c.moveTo(68, 46); c.quadraticCurveTo(82, 38, 95, 50);
+    c.stroke();
+    c.strokeStyle = "rgba(255,255,255,0.65)"; c.lineWidth = 3;
+    c.beginPath(); c.arc(80, 82, 34, Math.PI * 1.25, Math.PI * 1.4); c.stroke();
+  } else if (h === 2) { // Étron sur le crâne
+    c.fillStyle = "#78350f"; c.strokeStyle = "#451a03"; c.lineWidth = 2.5;
+    c.beginPath(); c.ellipse(80, 44, 30, 11, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(80, 33, 21, 9, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(68, 28); c.quadraticCurveTo(82, 8, 92, 28); c.closePath(); c.fill(); c.stroke();
+    // Lignes d'odeur verte
+    c.strokeStyle = "#84cc16"; c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(56, 26); c.quadraticCurveTo(52, 18, 58, 12);
+    c.moveTo(104, 26); c.quadraticCurveTo(108, 18, 102, 12);
+    c.stroke();
+  } else if (h === 3) { // Coupe Brocoli (Zoomer)
+    c.fillStyle = "#292524";
+    const puffs = [[52,48,14],[66,38,16],[82,35,17],[98,40,15],[108,50,13],[74,48,14],[90,48,14]];
+    puffs.forEach(([x,y,r]) => { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); });
+  } else if (h === 4) { // Cône de chantier
+    c.fillStyle = "#f97316";
+    c.beginPath(); c.ellipse(80, 49, 38, 8, 0, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.moveTo(54, 48); c.lineTo(74, 8); c.lineTo(86, 8); c.lineTo(106, 48); c.closePath(); c.fill();
+    c.fillStyle = "#f8fafc";
+    c.beginPath(); c.moveTo(64, 31); c.lineTo(96, 31); c.lineTo(99, 39); c.lineTo(61, 39); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(70, 17); c.lineTo(90, 17); c.lineTo(92, 23); c.lineTo(68, 23); c.closePath(); c.fill();
+  } else if (h === 5) { // Casquette A+
     c.fillStyle = "#1e293b";
     c.beginPath(); c.arc(80, 58, 43, Math.PI, 0); c.fill();
     c.fillStyle = "#fb5607";
@@ -321,7 +368,7 @@ function renderMascot() {
     c.fillStyle = "#ffb703";
     c.font = "bold 14px sans-serif"; c.textAlign = "center";
     c.fillText("A+", 80, 44);
-  } else if (h === 1) { // Bonnet Trail
+  } else if (h === 6) { // Bonnet Trail
     const g = c.createLinearGradient(40, 20, 120, 60);
     g.addColorStop(0, "#00d4ff"); g.addColorStop(1, "#5b21b6");
     c.fillStyle = g;
@@ -330,32 +377,124 @@ function renderMascot() {
     c.beginPath(); c.arc(80, 14, 10, 0, Math.PI * 2); c.fill();
     c.fillStyle = "#0f172a";
     c.beginPath(); c.roundRect(35, 48, 90, 14, 6); c.fill();
-  } else if (h === 2) { // Piques
-    c.fillStyle = "#18181b";
-    c.beginPath();
-    c.moveTo(38, 60); c.lineTo(48, 30); c.lineTo(62, 46); c.lineTo(78, 20);
-    c.lineTo(94, 45); c.lineTo(112, 28); c.lineTo(122, 60);
-    c.quadraticCurveTo(80, 46, 38, 60);
-    c.fill();
-  } else if (h === 3) { // Crête Punk
+  } else if (h === 7) { // Crête Punk
     c.fillStyle = "#ff006e";
     c.beginPath();
-    c.moveTo(68, 46); c.lineTo(72, 12); c.lineTo(80, 26); c.lineTo(88, 10); c.lineTo(92, 46);
+    c.moveTo(68, 46); c.lineTo(72, 10); c.lineTo(80, 26); c.lineTo(88, 8); c.lineTo(92, 46);
     c.closePath(); c.fill();
-  } else if (h === 4) { // Bandeau Ninja
-    c.fillStyle = "#ff006e";
-    c.beginPath(); c.roundRect(35, 48, 90, 14, 5); c.fill();
-    c.fillStyle = "#cbd5e1";
-    c.beginPath(); c.roundRect(66, 50, 28, 10, 3); c.fill();
-  } else if (h === 5) { // Coupe Bol
+  } else if (h === 8) { // Antenne Alien
+    c.strokeStyle = "#84cc16"; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(80, 40); c.quadraticCurveTo(90, 22, 82, 14); c.stroke();
+    c.fillStyle = "#00d4ff";
+    c.beginPath(); c.arc(82, 13, 8, 0, Math.PI * 2); c.fill();
+  } else if (h === 9) { // Coupe Bol
     c.fillStyle = "#451a03";
     c.beginPath(); c.arc(80, 62, 45, Math.PI * 1.02, -0.02 * Math.PI); c.fill();
-  } else if (h === 6) { // Mèche Cheveux Longs
-    c.fillStyle = "#1e1b4b";
-    c.beginPath(); c.arc(80, 58, 45, Math.PI, 0); c.fill();
   }
 
-  // Mise à jour des libellés
+  // --- BOUCHE (DESSINÉE EN DERNIER POUR DÉBORDER PROPREMENT) ---
+  const m = mascotState.mouth;
+  c.strokeStyle = "#18181b";
+  c.fillStyle = "#18181b";
+  c.lineWidth = 3;
+
+  if (m === 0) { // Cul à la place de la bouche (hommage South Park)
+    // Petit nuage de gaz vert discret sur le côté
+    c.fillStyle = "rgba(132, 204, 22, 0.55)";
+    c.beginPath(); c.arc(106, 105, 6, 0, Math.PI * 2); c.arc(113, 101, 4.5, 0, Math.PI * 2); c.fill();
+    // Deux fesses roses rebondies
+    c.fillStyle = "#fda4af";
+    c.strokeStyle = "#9f1239";
+    c.lineWidth = 2.6;
+    c.beginPath();
+    c.arc(71, 104, 12, 0.35 * Math.PI, 1.85 * Math.PI);
+    c.arc(89, 104, 12, 1.15 * Math.PI, 0.65 * Math.PI);
+    c.fill();
+    c.stroke();
+    // Raie bien nette au milieu
+    c.beginPath();
+    c.moveTo(80, 95);
+    c.lineTo(80, 114);
+    c.stroke();
+    // Reflets sur les joues fessières
+    c.fillStyle = "rgba(255,255,255,0.45)";
+    c.beginPath(); c.ellipse(67, 100, 3, 2, -0.3, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.ellipse(86, 100, 3, 2, -0.3, 0, Math.PI * 2); c.fill();
+  } else if (m === 1) { // Bave Dégueu
+    c.fillStyle = "#450a0a";
+    c.beginPath(); c.ellipse(80, 103, 15, 9, 0.08, 0, Math.PI * 2); c.fill(); c.stroke();
+    // Long filet de bave brillante qui coule
+    c.fillStyle = "rgba(103, 232, 249, 0.88)";
+    c.strokeStyle = "#06b6d4"; c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(84, 106);
+    c.quadraticCurveTo(94, 114, 92, 134);
+    c.arc(89, 135, 4.5, 0, Math.PI);
+    c.quadraticCurveTo(85, 118, 79, 109);
+    c.closePath();
+    c.fill(); c.stroke();
+    // Goutte détachée
+    c.beginPath(); c.arc(90, 147, 3, 0, Math.PI * 2); c.fill();
+  } else if (m === 2) { // Dents Pourries
+    c.fillStyle = "#18181b";
+    c.beginPath(); c.roundRect(60, 96, 40, 18, 8); c.fill();
+    // 3 dents jaunes tordues
+    c.fillStyle = "#fef08a";
+    c.fillRect(65, 96, 7, 9);
+    c.fillRect(80, 96, 6, 7);
+    c.fillRect(72, 106, 8, 8);
+    c.fillStyle = "#a3e635";
+    c.fillRect(88, 106, 6, 8);
+  } else if (m === 3) { // Langue Géante
+    c.fillStyle = "#18181b";
+    c.beginPath(); c.ellipse(80, 101, 16, 7, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#fb7185"; c.strokeStyle = "#be123c"; c.lineWidth = 2.5;
+    c.beginPath();
+    c.moveTo(70, 101); c.lineTo(90, 101); c.quadraticCurveTo(96, 132, 82, 132);
+    c.quadraticCurveTo(66, 132, 70, 101);
+    c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(81, 103); c.lineTo(81, 123); c.stroke();
+  } else if (m === 4) { // Vomi Arc-en-ciel
+    const cols = ["#ff006e", "#fb5607", "#ffb703", "#84cc16", "#00d4ff"];
+    cols.forEach((col, i) => {
+      c.fillStyle = col;
+      c.fillRect(68 + i * 5, 103, 5.5, 57);
+    });
+    c.fillStyle = "#18181b";
+    c.beginPath(); c.ellipse(80, 102, 14, 7, 0, 0, Math.PI * 2); c.fill();
+  } else if (m === 5) { // Lèvres Botox
+    c.fillStyle = "#f43f5e"; c.strokeStyle = "#881337"; c.lineWidth = 2;
+    c.beginPath(); c.ellipse(80, 99, 19, 8, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(80, 109, 19, 9, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = "rgba(255,255,255,0.6)";
+    c.beginPath(); c.ellipse(74, 97, 5, 2, 0, 0, Math.PI * 2); c.fill();
+  } else if (m === 6) { // Sourire Sigma (Giga-Chad)
+    c.fillStyle = "#ffffff"; c.strokeStyle = "#18181b"; c.lineWidth = 2.5;
+    c.beginPath(); c.moveTo(60, 97); c.lineTo(100, 97); c.quadraticCurveTo(96, 115, 80, 115); c.quadraticCurveTo(64, 115, 60, 97); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(62, 105); c.lineTo(98, 105); c.stroke();
+    // Éclat dents blanches
+    c.fillStyle = "#00d4ff";
+    c.beginPath(); c.arc(97, 98, 4, 0, Math.PI * 2); c.fill();
+  } else if (m === 7) { // Moustache Louche
+    c.fillStyle = "#18181b";
+    c.beginPath();
+    c.moveTo(80, 97); c.quadraticCurveTo(64, 90, 54, 102); c.quadraticCurveTo(68, 103, 80, 100);
+    c.quadraticCurveTo(92, 103, 106, 102); c.quadraticCurveTo(96, 90, 80, 97);
+    c.fill();
+    c.beginPath(); c.moveTo(72, 109); c.quadraticCurveTo(83, 107, 90, 104); c.stroke();
+  } else if (m === 8) { // Barbe d'Ermite
+    c.fillStyle = "#27272a";
+    c.beginPath(); c.arc(80, 90, 44, 0.08 * Math.PI, 0.92 * Math.PI); c.fill();
+    c.strokeStyle = "#ffffff";
+    c.beginPath(); c.moveTo(70, 104); c.lineTo(90, 104); c.stroke();
+  } else if (m === 9) { // Choc Total
+    c.fillStyle = "#18181b";
+    c.beginPath(); c.ellipse(80, 105, 11, 14, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#f43f5e";
+    c.beginPath(); c.ellipse(80, 113, 6, 4, 0, 0, Math.PI * 2); c.fill();
+  }
+
+  // Libellés
   document.getElementById("lbl-skin").textContent = MASCOT_PARTS.skin[mascotState.skin].name;
   document.getElementById("lbl-hair").textContent = MASCOT_PARTS.hair[mascotState.hair].name;
   document.getElementById("lbl-eyes").textContent = MASCOT_PARTS.eyes[mascotState.eyes].name;
@@ -453,14 +592,11 @@ document.querySelectorAll(".size-btn").forEach((btn) => {
 });
 
 document.getElementById("btn-draw-undo").addEventListener("click", () => {
-  if (drawHistory.length > 0) {
-    dCtx.putImageData(drawHistory.pop(), 0, 0);
-  }
+  if (drawHistory.length > 0) dCtx.putImageData(drawHistory.pop(), 0, 0);
 });
 
 document.getElementById("btn-draw-clear").addEventListener("click", resetDrawCanvas);
 
-// Changement d'onglet Mascotte / Dessin
 document.querySelectorAll(".studio-tab").forEach((tab) => {
   tab.addEventListener("click", () => {
     avatarMode = tab.dataset.tab;
@@ -470,7 +606,6 @@ document.querySelectorAll(".studio-tab").forEach((tab) => {
   });
 });
 
-// Exporte un PNG compact 96x96 pour Firebase
 function exportAvatarPNG() {
   const source = (avatarMode === "draw" && hasDrawn) ? drawCanvas : mascotCanvas;
   const tmp = document.createElement("canvas");
@@ -480,7 +615,6 @@ function exportAvatarPNG() {
   return tmp.toDataURL("image/png");
 }
 
-// Sélection de couleur néon
 document.querySelectorAll(".color-dot").forEach((btn) => {
   btn.classList.toggle("selected", btn.dataset.color === myColor);
   btn.addEventListener("click", () => {
@@ -492,7 +626,6 @@ document.querySelectorAll(".color-dot").forEach((btn) => {
   });
 });
 
-// Rendu initial de la mascotte
 renderMascot();
 
 // ==========================================
