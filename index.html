@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Amateurs de D+ HUB</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="bg-grid"></div>
+
+  <!-- ÉCRAN 1 : CONNEXION -->
+  <section id="screen-login" class="screen active">
+    <div class="card login-card">
+      <div class="badge">MULTIJOUEUR TEMPS RÉEL</div>
+      <h1 class="neon-title">AMATEURS DE <span>D+ HUB</span></h1>
+      <p class="subtitle">Choisis ton blase et rejoins le salon vocal.</p>
+
+      <form id="login-form">
+        <label for="input-pseudo">Pseudo</label>
+        <input id="input-pseudo" type="text" maxlength="16" placeholder="Ex: Elie" required autocomplete="off" />
+
+        <label for="input-room">Code du salon</label>
+        <input id="input-room" type="text" maxlength="12" value="DPLUS" required autocomplete="off" />
+
+        <label>Couleur néon</label>
+        <div id="color-picker" class="color-picker">
+          <button type="button" class="color-dot selected" data-color="#a855f7" style="--c:#a855f7"></button>
+          <button type="button" class="color-dot" data-color="#22d3ee" style="--c:#22d3ee"></button>
+          <button type="button" class="color-dot" data-color="#f43f5e" style="--c:#f43f5e"></button>
+          <button type="button" class="color-dot" data-color="#10b981" style="--c:#10b981"></button>
+          <button type="button" class="color-dot" data-color="#f59e0b" style="--c:#f59e0b"></button>
+          <button type="button" class="color-dot" data-color="#ec4899" style="--c:#ec4899"></button>
+        </div>
+
+        <button type="submit" class="btn-primary">REJOINDRE LE HUB</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ÉCRAN 2 : LOBBY (MENU CONSOLE) -->
+  <section id="screen-lobby" class="screen">
+    <header class="topbar">
+      <div class="brand">
+        <span class="pulse-dot"></span>
+        <span>SALON : <strong id="display-room">DPLUS</strong></span>
+      </div>
+      <div class="topbar-right">
+        <span id="host-status-badge" class="role-badge">JOUEUR</span>
+        <button id="btn-leave" class="btn-ghost">Quitter</button>
+      </div>
+    </header>
+
+    <main class="lobby-layout">
+      <!-- Liste des joueurs connectés -->
+      <aside class="card players-panel">
+        <h2>Joueurs connectés (<span id="player-count">0</span>)</h2>
+        <ul id="players-list" class="players-list"></ul>
+        <p class="hint">Le joueur avec la 👑 contrôle la console et lance les jeux.</p>
+      </aside>
+
+      <!-- Bibliothèque de cartouches -->
+      <section class="card games-panel">
+        <div class="panel-header">
+          <h2>Bibliothèque de jeux</h2>
+          <span id="lobby-instruction" class="subtitle">En attente de l'hôte...</span>
+        </div>
+        <div id="games-grid" class="games-grid"></div>
+      </section>
+    </main>
+  </section>
+
+  <!-- ÉCRAN 3 : ZONE DE JEU (CARTOUCHE ACTIVE) -->
+  <section id="screen-game" class="screen">
+    <header class="topbar">
+      <div class="brand">
+        <span class="pulse-dot"></span>
+        <strong id="active-game-title">JEU</strong>
+      </div>
+      <div class="topbar-right">
+        <button id="btn-back-lobby" class="btn-danger hidden">Retour au Hub</button>
+      </div>
+    </header>
+
+    <main id="game-stage" class="game-stage"></main>
+  </section>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
