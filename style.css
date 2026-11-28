@@ -1,7 +1,6 @@
 :root {
   --bg: #05060b;
-  --surface: rgba(11, 14, 26, 0.88);
-  --border: rgba(0, 212, 255, 0.28);
+  --surface-solid: #0a0c18;
   --gold: #ffb703;
   --orange: #fb5607;
   --pink: #ff006e;
@@ -12,7 +11,7 @@
   --text: #f8fafc;
   --muted: #94a3b8;
   --grad-sunset: linear-gradient(135deg, #ffb703 0%, #fb5607 52%, #ff006e 100%);
-  --grad-alpine: linear-gradient(135deg, #00d4ff 0%, #2563eb 55%, #5b21b6 100%);
+  --grad-logo: linear-gradient(135deg, #ffb703 0%, #fb5607 24%, #ff006e 48%, #00d4ff 76%, #5b21b6 100%);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -30,7 +29,7 @@ body {
   position: fixed;
   inset: 0;
   background-image:
-    linear-gradient(rgba(0, 212, 255, 0.065) 1px, transparent 1px),
+    linear-gradient(rgba(0, 212, 255, 0.06) 1px, transparent 1px),
     linear-gradient(90deg, rgba(251, 86, 7, 0.055) 1px, transparent 1px);
   background-size: 42px 42px;
   pointer-events: none;
@@ -43,9 +42,9 @@ body {
   inset: 0;
   background:
     radial-gradient(circle at 18% 12%, rgba(251, 86, 7, 0.16), transparent 42%),
-    radial-gradient(circle at 82% 16%, rgba(255, 0, 110, 0.14), transparent 40%),
-    radial-gradient(circle at 22% 88%, rgba(0, 212, 255, 0.14), transparent 45%),
-    radial-gradient(circle at 80% 85%, rgba(91, 33, 182, 0.18), transparent 45%);
+    radial-gradient(circle at 82% 16%, rgba(255, 0, 110, 0.15), transparent 40%),
+    radial-gradient(circle at 22% 88%, rgba(0, 212, 255, 0.15), transparent 45%),
+    radial-gradient(circle at 80% 85%, rgba(91, 33, 182, 0.19), transparent 45%);
   pointer-events: none;
   z-index: -1;
 }
@@ -54,37 +53,31 @@ body {
 .screen.active { display: flex; flex-direction: column; }
 .hidden { display: none !important; }
 
+/* Fenêtres néons avec bordure dégradée aux couleurs du logo */
 .card {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background:
+    linear-gradient(rgba(10, 12, 24, 0.94), rgba(10, 12, 24, 0.94)) padding-box,
+    var(--grad-logo) border-box;
+  border: 1.5px solid transparent;
   border-radius: 18px;
   padding: 24px;
-  backdrop-filter: blur(14px);
   box-shadow:
-    0 0 32px rgba(0, 212, 255, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    -8px -6px 26px rgba(251, 86, 7, 0.12),
+    8px 8px 28px rgba(0, 212, 255, 0.14);
 }
 
 /* --- LOGIN --- */
 #screen-login { justify-content: center; align-items: center; }
-.login-card { width: 100%; max-width: 500px; text-align: center; }
+.login-card { width: 100%; max-width: 515px; text-align: center; }
 .login-hero { display: flex; flex-direction: column; align-items: center; }
 
 .hub-logo {
-  width: 92px;
-  height: 92px;
+  width: 94px;
+  height: 94px;
   object-fit: contain;
   border-radius: 20px;
   margin-bottom: 12px;
-  filter: drop-shadow(0 0 18px rgba(251, 86, 7, 0.45));
-}
-
-.topbar-logo {
-  width: 34px;
-  height: 34px;
-  object-fit: contain;
-  border-radius: 8px;
-  filter: drop-shadow(0 0 8px rgba(251, 86, 7, 0.4));
+  filter: drop-shadow(0 0 18px rgba(251, 86, 7, 0.5));
 }
 
 .badge {
@@ -92,9 +85,9 @@ body {
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 2px;
-  color: var(--cyan);
-  border: 1px solid rgba(0, 212, 255, 0.45);
-  background: rgba(0, 212, 255, 0.08);
+  color: var(--gold);
+  border: 1px solid rgba(255, 183, 3, 0.45);
+  background: rgba(251, 86, 7, 0.1);
   padding: 4px 12px;
   border-radius: 99px;
   margin-bottom: 10px;
@@ -124,8 +117,8 @@ label { font-size: 0.82rem; color: var(--cyan); font-weight: 700; letter-spacing
 
 input {
   width: 100%;
-  background: rgba(6, 9, 18, 0.92);
-  border: 1px solid rgba(0, 212, 255, 0.35);
+  background: rgba(6, 9, 18, 0.94);
+  border: 1px solid rgba(255, 0, 110, 0.35);
   border-radius: 10px;
   padding: 11px 13px;
   color: white;
@@ -135,7 +128,7 @@ input {
 }
 input:focus {
   border-color: var(--orange);
-  box-shadow: 0 0 14px rgba(251, 86, 7, 0.35);
+  box-shadow: 0 0 14px rgba(251, 86, 7, 0.4);
 }
 
 .color-picker { display: flex; gap: 12px; justify-content: center; margin: 2px 0 6px; }
@@ -152,8 +145,10 @@ input:focus {
 
 /* --- STUDIO AVATAR --- */
 .avatar-studio {
-  background: rgba(6, 8, 16, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background:
+    linear-gradient(#070912, #070912) padding-box,
+    linear-gradient(135deg, rgba(255,183,3,0.45), rgba(255,0,110,0.45), rgba(0,212,255,0.45)) border-box;
+  border: 1px solid transparent;
   border-radius: 14px;
   padding: 12px;
   margin: 4px 0 8px;
@@ -179,8 +174,8 @@ input:focus {
 .studio-tab.active {
   color: white;
   border-color: var(--orange);
-  background: rgba(251, 86, 7, 0.16);
-  box-shadow: 0 0 12px rgba(251, 86, 7, 0.22);
+  background: rgba(251, 86, 7, 0.18);
+  box-shadow: 0 0 14px rgba(251, 86, 7, 0.25);
 }
 
 .studio-panel { display: none; gap: 14px; align-items: center; }
@@ -196,20 +191,22 @@ input:focus {
 }
 
 #mascot-canvas, #draw-canvas {
-  width: 128px;
-  height: 128px;
+  width: 132px;
+  height: 132px;
   border-radius: 16px;
-  border: 2px solid var(--cyan);
-  background: #0b0d18;
-  box-shadow: 0 0 18px rgba(0, 212, 255, 0.22);
+  background:
+    linear-gradient(#0b0d18, #0b0d18) padding-box,
+    var(--grad-logo) border-box;
+  border: 2px solid transparent;
+  box-shadow:
+    -4px -4px 16px rgba(251, 86, 7, 0.22),
+    4px 4px 16px rgba(0, 212, 255, 0.22);
   flex-shrink: 0;
 }
 
 #draw-canvas {
   cursor: crosshair;
   touch-action: none;
-  border-color: var(--orange);
-  box-shadow: 0 0 18px rgba(251, 86, 7, 0.22);
 }
 
 .mascot-controls {
@@ -225,7 +222,7 @@ input:focus {
   align-items: center;
   justify-content: space-between;
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 9px;
   padding: 4px 6px;
   gap: 6px;
@@ -234,13 +231,14 @@ input:focus {
 .ctrl-arrow {
   width: 28px; height: 28px;
   border-radius: 7px;
-  border: 1px solid rgba(0, 212, 255, 0.3);
-  background: rgba(0, 212, 255, 0.08);
-  color: var(--cyan);
+  border: 1px solid rgba(251, 86, 7, 0.45);
+  background: rgba(251, 86, 7, 0.12);
+  color: var(--gold);
   font-size: 0.78rem;
   font-weight: 800;
+  transition: 0.12s;
 }
-.ctrl-arrow:hover { background: var(--cyan); color: #05060b; }
+.ctrl-arrow:hover { background: var(--grad-sunset); color: #ffffff; border-color: transparent; }
 
 .ctrl-label {
   font-size: 0.8rem;
@@ -275,9 +273,9 @@ input:focus {
 .draw-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .btn-mini { padding: 5px 10px !important; font-size: 0.78rem !important; }
 .size-btn.active {
-  border-color: var(--cyan) !important;
-  color: var(--cyan) !important;
-  background: rgba(0, 212, 255, 0.14) !important;
+  border-color: var(--orange) !important;
+  color: var(--gold) !important;
+  background: rgba(251, 86, 7, 0.16) !important;
 }
 
 /* --- BOUTONS --- */
@@ -307,7 +305,7 @@ button { font-family: inherit; cursor: pointer; }
   border-radius: 9px;
   transition: 0.15s;
 }
-.btn-ghost:hover { border-color: var(--cyan); color: var(--cyan); }
+.btn-ghost:hover { border-color: var(--orange); color: var(--gold); }
 
 .btn-danger {
   background: rgba(255, 0, 110, 0.15);
@@ -319,7 +317,7 @@ button { font-family: inherit; cursor: pointer; }
 }
 .btn-danger:hover { background: var(--pink); color: white; }
 
-/* --- TOPBAR & LOBBY --- */
+/* --- TOPBAR & LOGO BANDEAU --- */
 .topbar {
   display: flex;
   justify-content: space-between;
@@ -327,18 +325,61 @@ button { font-family: inherit; cursor: pointer; }
   max-width: 1120px;
   width: 100%;
   margin: 0 auto 20px;
-  padding: 12px 18px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  padding: 10px 18px;
+  background:
+    linear-gradient(rgba(10, 12, 24, 0.94), rgba(10, 12, 24, 0.94)) padding-box,
+    var(--grad-logo) border-box;
+  border: 1.5px solid transparent;
   border-radius: 16px;
-  box-shadow: 0 0 22px rgba(0, 212, 255, 0.08);
+  box-shadow:
+    -6px -4px 20px rgba(251, 86, 7, 0.14),
+    6px 4px 22px rgba(0, 212, 255, 0.14);
 }
-.brand { display: flex; align-items: center; gap: 10px; font-size: 1.05rem; }
+
+.brand { display: flex; align-items: center; gap: 12px; font-size: 1.05rem; }
+
+.topbar-logo-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.topbar-logo {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 11px;
+  background: #000;
+  border: 1.5px solid rgba(255, 183, 3, 0.55);
+  box-shadow: 0 0 14px rgba(251, 86, 7, 0.45);
+}
+
+/* Rond vert de présence collé au logo */
 .pulse-dot {
-  width: 9px; height: 9px; border-radius: 50%;
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
   background: var(--success);
+  border: 2px solid #0a0c18;
   box-shadow: 0 0 10px var(--success);
 }
+
+.brand-text { display: flex; flex-direction: column; line-height: 1.2; }
+.brand-name {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  background: var(--grad-sunset);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.brand-room { font-size: 0.96rem; color: var(--text); }
+
 .topbar-right { display: flex; align-items: center; gap: 12px; }
 .role-badge {
   font-size: 0.76rem; font-weight: 800; padding: 5px 12px;
@@ -373,8 +414,8 @@ button { font-family: inherit; cursor: pointer; }
 .player-left { display: flex; align-items: center; gap: 10px; font-weight: 700; min-width: 0; }
 
 .player-avatar {
-  width: 40px;
-  height: 40px;
+  width: 42px;
+  height: 42px;
   border-radius: 10px;
   border: 2px solid var(--p-color, var(--cyan));
   background: #0b0d18;
@@ -391,7 +432,7 @@ button { font-family: inherit; cursor: pointer; }
 .btn-crown:hover { background: rgba(255, 183, 3, 0.18); }
 .hint { font-size: 0.8rem; color: var(--muted); }
 
-/* --- GRILLE DES JEUX --- */
+/* --- GRILLE DES JEUX (CARTES DÉGRADÉES) --- */
 .panel-header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 .games-grid {
   display: grid;
@@ -401,20 +442,26 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 .game-card {
-  background: rgba(8, 11, 22, 0.92);
-  border: 1px solid rgba(0, 212, 255, 0.25);
+  background:
+    linear-gradient(#080b16, #080b16) padding-box,
+    linear-gradient(135deg, rgba(255,183,3,0.45), rgba(255,0,110,0.45), rgba(0,212,255,0.45), rgba(91,33,182,0.5)) border-box;
+  border: 1.5px solid transparent;
   border-radius: 15px;
   padding: 18px;
   display: flex; flex-direction: column; gap: 8px;
-  transition: transform 0.18s, border-color 0.18s, box-shadow 0.18s;
+  transition: transform 0.18s, box-shadow 0.18s, background 0.18s;
 }
 .game-card.playable.host-can-click { cursor: pointer; }
 .game-card.playable.host-can-click:hover {
   transform: translateY(-4px);
-  border-color: var(--orange);
-  box-shadow: 0 0 24px rgba(251, 86, 7, 0.28);
+  background:
+    linear-gradient(#0c1020, #0c1020) padding-box,
+    var(--grad-logo) border-box;
+  box-shadow:
+    -5px -5px 20px rgba(251, 86, 7, 0.25),
+    5px 5px 22px rgba(0, 212, 255, 0.25);
 }
-.game-card.locked { opacity: 0.48; filter: grayscale(0.45); }
+.game-card.locked { opacity: 0.46; filter: grayscale(0.5); }
 .game-icon { font-size: 2rem; }
 .game-title { font-weight: 800; font-size: 1.05rem; }
 .game-desc { font-size: 0.82rem; color: var(--muted); flex: 1; }
