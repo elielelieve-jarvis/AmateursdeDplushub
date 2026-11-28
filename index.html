@@ -4,33 +4,107 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Amateurs de D+ HUB</title>
+  <link rel="icon" href="./logo.jpg" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
   <div class="bg-grid"></div>
+  <div class="bg-glow"></div>
 
-  <!-- ÉCRAN 1 : CONNEXION -->
+  <!-- ÉCRAN 1 : CONNEXION + STUDIO AVATAR -->
   <section id="screen-login" class="screen active">
     <div class="card login-card">
-      <div class="badge">MULTIJOUEUR TEMPS RÉEL</div>
-      <h1 class="neon-title">AMATEURS DE <span>D+ HUB</span></h1>
-      <p class="subtitle">Choisis ton blase et rejoins le salon vocal.</p>
+      <div class="login-hero">
+        <img src="./logo.jpg" alt="Amateurs de D+" class="hub-logo" onerror="this.style.display='none'" />
+        <div class="badge">MULTIJOUEUR TEMPS RÉEL</div>
+        <h1 class="neon-title">AMATEURS DE <span>D+ HUB</span></h1>
+        <p class="subtitle">Crée ta tête, choisis ton blase et rejoins le vocal.</p>
+      </div>
 
       <form id="login-form">
-        <label for="input-pseudo">Pseudo</label>
-        <input id="input-pseudo" type="text" maxlength="16" placeholder="Ex: Elie" required autocomplete="off" />
-
-        <label for="input-room">Code du salon</label>
-        <input id="input-room" type="text" maxlength="12" value="DPLUS" required autocomplete="off" />
+        <div class="login-inputs">
+          <div class="field">
+            <label for="input-pseudo">Pseudo</label>
+            <input id="input-pseudo" type="text" maxlength="16" placeholder="Ex: Elie" required autocomplete="off" />
+          </div>
+          <div class="field field-room">
+            <label for="input-room">Salon</label>
+            <input id="input-room" type="text" maxlength="12" value="DPLUS" required autocomplete="off" />
+          </div>
+        </div>
 
         <label>Couleur néon</label>
         <div id="color-picker" class="color-picker">
-          <button type="button" class="color-dot selected" data-color="#a855f7" style="--c:#a855f7"></button>
-          <button type="button" class="color-dot" data-color="#22d3ee" style="--c:#22d3ee"></button>
-          <button type="button" class="color-dot" data-color="#f43f5e" style="--c:#f43f5e"></button>
-          <button type="button" class="color-dot" data-color="#10b981" style="--c:#10b981"></button>
-          <button type="button" class="color-dot" data-color="#f59e0b" style="--c:#f59e0b"></button>
-          <button type="button" class="color-dot" data-color="#ec4899" style="--c:#ec4899"></button>
+          <button type="button" class="color-dot selected" data-color="#fb5607" style="--c:#fb5607" title="Orange D+"></button>
+          <button type="button" class="color-dot" data-color="#ffb703" style="--c:#ffb703" title="Or Sommet"></button>
+          <button type="button" class="color-dot" data-color="#ff006e" style="--c:#ff006e" title="Rose Néon"></button>
+          <button type="button" class="color-dot" data-color="#00d4ff" style="--c:#00d4ff" title="Cyan Glacier"></button>
+          <button type="button" class="color-dot" data-color="#3b82f6" style="--c:#3b82f6" title="Bleu Alpin"></button>
+          <button type="button" class="color-dot" data-color="#8b5cf6" style="--c:#8b5cf6" title="Indigo Nuit"></button>
+        </div>
+
+        <!-- STUDIO AVATAR (MASCOTTE OU DESSIN) -->
+        <div class="avatar-studio">
+          <div class="studio-tabs">
+            <button type="button" class="studio-tab active" data-tab="mascot">😎 Mascotte rapide</button>
+            <button type="button" class="studio-tab" data-tab="draw">✏️ Dessin libre</button>
+          </div>
+
+          <!-- ONGLET 1 : MASCOTTE -->
+          <div id="panel-mascot" class="studio-panel active">
+            <div class="mascot-preview-col">
+              <canvas id="mascot-canvas" width="160" height="160"></canvas>
+              <button type="button" id="btn-random-mascot" class="btn-ghost btn-mini">🎲 Aléatoire</button>
+            </div>
+            <div class="mascot-controls">
+              <div class="ctrl-row">
+                <button type="button" class="ctrl-arrow" data-part="skin" data-dir="-1">◀</button>
+                <span class="ctrl-label">Teint : <strong id="lbl-skin"></strong></span>
+                <button type="button" class="ctrl-arrow" data-part="skin" data-dir="1">▶</button>
+              </div>
+              <div class="ctrl-row">
+                <button type="button" class="ctrl-arrow" data-part="hair" data-dir="-1">◀</button>
+                <span class="ctrl-label">Tête : <strong id="lbl-hair"></strong></span>
+                <button type="button" class="ctrl-arrow" data-part="hair" data-dir="1">▶</button>
+              </div>
+              <div class="ctrl-row">
+                <button type="button" class="ctrl-arrow" data-part="eyes" data-dir="-1">◀</button>
+                <span class="ctrl-label">Yeux : <strong id="lbl-eyes"></strong></span>
+                <button type="button" class="ctrl-arrow" data-part="eyes" data-dir="1">▶</button>
+              </div>
+              <div class="ctrl-row">
+                <button type="button" class="ctrl-arrow" data-part="mouth" data-dir="-1">◀</button>
+                <span class="ctrl-label">Bouche : <strong id="lbl-mouth"></strong></span>
+                <button type="button" class="ctrl-arrow" data-part="mouth" data-dir="1">▶</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ONGLET 2 : DESSIN LIBRE -->
+          <div id="panel-draw" class="studio-panel">
+            <canvas id="draw-canvas" width="160" height="160"></canvas>
+            <div class="draw-tools">
+              <div id="draw-colors" class="draw-colors">
+                <button type="button" class="draw-swatch selected" data-dcolor="#ffffff" style="--dc:#ffffff"></button>
+                <button type="button" class="draw-swatch" data-dcolor="#ffb703" style="--dc:#ffb703"></button>
+                <button type="button" class="draw-swatch" data-dcolor="#fb5607" style="--dc:#fb5607"></button>
+                <button type="button" class="draw-swatch" data-dcolor="#ff006e" style="--dc:#ff006e"></button>
+                <button type="button" class="draw-swatch" data-dcolor="#00d4ff" style="--dc:#00d4ff"></button>
+                <button type="button" class="draw-swatch" data-dcolor="#6366f1" style="--dc:#6366f1"></button>
+                <button type="button" class="draw-swatch" data-dcolor="#10b981" style="--dc:#10b981"></button>
+                <button type="button" class="draw-swatch" data-dcolor="#0b0d18" style="--dc:#0b0d18" title="Gomme"></button>
+              </div>
+              <div class="draw-actions">
+                <button type="button" class="btn-ghost btn-mini size-btn" data-size="3">Fin</button>
+                <button type="button" class="btn-ghost btn-mini size-btn active" data-size="6">Moyen</button>
+                <button type="button" class="btn-ghost btn-mini size-btn" data-size="12">Gros</button>
+              </div>
+              <div class="draw-actions">
+                <button type="button" id="btn-draw-undo" class="btn-ghost btn-mini">↩ Annuler</button>
+                <button type="button" id="btn-draw-clear" class="btn-ghost btn-mini">🗑️ Effacer</button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <button type="submit" class="btn-primary">REJOINDRE LE HUB</button>
@@ -42,6 +116,7 @@
   <section id="screen-lobby" class="screen">
     <header class="topbar">
       <div class="brand">
+        <img src="./logo.jpg" alt="A+" class="topbar-logo" onerror="this.style.display='none'" />
         <span class="pulse-dot"></span>
         <span>SALON : <strong id="display-room">DPLUS</strong></span>
       </div>
@@ -52,14 +127,12 @@
     </header>
 
     <main class="lobby-layout">
-      <!-- Liste des joueurs connectés -->
       <aside class="card players-panel">
         <h2>Joueurs connectés (<span id="player-count">0</span>)</h2>
         <ul id="players-list" class="players-list"></ul>
         <p class="hint">Le joueur avec la 👑 contrôle la console et lance les jeux.</p>
       </aside>
 
-      <!-- Bibliothèque de cartouches -->
       <section class="card games-panel">
         <div class="panel-header">
           <h2>Bibliothèque de jeux</h2>
@@ -70,10 +143,11 @@
     </main>
   </section>
 
-  <!-- ÉCRAN 3 : ZONE DE JEU (CARTOUCHE ACTIVE) -->
+  <!-- ÉCRAN 3 : ZONE DE JEU -->
   <section id="screen-game" class="screen">
     <header class="topbar">
       <div class="brand">
+        <img src="./logo.jpg" alt="A+" class="topbar-logo" onerror="this.style.display='none'" />
         <span class="pulse-dot"></span>
         <strong id="active-game-title">JEU</strong>
       </div>
