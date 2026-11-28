@@ -38,7 +38,7 @@ const GAMES_CATALOG = [
     title: "L'Imposteur",
     icon: "🕵️",
     desc: "Un mot secret, un intrus parmi vous. (Prochaine étape + Sheets)",
-    ready: false
+    ready: true
   },
   {
     id: "pictionary",
