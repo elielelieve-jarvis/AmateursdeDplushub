@@ -1,5 +1,5 @@
 // 👇 RECOLLE TON LIEN CSV PUBLIÉ DE TON ONGLET "Imposteur" (AmateursdeDplushub) 👇
-const SHEET_CSV_URL = "COLLE_TON_LIEN_CSV_ICI";
+const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vT4LWHM3O6ZfApnqkWHXrUUUo1po4Ex-tN4pBRuh78ii8zl7pcvUiaNooxLeqPJ_V0uGE-QAER22PuY/pub?gid=0&single=true&output=csv";
 
 // Secours utilisé si le lien Sheets n'est pas configuré
 const FALLBACK_WORDS = [
