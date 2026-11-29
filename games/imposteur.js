@@ -1,7 +1,7 @@
-// 👇 RECOLLE TON LIEN CSV PUBLIÉ DE TON ONGLET "Imposteur" (AmateursdeDplushub) 👇
+// Lien CSV publié de l'onglet "Imposteur" (AmateursdeDplushub)
 const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vT4LWHM3O6ZfApnqkWHXrUUUo1po4Ex-tN4pBRuh78ii8zl7pcvUiaNooxLeqPJ_V0uGE-QAER22PuY/pub?gid=0&single=true&output=csv";
 
-// Secours utilisé si le lien Sheets n'est pas configuré
+// Secours utilisé uniquement si le Sheet est injoignable
 const FALLBACK_WORDS = [
   { category: "Facile", civil: "Croissant", impostor: "Chocolatine" },
   { category: "Facile", civil: "Burger", impostor: "Tacos" },
@@ -116,7 +116,7 @@ export function mount(container, ctx) {
   let wordsPool = [...FALLBACK_WORDS];
   let availableCategories = [];
   let selectedCategories = new Set();
-  let sheetStatus = "Liste de secours active (lien Sheets non configuré)";
+  let sheetStatus = "Chargement du Google Sheet...";
 
   let hostImpCount = 1;
   let hostWhiteCount = 0;
@@ -341,19 +341,15 @@ export function mount(container, ctx) {
   const root = container.querySelector("#imp-root");
 
   async function loadSheetWords() {
-    if (!SHEET_CSV_URL || SHEET_CSV_URL.includes("COLLE_TON_LIEN")) {
-      sheetStatus = `Liste de secours active (${FALLBACK_WORDS.length} paires) — colle ton lien CSV ligne 2 de imposteur.js`;
-      syncCategories();
-      render();
-      return;
-    }
-
     sheetStatus = "Chargement du Google Sheet...";
     render();
 
     try {
       const sep = SHEET_CSV_URL.includes("?") ? "&" : "?";
-      const res = await fetch(`${SHEET_CSV_URL}${sep}t=${Date.now()}`);
+      let res = await fetch(`${SHEET_CSV_URL}${sep}t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) {
+        res = await fetch(SHEET_CSV_URL, { cache: "no-store" });
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
       const parsed = parseCSV(text);
@@ -361,6 +357,7 @@ export function mount(container, ctx) {
       if (parsed.length === 0) throw new Error("Aucune paire Civil + Imposteur trouvée (colonnes B et C)");
 
       wordsPool = parsed;
+      selectedCategories.clear();
       syncCategories();
       sheetStatus = `✅ Sheet connecté : ${parsed.length} paires réparties dans ${availableCategories.length} thème(s)`;
     } catch (err) {
@@ -397,7 +394,6 @@ export function mount(container, ctx) {
     const chosen = fresh[Math.floor(Math.random() * fresh.length)];
     usedCivils.add(chosen.civil);
 
-    // Attribution aléatoire des rôles (Civil / Imposteur / Mr. White)
     const shuffledIds = shuffle(currentPlayers.map((p) => p.id));
     const impostorIds = new Set(shuffledIds.slice(0, hostImpCount));
     const whiteIds = new Set(shuffledIds.slice(hostImpCount, hostImpCount + hostWhiteCount));
@@ -418,7 +414,7 @@ export function mount(container, ctx) {
       };
     });
 
-    // Ordre de passage : Mr. White ne commence jamais en premier si possible
+    // Mr. White ne commence jamais en premier si possible
     const speakOrder = shuffle(currentPlayers.map((p) => p.id));
     if (roster[speakOrder[0]]?.role === "white") {
       const nonWhiteIdx = speakOrder.findIndex((id) => roster[id]?.role !== "white");
@@ -461,7 +457,6 @@ export function mount(container, ctx) {
     const currentSpeakerId = aliveOrder[latestState.turnCursor % aliveOrder.length];
     if (currentSpeakerId !== ctx.myId) return;
 
-    // Empêche d'écrire accidentellement son propre mot secret
     if (me.role !== "white") {
       const mySecret = me.role === "impostor" ? latestState.impostorWord : latestState.civilWord;
       if (isWordMatch(word, mySecret)) {
@@ -487,7 +482,6 @@ export function mount(container, ctx) {
     });
   }
 
-  // Permet à l'hôte de sauter un joueur AFK
   async function skipCurrentTurn() {
     if (!ctx.isHost() || !latestState || latestState.phase !== "playing") return;
     const roster = latestState.roster || {};
@@ -504,7 +498,6 @@ export function mount(container, ctx) {
     });
   }
 
-  // Clôture du vote par l'hôte
   async function resolveVotes() {
     if (!ctx.isHost() || !latestState) return;
     const roster = latestState.roster || {};
@@ -528,7 +521,6 @@ export function mount(container, ctx) {
       updatedRoster[eliminatedId].alive = false;
     }
 
-    // Si l'éliminé est Mr. White -> phase spéciale de tentative !
     if (eliminatedId && updatedRoster[eliminatedId]?.role === "white") {
       await ctx.updateData("", {
         roster: updatedRoster,
@@ -551,7 +543,6 @@ export function mount(container, ctx) {
     });
   }
 
-  // Validation de la tentative de Mr. White
   async function submitMrWhiteGuess(rawGuess, forcedSkip = false) {
     if (!latestState || latestState.phase !== "mr_white_guess") return;
     const whitePlayer = latestState.roster?.[latestState.guessingWhiteId];
@@ -591,9 +582,7 @@ export function mount(container, ctx) {
     const state = latestState || { phase: "setup" };
     const isHost = ctx.isHost();
 
-    // ==========================================
-    // PHASE 1 : CONFIGURATION DE LA PARTIE
-    // ==========================================
+    // PHASE 1 : CONFIGURATION
     if (!state.phase || state.phase === "setup") {
       const nbPlayers = Object.keys(ctx.getPlayers()).length;
       clampRoleCounts(nbPlayers);
@@ -731,9 +720,7 @@ export function mount(container, ctx) {
     const me = roster[ctx.myId];
     const alivePlayers = Object.values(roster).filter((p) => p.alive);
 
-    // ==========================================
     // PHASE 2 : MOT SECRET + INDICES TOUR PAR TOUR
-    // ==========================================
     if (state.phase === "playing") {
       const aliveOrder = (state.speakOrder || []).filter((id) => roster[id]?.alive);
       const currentSpeakerId = aliveOrder.length > 0
@@ -742,7 +729,6 @@ export function mount(container, ctx) {
       const currentSpeaker = currentSpeakerId ? roster[currentSpeakerId] : null;
       const isMyTurn = currentSpeakerId === ctx.myId;
 
-      // Carte secrète
       let secretHTML = "";
       if (!me) {
         secretHTML = `<p style="color:#94a3b8;">Tu as rejoint en cours de manche (spectateur).</p>`;
@@ -767,7 +753,6 @@ export function mount(container, ctx) {
         `;
       }
 
-      // Cartes des joueurs avec historique des mots
       const boardHTML = (state.speakOrder || []).map((pid, idx) => {
         const p = roster[pid];
         if (!p) return "";
@@ -872,9 +857,7 @@ export function mount(container, ctx) {
       return;
     }
 
-    // ==========================================
-    // PHASE 3 : VOTE SYNCHRONE (AVEC HISTORIQUE DES MOTS)
-    // ==========================================
+    // PHASE 3 : VOTE SYNCHRONE
     if (state.phase === "voting") {
       const votes = state.votes || {};
       const myVote = votes[ctx.myId] || null;
@@ -938,9 +921,7 @@ export function mount(container, ctx) {
       return;
     }
 
-    // ==========================================
     // PHASE 4 : TENTATIVE DE MR. WHITE
-    // ==========================================
     if (state.phase === "mr_white_guess") {
       const whitePlayer = roster[state.guessingWhiteId];
       const amIWhite = ctx.myId === state.guessingWhiteId;
@@ -992,9 +973,7 @@ export function mount(container, ctx) {
       return;
     }
 
-    // ==========================================
     // PHASE 5 & 6 : RÉSULTAT DU VOTE OU FIN DE MANCHE
-    // ==========================================
     if (state.phase === "vote_result" || state.phase === "ended") {
       const elim = state.lastEliminated ? roster[state.lastEliminated] : null;
       const votes = state.votes || {};
@@ -1104,7 +1083,6 @@ export function mount(container, ctx) {
     }
   }
 
-  // Mise à jour live pendant l'écran de configuration si quelqu'un rejoint/quitte
   if (ctx.onPlayersChange) {
     ctx.onPlayersChange(() => {
       if (!latestState || !latestState.phase || latestState.phase === "setup") {
