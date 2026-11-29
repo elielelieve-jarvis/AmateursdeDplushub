@@ -102,22 +102,59 @@ function createStoneTexture() {
   return tex;
 }
 
-function createJumpPadTexture() {
+// Texture de vitre pare-flèches (transparente au centre, reflets diagonaux et cadre net)
+function createGlassTexture() {
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 256;
+  const g = c.getContext("2d");
+
+  // Verre légèrement bleuté très lisible
+  g.fillStyle = "rgba(180, 236, 255, 0.24)";
+  g.fillRect(0, 0, 256, 256);
+
+  // Reflets diagonaux blancs pour distinguer immédiatement la vitre du vide
+  g.strokeStyle = "rgba(255, 255, 255, 0.42)";
+  g.lineWidth = 14;
+  g.beginPath();
+  g.moveTo(22, 110); g.lineTo(110, 22);
+  g.moveTo(46, 152); g.lineTo(152, 46);
+  g.moveTo(148, 234); g.lineTo(234, 148);
+  g.stroke();
+
+  g.strokeStyle = "rgba(255, 255, 255, 0.22)";
+  g.lineWidth = 6;
+  g.beginPath();
+  g.moveTo(28, 228); g.lineTo(228, 28);
+  g.stroke();
+
+  // Cadre métallique fin sur les bords
+  g.strokeStyle = "rgba(30, 41, 59, 0.92)";
+  g.lineWidth = 14;
+  g.strokeRect(0, 0, 256, 256);
+  g.strokeStyle = "rgba(226, 232, 240, 0.8)";
+  g.lineWidth = 3;
+  g.strokeRect(8, 8, 240, 240);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createJumpPadTexture(isSuper = false) {
   const c = document.createElement("canvas");
   c.width = 128; c.height = 128;
   const g = c.getContext("2d");
-  g.fillStyle = "#1e293b";
+  g.fillStyle = isSuper ? "#0f172a" : "#1e293b";
   g.fillRect(0, 0, 128, 128);
-  g.strokeStyle = "#f97316";
+  g.strokeStyle = isSuper ? "#06b6d4" : "#f97316";
   g.lineWidth = 8;
   g.strokeRect(8, 8, 112, 112);
-  g.fillStyle = "#facc15";
-  // Chevrons vers le haut
+  g.fillStyle = isSuper ? "#38bdf8" : "#facc15";
   for (let i = 0; i < 3; i++) {
-    const y = 30 + i * 28;
+    const y = 28 + i * 28;
     g.beginPath();
-    g.moveTo(28, y + 18); g.lineTo(64, y); g.lineTo(100, y + 18);
-    g.lineTo(90, y + 26); g.lineTo(64, y + 12); g.lineTo(38, y + 26);
+    g.moveTo(26, y + 18); g.lineTo(64, y); g.lineTo(102, y + 18);
+    g.lineTo(92, y + 26); g.lineTo(64, y + 12); g.lineTo(36, y + 26);
     g.closePath();
     g.fill();
   }
@@ -142,7 +179,6 @@ function createTargetTexture() {
   return tex;
 }
 
-// Texture de jet de bombe de peinture (centre dense + éclaboussures douces)
 function createPaintDotTexture() {
   const c = document.createElement("canvas");
   c.width = 64; c.height = 64;
@@ -155,7 +191,6 @@ function createPaintDotTexture() {
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
 
-  // Petites gouttelettes de bombe autour du rond
   g.fillStyle = "rgba(255,255,255,0.75)";
   const specs = [[10, 18, 2.2], [52, 14, 1.8], [54, 46, 2.4], [14, 50, 2], [24, 8, 1.6], [42, 55, 1.9]];
   specs.forEach(([x, y, r]) => {
@@ -282,18 +317,31 @@ function createAudioFX() {
       osc.connect(gain); gain.connect(a.destination);
       osc.start(now); osc.stop(now + 0.25);
     },
-    jumpPad() {
+    jumpPad(isSuper = false) {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
       const osc = a.createOscillator();
       const gain = a.createGain();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(180, now);
-      osc.frequency.exponentialRampToValueAtTime(640, now + 0.22);
-      gain.gain.setValueAtTime(0.2, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.frequency.setValueAtTime(isSuper ? 220 : 180, now);
+      osc.frequency.exponentialRampToValueAtTime(isSuper ? 880 : 640, now + 0.24);
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
       osc.connect(gain); gain.connect(a.destination);
-      osc.start(now); osc.stop(now + 0.25);
+      osc.start(now); osc.stop(now + 0.27);
+    },
+    glassHit() {
+      const a = ensure(); if (!a) return;
+      const now = a.currentTime;
+      const osc = a.createOscillator();
+      const gain = a.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(1950, now);
+      osc.frequency.exponentialRampToValueAtTime(1200, now + 0.11);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      osc.connect(gain); gain.connect(a.destination);
+      osc.start(now); osc.stop(now + 0.14);
     },
     sprayTick() {
       const tNow = performance.now();
@@ -467,7 +515,6 @@ export function mount(container, ctx) {
         display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
       }
 
-      /* Bandeau Spectateur */
       .spectator-banner {
         position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
         background: rgba(15, 23, 42, 0.88); color: #f8fafc;
@@ -505,8 +552,11 @@ export function mount(container, ctx) {
       .fps-overlay.hidden { display: none; }
       .fps-overlay-box {
         background: rgba(15, 23, 42, 0.95); border: 1.5px solid rgba(255,255,255,0.22);
-        border-radius: 16px; padding: 22px 26px; max-width: 450px; width: 100%;
+        border-radius: 16px; padding: 22px 26px; max-width: 460px; width: 100%;
         display: flex; flex-direction: column; gap: 12px;
+      }
+      .ov-actions {
+        display: flex; flex-direction: column; gap: 8px;
       }
       .fps-toolbar {
         display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
@@ -524,14 +574,21 @@ export function mount(container, ctx) {
     }
   }
 
-  // --- LANCEMENT D'UNE PARTIE PAR L'HÔTE ---
-  async function startMatch() {
+  // --- LANCEMENT / RELANCE D'UNE PARTIE PAR L'HÔTE ---
+  async function startMatch(overrideMode = null, overrideStormDur = null) {
     if (!ctx.isHost()) return;
+    const targetMode = overrideMode || hostMode;
+    const targetStormDur = overrideStormDur || hostStormDuration;
     const currentPlayers = Object.values(ctx.getPlayers());
-    if (hostMode === "br" && currentPlayers.length < 2) {
-      alert("Le mode Battle Royale demande au moins 2 joueurs. Utilise Échauffement / Match à mort pour tester en solo !");
+
+    if (targetMode === "br" && currentPlayers.length < 2) {
+      alert("Il faut au moins 2 joueurs connectés pour relancer un Battle Royale. Retour aux réglages !");
+      await ctx.setData("", { phase: "setup" });
       return;
     }
+
+    hostMode = targetMode;
+    hostStormDuration = targetStormDur;
 
     const roster = {};
     const playersState = {};
@@ -554,13 +611,13 @@ export function mount(container, ctx) {
     await ctx.setData("", {
       matchId: Date.now(),
       phase: "playing",
-      mode: hostMode,
+      mode: targetMode,
       startTime: Date.now(),
       storm: {
         startRadius: 58,
         endRadius: 4,
         delaySec: 12,
-        durationSec: hostStormDuration
+        durationSec: targetStormDur
       },
       roster,
       playersState,
@@ -572,7 +629,7 @@ export function mount(container, ctx) {
     });
   }
 
-  // --- CONSTRUCTION DE L'ARÈNE 3D (FORÊT SANDBOX + JUMPS + CACHETTES) ---
+  // --- CONSTRUCTION DE L'ARÈNE 3D (HAUTES PLATEFORMES + VITRES PARE-FLÈCHES) ---
   function buildArena(scene) {
     const colliders = [];
     const taggableMeshes = [];
@@ -582,7 +639,15 @@ export function mount(container, ctx) {
     const grassMat = new THREE.MeshLambertMaterial({ map: createGrassTexture() });
     const woodMat = new THREE.MeshLambertMaterial({ map: createWoodTexture() });
     const stoneMat = new THREE.MeshLambertMaterial({ map: createStoneTexture() });
-    const jumpPadMat = new THREE.MeshLambertMaterial({ map: createJumpPadTexture() });
+    const glassMat = new THREE.MeshLambertMaterial({
+      map: createGlassTexture(),
+      transparent: true,
+      opacity: 1.0,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const jumpPadMat = new THREE.MeshLambertMaterial({ map: createJumpPadTexture(false) });
+    const superJumpPadMat = new THREE.MeshLambertMaterial({ map: createJumpPadTexture(true) });
     const darkWoodMat = new THREE.MeshLambertMaterial({ color: 0x6b4423 });
     const plankMat = new THREE.MeshLambertMaterial({ color: 0x9c6b3f });
     const rockMat = new THREE.MeshLambertMaterial({ color: 0x7a8086 });
@@ -613,68 +678,130 @@ export function mount(container, ctx) {
       return mesh;
     }
 
-    // Tremplin (lance en l'air quand on marche dessus)
-    function addJumpPad(x, y, z, power = 16.2) {
-      const base = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.22, 2.2), jumpPadMat);
+    // Vitre pare-flèches solide : on se voit à travers, mais flèches et joueurs sont bloqués
+    function addGlass(x, y, z, w, h, d) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), glassMat);
+      mesh.position.set(x, y + h / 2, z);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.userData.isGlass = true;
+      scene.add(mesh);
+      colliders.push({
+        minX: x - w / 2, maxX: x + w / 2,
+        minY: y, maxY: y + h,
+        minZ: z - d / 2, maxZ: z + d / 2
+      });
+      taggableMeshes.push(mesh);
+      return mesh;
+    }
+
+    // Tremplin (orange = standard ~6m, bleu = super-saut ~11m)
+    function addJumpPad(x, y, z, power = 16.5, isSuper = false) {
+      const base = new THREE.Mesh(
+        new THREE.BoxGeometry(2.3, 0.22, 2.3),
+        isSuper ? superJumpPadMat : jumpPadMat
+      );
       base.position.set(x, y + 0.11, z);
       base.receiveShadow = true;
       scene.add(base);
-      jumpPads.push({ x, y, z, radius: 1.35, power });
+      jumpPads.push({ x, y, z, radius: 1.4, power, isSuper });
     }
 
-    // Cabane creuse (cachette avec 2 portes, 2 fenêtres de tir et toit grimpable)
+    // Cabane creuse avec 1 fenêtre ouverte pour tirer + 1 grande baie vitrée pare-flèches pour observer
     function addCabin(cx, cz) {
       const W = 7.4, D = 7.4, H = 3.1, T = 0.55;
-      // Toit plat solide (taggable et grimpable)
       addBox(cx, H, cz, W + 0.4, 0.45, D + 0.4, plankMat);
-      // Mur Nord (avec porte centrale de 2.2m)
+      // Petit bouclier vitré sur le toit de la cabane
+      addGlass(cx, H + 0.45, cz + (cz < 0 ? 3.2 : -3.2), 3.6, 1.5, 0.22);
+
+      // Mur Nord (porte centrale)
       addBox(cx - 2.4, 0, cz - D / 2, 2.6, H, T, woodMat);
       addBox(cx + 2.4, 0, cz - D / 2, 2.6, H, T, woodMat);
       addBox(cx, 2.35, cz - D / 2, 2.2, H - 2.35, T, woodMat);
-      // Mur Sud (avec porte centrale de 2.2m)
+      // Mur Sud (porte centrale)
       addBox(cx - 2.4, 0, cz + D / 2, 2.6, H, T, woodMat);
       addBox(cx + 2.4, 0, cz + D / 2, 2.6, H, T, woodMat);
       addBox(cx, 2.35, cz + D / 2, 2.2, H - 2.35, T, woodMat);
-      // Mur Ouest (avec fenêtre meurtrière de tir)
+
+      // Mur Ouest : fenêtre OUVERTE pour tirer
       addBox(cx - W / 2, 0, cz, T, 1.15, D, stoneMat);
       addBox(cx - W / 2, 2.25, cz, T, H - 2.25, D, stoneMat);
       addBox(cx - W / 2, 1.15, cz - 2.35, T, 1.1, 2.7, stoneMat);
       addBox(cx - W / 2, 1.15, cz + 2.35, T, 1.1, 2.7, stoneMat);
-      // Mur Est (avec fenêtre meurtrière de tir)
-      addBox(cx + W / 2, 0, cz, T, 1.15, D, stoneMat);
-      addBox(cx + W / 2, 2.25, cz, T, H - 2.25, D, stoneMat);
-      addBox(cx + W / 2, 1.15, cz - 2.35, T, 1.1, 2.7, stoneMat);
-      addBox(cx + W / 2, 1.15, cz + 2.35, T, 1.1, 2.7, stoneMat);
-      // Caisses escalier sur le côté pour grimper sur le toit en sautant
+
+      // Mur Est : grande BAIE VITRÉE pare-flèches (on voit sans se prendre de flèche)
+      addBox(cx + W / 2, 0, cz, T, 0.8, D, stoneMat);
+      addBox(cx + W / 2, 2.6, cz, T, H - 2.6, D, stoneMat);
+      addBox(cx + W / 2, 0.8, cz - 2.9, T, 1.8, 1.6, stoneMat);
+      addBox(cx + W / 2, 0.8, cz + 2.9, T, 1.8, 1.6, stoneMat);
+      addGlass(cx + W / 2, 0.8, cz, 0.22, 1.8, 4.2);
+
+      // Caisses pour grimper sur le toit
       addBox(cx + W / 2 + 1.1, 0, cz - 2.2, 1.6, 1.2, 1.6, woodMat);
       addBox(cx + W / 2 + 1.1, 0, cz - 0.3, 1.6, 2.3, 1.6, woodMat);
     }
 
-    // Mirador perché (plateforme haute + parcours de sauts + cachette dessous)
+    // Mirador DOUBLE-ÉTAGE (5.4m + nid très surélevé à 9.2m avec vitre pare-flèches)
     function addWatchtower(tx, tz) {
-      const H = 5.4;
-      // 4 piliers en bois
-      addBox(tx - 2.6, 0, tz - 2.6, 0.55, H, 0.55, darkWoodMat);
-      addBox(tx + 2.6, 0, tz - 2.6, 0.55, H, 0.55, darkWoodMat);
-      addBox(tx - 2.6, 0, tz + 2.6, 0.55, H, 0.55, darkWoodMat);
-      addBox(tx + 2.6, 0, tz + 2.6, 0.55, H, 0.55, darkWoodMat);
-      // Plateforme haute
-      addBox(tx, H, tz, 6.4, 0.45, 6.4, plankMat);
-      // Petits parapets de protection en haut
-      addBox(tx - 2.9, H + 0.45, tz, 0.4, 1.05, 3.6, woodMat);
-      addBox(tx + 2.9, H + 0.45, tz, 0.4, 1.05, 3.6, woodMat);
-      addBox(tx, H + 0.45, tz - 2.9, 3.6, 1.05, 0.4, woodMat);
-      addBox(tx, H + 0.45, tz + 2.9, 3.6, 1.05, 0.4, woodMat);
-      // Parcours de sauts en spirale pour monter sans tremplin
-      const dir = tx < 0 ? 1 : -1;
-      addBox(tx + dir * 4.5, 0, tz + 2.2, 1.8, 1.3, 1.8, woodMat);
-      addBox(tx + dir * 5.2, 0, tz - 0.4, 1.8, 2.6, 1.8, woodMat);
-      addBox(tx + dir * 4.5, 0, tz - 3.0, 1.8, 4.0, 1.8, woodMat);
-      // Tremplin juste à côté pour le saut direct
-      addJumpPad(tx + dir * 0.5, 0, tz + (tz < 0 ? 5.2 : -5.2), 16.5);
+      const H1 = 5.4;
+      const H2 = 9.2;
+      const dirX = tx < 0 ? 1 : -1;
+      const dirZ = tz < 0 ? 1 : -1;
+
+      // 4 piliers jusqu'au 1er plateau
+      addBox(tx - 2.8, 0, tz - 2.8, 0.55, H1, 0.55, darkWoodMat);
+      addBox(tx + 2.8, 0, tz - 2.8, 0.55, H1, 0.55, darkWoodMat);
+      addBox(tx - 2.8, 0, tz + 2.8, 0.55, H1, 0.55, darkWoodMat);
+      addBox(tx + 2.8, 0, tz + 2.8, 0.55, H1, 0.55, darkWoodMat);
+      // 1er plateau
+      addBox(tx, H1, tz, 6.8, 0.45, 6.8, plankMat);
+      addBox(tx - 3.1, H1 + 0.45, tz, 0.35, 1.0, 3.2, woodMat);
+      addBox(tx + 3.1, H1 + 0.45, tz, 0.35, 1.0, 3.2, woodMat);
+
+      // 2e plateau très surélevé (9.2m) décalé vers l'extérieur pour laisser la place au tremplin
+      const topX = tx - dirX * 1.4;
+      const topZ = tz - dirZ * 1.4;
+      addBox(topX - 1.8, H1 + 0.45, topZ - 1.8, 0.4, H2 - (H1 + 0.45), 0.4, darkWoodMat);
+      addBox(topX + 1.8, H1 + 0.45, topZ - 1.8, 0.4, H2 - (H1 + 0.45), 0.4, darkWoodMat);
+      addBox(topX - 1.8, H1 + 0.45, topZ + 1.8, 0.4, H2 - (H1 + 0.45), 0.4, darkWoodMat);
+      addBox(topX + 1.8, H1 + 0.45, topZ + 1.8, 0.4, H2 - (H1 + 0.45), 0.4, darkWoodMat);
+      addBox(topX, H2, topZ, 4.6, 0.4, 4.6, plankMat);
+
+      // Vitres pare-flèches sur les deux faces tournées vers le centre
+      addGlass(topX + dirX * 2.1, H2 + 0.4, topZ, 0.22, 1.75, 2.8);
+      addGlass(topX, H2 + 0.4, topZ + dirZ * 2.1, 2.8, 1.75, 0.22);
+
+      // Tremplin sur le 1er plateau pour bondir sur le 2e plateau (9.2m)
+      addJumpPad(tx + dirX * 1.8, H1 + 0.45, tz + dirZ * 1.8, 14.5, false);
+
+      // Parcours de sauts au sol + tremplin vers le 1er plateau
+      addBox(tx + dirX * 4.7, 0, tz + 2.2, 1.8, 1.3, 1.8, woodMat);
+      addBox(tx + dirX * 5.4, 0, tz - 0.4, 1.8, 2.6, 1.8, woodMat);
+      addBox(tx + dirX * 4.7, 0, tz - 3.0, 1.8, 4.0, 1.8, woodMat);
+      addJumpPad(tx + dirX * 0.6, 0, tz + dirZ * 5.4, 16.8, false);
     }
 
-    // Gros buisson de camouflage (sans collision : on rentre dedans et on s'accroupit avec C)
+    // Plateforme aérienne haute (~9m) accessible par Super-Tremplin bleu + bouclier vitré
+    function addSkyDeck(sx, sz, faceSignZ) {
+      const H = 8.8;
+      // 4 grands piliers en pierre
+      addBox(sx - 3.2, 0, sz - 2.0, 0.75, H, 0.75, stoneMat);
+      addBox(sx + 3.2, 0, sz - 2.0, 0.75, H, 0.75, stoneMat);
+      addBox(sx - 3.2, 0, sz + 2.0, 0.75, H, 0.75, stoneMat);
+      addBox(sx + 3.2, 0, sz + 2.0, 0.75, H, 0.75, stoneMat);
+      // Mur de couvert au sol entre les piliers (avec vitre au milieu)
+      addBox(sx - 2.6, 0, sz, 2.2, 2.8, 0.9, stoneMat);
+      addBox(sx + 2.6, 0, sz, 2.2, 2.8, 0.9, stoneMat);
+      addGlass(sx, 0, sz, 3.0, 2.6, 0.22);
+
+      // Plateforme surélevée (8.8m -> dessus à 9.25m)
+      addBox(sx, H, sz, 8.2, 0.45, 5.4, plankMat);
+      // Grande vitre pare-flèches au milieu face au centre (avec 2 couloirs de tir à gauche/droite)
+      addGlass(sx, H + 0.45, sz + faceSignZ * 2.5, 4.2, 1.85, 0.22);
+      // Super-Tremplin bleu au sol juste devant pour y monter d'un seul bond (apex ~11m)
+      addJumpPad(sx, 0, sz + faceSignZ * 6.0, 22.0, true);
+    }
+
     function addBush(bx, bz, s = 1.0) {
       const g = new THREE.Group();
       const parts = [
@@ -694,77 +821,106 @@ export function mount(container, ctx) {
       scene.add(g);
     }
 
-    // --- MURS D'ENCEINTE (GRANDS MURS PARFAITS POUR TAGUER) ---
-    const wallH = 6.5;
+    // --- MURS D'ENCEINTE ---
+    const wallH = 8.0;
     addBox(0, 0, -ARENA_HALF, ARENA_HALF * 2 + 2, wallH, 2, stoneMat);
     addBox(0, 0, ARENA_HALF, ARENA_HALF * 2 + 2, wallH, 2, stoneMat);
     addBox(-ARENA_HALF, 0, 0, 2, wallH, ARENA_HALF * 2, stoneMat);
     addBox(ARENA_HALF, 0, 0, 2, wallH, ARENA_HALF * 2, stoneMat);
 
-    // --- TOUR CENTRALE (2 ÉTAGES + PASSAGE COUVERT DESSOUS + RAMPES) ---
-    // Piliers de la tour centrale -> crée une salle/cachette traversante au rez-de-chaussée !
-    addBox(-4.0, 0, -4.0, 1.4, 3.2, 1.4, stoneMat);
-    addBox(4.0, 0, -4.0, 1.4, 3.2, 1.4, stoneMat);
-    addBox(-4.0, 0, 4.0, 1.4, 3.2, 1.4, stoneMat);
-    addBox(4.0, 0, 4.0, 1.4, 3.2, 1.4, stoneMat);
-    // Dalle 1er étage
-    addBox(0, 3.2, 0, 9.6, 0.5, 9.6, stoneMat);
-    // Parapets 1er étage
-    addBox(-4.4, 3.7, -3.2, 0.7, 1.15, 2.6, woodMat);
-    addBox(4.4, 3.7, 3.2, 0.7, 1.15, 2.6, woodMat);
-    addBox(-3.2, 3.7, 4.4, 2.6, 1.15, 0.7, woodMat);
-    addBox(3.2, 3.7, -4.4, 2.6, 1.15, 0.7, woodMat);
+    // --- TOUR CENTRALE À 3 ÉTAGES (JUSQU'À 10,4 m + BELVÉDÈRE VITRÉ) ---
+    // RDC : 4 piliers + 2 panneaux de verre sur les côtés Est/Ouest
+    addBox(-4.2, 0, -4.2, 1.4, 3.2, 1.4, stoneMat);
+    addBox(4.2, 0, -4.2, 1.4, 3.2, 1.4, stoneMat);
+    addBox(-4.2, 0, 4.2, 1.4, 3.2, 1.4, stoneMat);
+    addBox(4.2, 0, 4.2, 1.4, 3.2, 1.4, stoneMat);
+    addGlass(-4.2, 0, 0, 0.22, 3.0, 4.2);
+    addGlass(4.2, 0, 0, 0.22, 3.0, 4.2);
+
+    // 1er étage (y = 3.2..3.7)
+    addBox(0, 3.2, 0, 10.0, 0.5, 10.0, stoneMat);
+    addBox(-4.6, 3.7, -3.4, 0.7, 1.15, 2.6, woodMat);
+    addBox(4.6, 3.7, 3.4, 0.7, 1.15, 2.6, woodMat);
+    addBox(-3.4, 3.7, 4.6, 2.6, 1.15, 0.7, woodMat);
+    addBox(3.4, 3.7, -4.6, 2.6, 1.15, 0.7, woodMat);
 
     // 2 rampes d'escalier Nord & Sud vers le 1er étage
     for (let i = 0; i < 6; i++) {
       const stepH = (i + 1) * (3.7 / 6);
-      addBox(0, 0, -5.5 - (5 - i) * 1.15, 3.2, stepH, 1.2, woodMat);
-      addBox(0, 0, 5.5 + (5 - i) * 1.15, 3.2, stepH, 1.2, woodMat);
+      addBox(0, 0, -5.7 - (5 - i) * 1.15, 3.2, stepH, 1.2, woodMat);
+      addBox(0, 0, 5.7 + (5 - i) * 1.15, 3.2, stepH, 1.2, woodMat);
     }
 
-    // Plateforme 2e étage (nid de sniper au sommet, accessible par sauts de caisses ou tremplin)
-    addBox(-1.8, 3.7, -1.8, 0.45, 3.1, 0.45, darkWoodMat);
-    addBox(1.8, 3.7, -1.8, 0.45, 3.1, 0.45, darkWoodMat);
-    addBox(-1.8, 3.7, 1.8, 0.45, 3.1, 0.45, darkWoodMat);
-    addBox(1.8, 3.7, 1.8, 0.45, 3.1, 0.45, darkWoodMat);
-    addBox(0, 6.8, 0, 4.6, 0.4, 4.6, plankMat);
-    // Caisses de parkour sur le 1er étage pour grimper au nid de sniper
-    addBox(3.2, 3.7, -0.4, 1.5, 1.2, 1.5, woodMat);
-    addBox(3.2, 3.7, 1.4, 1.5, 2.3, 1.5, woodMat);
+    // 2e étage (y = 6.8..7.2) + caisses de parkour depuis le 1er étage
+    addBox(-2.2, 3.7, -2.2, 0.45, 3.1, 0.45, darkWoodMat);
+    addBox(2.2, 3.7, -2.2, 0.45, 3.1, 0.45, darkWoodMat);
+    addBox(-2.2, 3.7, 2.2, 0.45, 3.1, 0.45, darkWoodMat);
+    addBox(2.2, 3.7, 2.2, 0.45, 3.1, 0.45, darkWoodMat);
+    addBox(0, 6.8, 0, 5.4, 0.4, 5.4, plankMat);
+    addBox(3.6, 3.7, -0.8, 1.5, 1.2, 1.5, woodMat);
+    addBox(3.6, 3.7, 1.0, 1.5, 2.3, 1.5, woodMat);
 
-    // 2 passerelles aériennes Est et Ouest (jumps depuis la tour vers les plates-formes latérales)
-    addBox(-11.5, 3.3, 0, 9.5, 0.4, 2.2, plankMat);
-    addBox(11.5, 3.3, 0, 9.5, 0.4, 2.2, plankMat);
-    // Plateformes de réception Est et Ouest + tremplins au sol juste à côté
-    addBox(-19, 0, 0, 4.5, 3.6, 5.2, stoneMat);
-    addBox(19, 0, 0, 4.5, 3.6, 5.2, stoneMat);
-    addJumpPad(-19, 0, 5.4, 15.8);
-    addJumpPad(19, 0, -5.4, 15.8);
+    // 3e étage — SOMMET D+ PANORAMIQUE (y = 10.0..10.4) avec 4 baies vitrées pare-flèches
+    addBox(-2.3, 7.2, -2.3, 0.35, 2.8, 0.35, darkWoodMat);
+    addBox(2.3, 7.2, -2.3, 0.35, 2.8, 0.35, darkWoodMat);
+    addBox(-2.3, 7.2, 2.3, 0.35, 2.8, 0.35, darkWoodMat);
+    addBox(2.3, 7.2, 2.3, 0.35, 2.8, 0.35, darkWoodMat);
+    addBox(0, 10.0, 0, 5.8, 0.4, 5.8, plankMat);
+    // 4 vitres centrales (les 4 coins restent ouverts pour décocher tes flèches !)
+    addGlass(0, 10.4, -2.75, 2.8, 1.8, 0.22);
+    addGlass(0, 10.4, 2.75, 2.8, 1.8, 0.22);
+    addGlass(-2.75, 10.4, 0, 0.22, 1.8, 2.8);
+    addGlass(2.75, 10.4, 0, 0.22, 1.8, 2.8);
 
-    // --- 2 CABANES CACHETTES (NORD-OUEST & SUD-EST) ---
-    addCabin(-25, -24);
-    addCabin(25, 24);
+    // Super-tremplin sur le 1er étage (angle Ouest) pour bondir directement au 3e étage (10,4m)
+    addJumpPad(-3.4, 3.7, 0, 18.8, true);
 
-    // --- 2 MIRADORS PERCHÉS + TREMPLINS (NORD-EST & SUD-OUEST) ---
-    addWatchtower(25, -24);
-    addWatchtower(-25, 24);
+    // --- PASSERELLES AÉRIENNES EST & OUEST + POSTES VITRÉS ---
+    addBox(-11.8, 3.3, 0, 9.6, 0.4, 2.4, plankMat);
+    addBox(11.8, 3.3, 0, 9.6, 0.4, 2.4, plankMat);
+    // Garde-corps vitrés sur les passerelles pour traverser en voyant l'ennemi
+    addGlass(-11.8, 3.7, -1.1, 4.4, 1.4, 0.2);
+    addGlass(11.8, 3.7, 1.1, 4.4, 1.4, 0.2);
 
-    // --- MURS DE COUVERT & PARCOURS DE SAUTS SANDBOX ---
-    addBox(0, 0, -27, 10, 3.4, 1.3, stoneMat);
-    addBox(0, 0, 27, 10, 3.4, 1.3, stoneMat);
-    // Petit parcours de piliers de saut au Nord et au Sud (pour monter sur les murs)
-    addBox(-7.5, 0, -27, 1.8, 1.2, 1.8, woodMat);
-    addBox(-6.0, 0, -25.2, 1.8, 2.3, 1.8, woodMat);
-    addBox(7.5, 0, 27, 1.8, 1.2, 1.8, woodMat);
-    addBox(6.0, 0, 25.2, 1.8, 2.3, 1.8, woodMat);
+    // Plateformes Est & Ouest (2 niveaux : 3.6m et perchoir à 7.6m)
+    addBox(-19.2, 0, 0, 4.8, 3.6, 5.6, stoneMat);
+    addBox(19.2, 0, 0, 4.8, 3.6, 5.6, stoneMat);
+    addJumpPad(-19.2, 0, 5.6, 16.0, false);
+    addJumpPad(19.2, 0, -5.6, 16.0, false);
 
-    // Caisses et rochers tactiques
-    addBox(-12, 0, -13, 2.4, 1.7, 2.4, woodMat);
-    addBox(12, 0, 13, 2.4, 1.7, 2.4, woodMat);
+    // Perchoirs hauts Est & Ouest (y = 7.4m) accessibles par tremplin depuis les plates-formes 3.6m
+    addBox(-24.8, 0, 0, 1.1, 7.4, 1.1, stoneMat);
+    addBox(-24.8, 7.4, 0, 4.4, 0.45, 5.0, plankMat);
+    addGlass(-22.7, 7.85, 0, 0.22, 1.75, 2.8);
+    addJumpPad(-19.2, 3.6, -1.4, 15.2, false);
+
+    addBox(24.8, 0, 0, 1.1, 7.4, 1.1, stoneMat);
+    addBox(24.8, 7.4, 0, 4.4, 0.45, 5.0, plankMat);
+    addGlass(22.7, 7.85, 0, 0.22, 1.75, 2.8);
+    addJumpPad(19.2, 3.6, 1.4, 15.2, false);
+
+    // --- 2 SKY-PLATEFORMES HAUTES NORD & SUD (9,2 m) ---
+    addSkyDeck(0, -27, 1);
+    addSkyDeck(0, 27, -1);
+
+    // --- 2 CABANES VITRÉES (NORD-OUEST & SUD-EST) ---
+    addCabin(-26, -25);
+    addCabin(26, 25);
+
+    // --- 2 MIRADORS DOUBLE-ÉTAGE (NORD-EST & SUD-OUEST, 5.4m & 9.2m) ---
+    addWatchtower(26, -25);
+    addWatchtower(-26, 25);
+
+    // --- BOUCLIERS VITRÉS TACTIQUES AU SOL (FACE-À-FACE PROTÉGÉ) ---
+    addBox(-13, 0, -13, 1.2, 2.6, 1.2, stoneMat);
+    addGlass(-10.4, 0, -13, 4.0, 2.4, 0.22);
+    addBox(13, 0, 13, 1.2, 2.6, 1.2, stoneMat);
+    addGlass(10.4, 0, 13, 4.0, 2.4, 0.22);
+
     addBox(-12, 0, 13, 2.8, 2.0, 1.6, rockMat);
     addBox(12, 0, -13, 2.8, 2.0, 1.6, rockMat);
-    addBox(-34, 0, 0, 1.3, 3.2, 8.5, stoneMat);
-    addBox(34, 0, 0, 1.3, 3.2, 8.5, stoneMat);
+    addBox(-36, 0, 0, 1.3, 3.2, 8.5, stoneMat);
+    addBox(36, 0, 0, 1.3, 3.2, 8.5, stoneMat);
 
     // --- 10 BUISSONS DE CAMOUFLAGE ---
     const bushSpots = [
@@ -776,10 +932,10 @@ export function mount(container, ctx) {
 
     // --- 4 CIBLES D'ARCHERIE ---
     const targets = [
-      { x: -16, z: -34, rotY: 0 },
-      { x: 16, z: 34, rotY: Math.PI },
-      { x: -34, z: 10, rotY: Math.PI / 2 },
-      { x: 34, z: -10, rotY: -Math.PI / 2 }
+      { x: -16, z: -36, rotY: 0 },
+      { x: 16, z: 36, rotY: Math.PI },
+      { x: -36, z: 10, rotY: Math.PI / 2 },
+      { x: 36, z: -10, rotY: -Math.PI / 2 }
     ];
     targets.forEach((t) => {
       const stand = new THREE.Mesh(new THREE.BoxGeometry(0.25, 2.2, 0.25), darkWoodMat);
@@ -833,8 +989,8 @@ export function mount(container, ctx) {
       [-45, -45, 1.2], [-42, -16, 1.05], [-45, 16, 1.15], [-43, 44, 1.1],
       [45, -45, 1.15], [42, -14, 1.05], [45, 18, 1.2], [43, 45, 1.1],
       [-16, -45, 1.1], [16, -45, 1.0], [-16, 45, 1.15], [16, 45, 1.05],
-      [-37, -28, 0.95], [37, 28, 0.95], [-6, -38, 0.9], [6, 38, 0.9],
-      [-38, 32, 1.0], [38, -32, 1.0]
+      [-38, -28, 0.95], [38, 28, 0.95], [-6, -39, 0.9], [6, 39, 0.9],
+      [-39, 32, 1.0], [39, -32, 1.0]
     ];
     treeSpots.forEach(([x, z, s]) => addPineTree(x, z, s));
 
@@ -945,17 +1101,15 @@ export function mount(container, ctx) {
     return bowGroup;
   }
 
-  // --- FLÈCHE HAUTE VISIBILITÉ (CORPS ÉPAIS + EMPENNAGE CROISÉ BRILLANT) ---
+  // --- FLÈCHE HAUTE VISIBILITÉ ---
   function createArrowMesh(color) {
     const g = new THREE.Group();
-    // Fût clair très lisible sur fond d'arbres/pierres
     const shaft = new THREE.Mesh(
       new THREE.CylinderGeometry(0.036, 0.036, 1.25, 6),
       new THREE.MeshBasicMaterial({ color: 0xfef3c7 })
     );
     shaft.rotation.x = Math.PI / 2;
 
-    // Pointe jaune/blanche brillante
     const tip = new THREE.Mesh(
       new THREE.ConeGeometry(0.075, 0.24, 6),
       new THREE.MeshBasicMaterial({ color: 0xfacc15 })
@@ -963,7 +1117,6 @@ export function mount(container, ctx) {
     tip.rotation.x = Math.PI / 2;
     tip.position.z = 0.72;
 
-    // Empennage croisé (visible sous tous les angles même de loin)
     const fletchMat = new THREE.MeshBasicMaterial({ color: color || "#ff006e", side: THREE.DoubleSide });
     const f1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.035, 0.32), fletchMat);
     f1.position.z = -0.5;
@@ -996,7 +1149,8 @@ export function mount(container, ctx) {
         </div>
         <div style="display:flex; gap:8px;">
           <button type="button" id="fps-fullscreen" class="btn-ghost btn-mini">⛶ Plein écran</button>
-          ${ctx.isHost() ? `<button type="button" id="fps-restart" class="btn-ghost btn-mini">🔄 Nouvelle partie</button>` : ""}
+          <button type="button" id="fps-toolbar-rematch" class="btn-ghost btn-mini ${ctx.isHost() ? "" : "hidden"}">🔄 Nouvelle partie</button>
+          <button type="button" id="fps-toolbar-setup" class="btn-ghost btn-mini ${ctx.isHost() ? "" : "hidden"}">⚙️ Réglages</button>
         </div>
       </div>
 
@@ -1051,13 +1205,17 @@ export function mount(container, ctx) {
           <div class="fps-overlay-box">
             <h2 id="ov-title" style="color:#ffb703;">🏹 Prêt au combat ?</h2>
             <p id="ov-sub" style="color:#cbd5e1; font-size:0.88rem;">
-              Maintiens <strong>T</strong> face à un mur pour dessiner à la bombe, <strong>Y</strong> pour changer de couleur, et <strong>C</strong> pour te planquer dans les buissons.
+              Vitres pare-flèches pour observer sans risque, Super-Tremplins bleus vers les hauteurs, <strong>T</strong> maintenu pour bomber les murs !
             </p>
-            <label style="display:flex; align-items:center; justify-content:space-between; gap:10px; color:#f8fafc; font-size:0.84rem;">
+            <label id="ov-sens-row" style="display:flex; align-items:center; justify-content:space-between; gap:10px; color:#f8fafc; font-size:0.84rem;">
               Sensibilité souris :
               <input id="fps-sens" type="range" min="0.5" max="3.0" step="0.1" value="${localStorage.getItem("dplus_fps_sens") || "1.3"}" style="width:160px; padding:0;" />
             </label>
-            <button type="button" id="fps-play-btn" class="btn-primary">CLIQUE POUR JOUER</button>
+            <div class="ov-actions">
+              <button type="button" id="fps-play-btn" class="btn-primary">CLIQUE POUR JOUER</button>
+              <button type="button" id="fps-ov-rematch" class="btn-primary hidden">🔄 NOUVELLE PARTIE</button>
+              <button type="button" id="fps-ov-setup" class="btn-ghost hidden">⚙️ Changer de mode / Réglages</button>
+            </div>
           </div>
         </div>
       </div>
@@ -1068,7 +1226,12 @@ export function mount(container, ctx) {
     const overlay = root.querySelector("#fps-overlay");
     const ovTitle = root.querySelector("#ov-title");
     const ovSub = root.querySelector("#ov-sub");
+    const ovSensRow = root.querySelector("#ov-sens-row");
     const playBtn = root.querySelector("#fps-play-btn");
+    const ovRematchBtn = root.querySelector("#fps-ov-rematch");
+    const ovSetupBtn = root.querySelector("#fps-ov-setup");
+    const toolbarRematchBtn = root.querySelector("#fps-toolbar-rematch");
+    const toolbarSetupBtn = root.querySelector("#fps-toolbar-setup");
     const sensSlider = root.querySelector("#fps-sens");
 
     const hudModeInfo = root.querySelector("#hud-mode-info");
@@ -1099,9 +1262,9 @@ export function mount(container, ctx) {
     // --- SCÈNE THREE.JS ---
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x87ceeb);
-    scene.fog = new THREE.Fog(0x9bd3ef, 50, 145);
+    scene.fog = new THREE.Fog(0x9bd3ef, 55, 155);
 
-    const camera = new THREE.PerspectiveCamera(75, hostEl.clientWidth / hostEl.clientHeight, 0.1, 230);
+    const camera = new THREE.PerspectiveCamera(75, hostEl.clientWidth / hostEl.clientHeight, 0.1, 240);
     camera.rotation.order = "YXZ";
     scene.add(camera);
 
@@ -1115,12 +1278,12 @@ export function mount(container, ctx) {
     const hemi = new THREE.HemisphereLight(0xdff4ff, 0x4c7c3e, 0.88);
     scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xfff5dc, 1.05);
-    sun.position.set(40, 68, 28);
+    sun.position.set(42, 72, 28);
     sun.castShadow = true;
     sun.shadow.mapSize.width = 1024;
     sun.shadow.mapSize.height = 1024;
     sun.shadow.camera.near = 10;
-    sun.shadow.camera.far = 170;
+    sun.shadow.camera.far = 180;
     sun.shadow.camera.left = -64;
     sun.shadow.camera.right = 64;
     sun.shadow.camera.top = 64;
@@ -1131,7 +1294,7 @@ export function mount(container, ctx) {
     const fpBow = createFirstPersonBow();
     camera.add(fpBow);
 
-    // Matériaux partagés pour la bombe de peinture (léger en mémoire)
+    // Matériaux partagés pour la bombe de peinture
     const paintDotTex = createPaintDotTexture();
     const paintDotGeo = new THREE.PlaneGeometry(0.46, 0.46);
     const paintDotMats = PAINT_COLORS.map((col) => new THREE.MeshBasicMaterial({
@@ -1149,13 +1312,13 @@ export function mount(container, ctx) {
     let stormRing = null;
     if (mode === "br") {
       stormWall = new THREE.Mesh(
-        new THREE.CylinderGeometry(1, 1, 44, 48, 1, true),
+        new THREE.CylinderGeometry(1, 1, 52, 48, 1, true),
         new THREE.MeshBasicMaterial({
           color: 0xef4444, transparent: true, opacity: 0.22,
           side: THREE.DoubleSide, depthWrite: false
         })
       );
-      stormWall.position.y = 22;
+      stormWall.position.y = 26;
       scene.add(stormWall);
 
       stormRing = new THREE.Mesh(
@@ -1183,18 +1346,15 @@ export function mount(container, ctx) {
     let isLocked = false;
     let matchEnded = false;
 
-    // Mode Spectateur
-    let specMode = "follow"; // "follow" ou "free"
+    let specMode = "follow";
     let specTargetId = null;
     let currentAliveIds = [];
 
-    // Arc
     let isCharging = false;
     let chargeStart = 0;
     let currentCharge = 0;
     let lastShotTime = 0;
 
-    // Bombe de peinture (T + Y)
     let paintColorIdx = 0;
     let paintSlot = 0;
     let lastPaintTime = 0;
@@ -1245,6 +1405,33 @@ export function mount(container, ctx) {
       hudPaintText.textContent = `[T] Bombe • [Y] ${c.name}`;
     }
     updatePaintHud();
+
+    // Met à jour les boutons hôte (toolbar + pause + fin de Battle Royale)
+    function syncHostOverlayControls(st) {
+      const isHost = ctx.isHost();
+      toolbarRematchBtn.classList.toggle("hidden", !isHost);
+      toolbarSetupBtn.classList.toggle("hidden", !isHost);
+
+      if (matchEnded) {
+        const winner = st?.winnerId ? st.roster?.[st.winnerId] : null;
+        ovTitle.textContent = winner
+          ? `🏆 VICTOIRE DE ${winner.name.toUpperCase()} !`
+          : "🏆 FIN DU BATTLE ROYALE !";
+        ovSub.innerHTML = isHost
+          ? "Tu as la 👑 couronne : relance directement une nouvelle partie ou change de mode."
+          : "En attente que l'hôte (👑) lance une nouvelle partie...";
+        ovSensRow.style.display = "none";
+        playBtn.classList.add("hidden");
+        ovRematchBtn.classList.toggle("hidden", !isHost);
+        ovSetupBtn.classList.toggle("hidden", !isHost);
+        overlay.classList.remove("hidden");
+      } else {
+        ovSensRow.style.display = "flex";
+        playBtn.classList.remove("hidden");
+        ovRematchBtn.classList.add("hidden");
+        ovSetupBtn.classList.toggle("hidden", !isHost);
+      }
+    }
 
     function getSpectatableIds() {
       return currentAliveIds.filter((id) => id !== ctx.myId && remoteMeshes.get(id)?.visible);
@@ -1372,11 +1559,11 @@ export function mount(container, ctx) {
           pos.z - PLAYER_RADIUS < b.maxZ;
         if (!insideXZ) continue;
 
-        if (vy <= 0 && prevY >= b.maxY - 0.14 && nextY <= b.maxY) {
+        if (vy <= 0 && prevY >= b.maxY - 0.16 && nextY <= b.maxY) {
           nextY = b.maxY;
           vy = 0;
           onGround = true;
-        } else if (vy > 0 && prevY + curH <= b.minY + 0.12 && nextY + curH >= b.minY) {
+        } else if (vy > 0 && prevY + curH <= b.minY + 0.14 && nextY + curH >= b.minY) {
           nextY = b.minY - curH;
           vy = 0;
         }
@@ -1404,7 +1591,7 @@ export function mount(container, ctx) {
       });
     }
 
-    // --- ANNEAU D'IMPACT VISUEL (POUR VOIR OÙ LA FLÈCHE A TAPÉ DE LOIN) ---
+    // --- ANNEAU D'IMPACT VISUEL ---
     function spawnImpactRing(point, normal, colorHex, big = false) {
       const geo = new THREE.RingGeometry(big ? 0.14 : 0.08, big ? 0.34 : 0.2, 20);
       const mat = new THREE.MeshBasicMaterial({
@@ -1430,7 +1617,7 @@ export function mount(container, ctx) {
 
       const dir = new THREE.Vector3();
       camera.getWorldDirection(dir);
-      const origin = camera.position.clone().addScaledVector(dir, 0.7);
+      const origin = camera.position.clone().addScaledVector(dir, 0.45);
       const speed = 22 + charge * 48;
       const dmg = Math.round(20 + charge * 55);
       const shotId = `s_${ctx.myId}_${now}_${Math.random().toString(36).slice(2, 5)}`;
@@ -1463,7 +1650,6 @@ export function mount(container, ctx) {
       mesh.position.set(s.x, s.y, s.z);
       scene.add(mesh);
 
-      // Traînée lumineuse en vol
       const startVec = new THREE.Vector3(s.x, s.y, s.z);
       const trailPoints = [startVec.clone(), startVec.clone()];
       const trailGeo = new THREE.BufferGeometry().setFromPoints(trailPoints);
@@ -1548,7 +1734,6 @@ export function mount(container, ctx) {
         ts: Date.now()
       };
 
-      // Affichage immédiat en local + synchro Firebase
       placePaintDotMesh(key, dotData);
       ctx.setData(`paint/${key}`, dotData);
     }
@@ -1690,16 +1875,8 @@ export function mount(container, ctx) {
         if (document.pointerLockElement) {
           try { document.exitPointerLock(); } catch {}
         }
-        const winner = st.winnerId ? st.roster?.[st.winnerId] : null;
-        ovTitle.textContent = winner
-          ? `🏆 VICTOIRE DE ${winner.name.toUpperCase()} !`
-          : "🏆 FIN DE LA MANCHE !";
-        ovSub.innerHTML = ctx.isHost()
-          ? "Clique sur <strong>Nouvelle partie</strong> en haut pour relancer."
-          : "En attente que l'hôte relance une manche...";
-        playBtn.style.display = "none";
-        overlay.classList.remove("hidden");
       }
+      syncHostOverlayControls(st);
     }
 
     // --- CONTRÔLES SOURIS & CLAVIER ---
@@ -1735,7 +1912,6 @@ export function mount(container, ctx) {
     const onMouseDown = (e) => {
       if (!isLocked || matchEnded) return;
 
-      // En mode spectateur : clic gauche/droit change de joueur suivi
       if (!myAlive && (mode === "br" || !amInRoster)) {
         if (e.button === 0) cycleSpectatorTarget(1);
         else if (e.button === 2) cycleSpectatorTarget(-1);
@@ -1773,20 +1949,17 @@ export function mount(container, ctx) {
         e.preventDefault();
       }
 
-      // Changer de couleur de bombe (Y)
       if (e.code === "KeyY" && !e.repeat) {
         paintColorIdx = (paintColorIdx + 1) % PAINT_COLORS.length;
         updatePaintHud();
         showToast(`🎨 Couleur bombe : ${PAINT_COLORS[paintColorIdx].name}`, PAINT_COLORS[paintColorIdx].hex);
       }
 
-      // Accroupir / Se relever (C)
       if (e.code === "KeyC" && !e.repeat && myAlive) {
         isCrouching = !isCrouching;
         updateHpHud();
       }
 
-      // Basculer Caméra Libre / Suivi en mode Spectateur (F)
       if (e.code === "KeyF" && !e.repeat && !myAlive && (mode === "br" || !amInRoster)) {
         if (specMode === "follow") {
           specMode = "free";
@@ -1810,7 +1983,21 @@ export function mount(container, ctx) {
       renderer.setSize(hostEl.clientWidth, hostEl.clientHeight);
     };
 
+    const triggerQuickRematch = () => {
+      if (!ctx.isHost()) return;
+      startMatch(mode, latestState?.storm?.durationSec || hostStormDuration);
+    };
+    const triggerGoSetup = () => {
+      if (!ctx.isHost()) return;
+      ctx.setData("", { phase: "setup" });
+    };
+
     playBtn.addEventListener("click", requestLock);
+    ovRematchBtn.addEventListener("click", triggerQuickRematch);
+    ovSetupBtn.addEventListener("click", triggerGoSetup);
+    toolbarRematchBtn.addEventListener("click", triggerQuickRematch);
+    toolbarSetupBtn.addEventListener("click", triggerGoSetup);
+
     renderer.domElement.addEventListener("click", () => { if (!isLocked && !matchEnded) requestLock(); });
     sensSlider.addEventListener("input", () => {
       sensitivity = parseFloat(sensSlider.value) || 1.3;
@@ -1819,9 +2006,6 @@ export function mount(container, ctx) {
     root.querySelector("#fps-fullscreen")?.addEventListener("click", () => {
       if (!document.fullscreenElement) wrap.requestFullscreen?.().catch(() => {});
       else document.exitFullscreen?.().catch(() => {});
-    });
-    root.querySelector("#fps-restart")?.addEventListener("click", () => {
-      if (ctx.isHost()) ctx.setData("", { phase: "setup" });
     });
 
     document.addEventListener("pointerlockchange", onPointerLockChange);
@@ -1842,7 +2026,6 @@ export function mount(container, ctx) {
       const dt = Math.min(0.05, (now - prevTime) / 1000);
       prevTime = now;
 
-      // Respawn auto en Match à mort
       if (mode === "dm" && amInRoster && !myAlive && respawnAt > 0 && now >= respawnAt) {
         const sp = SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
         pos.set(sp.x, sp.y, sp.z);
@@ -1857,17 +2040,16 @@ export function mount(container, ctx) {
         syncMyState(true);
       }
 
-      // Déplacement
       const fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
       const strafe = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
 
-      const fx = -Math.sin(yaw);
-      const fz = -Math.cos(yaw);
-      const rx = Math.cos(yaw);
-      const rz = -Math.sin(yaw);
+      const fxVec = -Math.sin(yaw);
+      const fzVec = -Math.cos(yaw);
+      const rxVec = Math.cos(yaw);
+      const rzVec = -Math.sin(yaw);
 
-      let mx = fx * fwd + rx * strafe;
-      let mz = fz * fwd + rz * strafe;
+      let mx = fxVec * fwd + rxVec * strafe;
+      let mz = fzVec * fwd + rzVec * strafe;
       const mLen = Math.hypot(mx, mz);
       if (mLen > 0) { mx /= mLen; mz /= mLen; }
 
@@ -1881,14 +2063,14 @@ export function mount(container, ctx) {
         }
         moveWithCollisions(mx * baseSpeed * dt, mz * baseSpeed * dt, dt);
 
-        // Détection des tremplins
+        // Détection des tremplins (classiques & Super-Tremplins)
         if (now - lastJumpPadTime > 420) {
           for (const pad of jumpPads) {
-            if (Math.hypot(pos.x - pad.x, pos.z - pad.z) <= pad.radius && Math.abs(pos.y - pad.y) <= 0.75) {
+            if (Math.hypot(pos.x - pad.x, pos.z - pad.z) <= pad.radius && Math.abs(pos.y - pad.y) <= 0.85) {
               vy = pad.power;
               onGround = false;
               lastJumpPadTime = now;
-              fx.jumpPad();
+              fx.jumpPad(pad.isSuper);
               break;
             }
           }
@@ -1900,16 +2082,14 @@ export function mount(container, ctx) {
         camera.rotation.y = yaw;
         camera.rotation.x = pitch;
 
-        // Tag continu tant que T est maintenu
         if (keys.KeyT) {
           trySprayContinuous(now);
         }
       } else {
-        // MODE SPECTATEUR
         const followTarget = (specMode === "follow" && specTargetId) ? remoteMeshes.get(specTargetId) : null;
         if (followTarget && followTarget.visible) {
           const anchor = followTarget.position.clone().add(new THREE.Vector3(0, 2.2, 0));
-          const camDist = 5.2;
+          const camDist = 5.4;
           const ox = Math.sin(yaw) * Math.cos(pitch) * camDist;
           const oy = -Math.sin(pitch) * camDist;
           const oz = Math.cos(yaw) * Math.cos(pitch) * camDist;
@@ -1920,11 +2100,10 @@ export function mount(container, ctx) {
           );
           camera.lookAt(anchor);
         } else {
-          // Caméra libre
-          const flySpeed = 15;
+          const flySpeed = 16;
           pos.x = Math.max(-ARENA_HALF, Math.min(ARENA_HALF, pos.x + mx * flySpeed * dt));
           pos.z = Math.max(-ARENA_HALF, Math.min(ARENA_HALF, pos.z + mz * flySpeed * dt));
-          if (keys.Space) pos.y = Math.min(32, pos.y + flySpeed * dt);
+          if (keys.Space) pos.y = Math.min(36, pos.y + flySpeed * dt);
           if (keys.ShiftLeft || keys.ShiftRight) pos.y = Math.max(1.0, pos.y - flySpeed * dt);
           camera.position.set(pos.x, pos.y + EYE_STAND, pos.z);
           camera.rotation.y = yaw;
@@ -1932,7 +2111,6 @@ export function mount(container, ctx) {
         }
       }
 
-      // Animation arc + zoom FOV + viseur
       if (isCharging && myAlive) {
         currentCharge = Math.min(1, (now - chargeStart) / 850);
         hudChargeWrap.classList.add("show");
@@ -2003,7 +2181,7 @@ export function mount(container, ctx) {
         }
       }
 
-      // Anneaux d'impact (fade-out)
+      // Anneaux d'impact
       for (let i = impactRings.length - 1; i >= 0; i--) {
         const r = impactRings[i];
         const age = now - r.bornAt;
@@ -2020,7 +2198,7 @@ export function mount(container, ctx) {
         }
       }
 
-      // Physique & traînées des flèches
+      // Physique & traînées des flèches (les murs & vitres bloquent AVANT les joueurs derrière)
       for (let i = activeArrows.length - 1; i >= 0; i--) {
         const a = activeArrows[i];
         if (now - a.bornAt > 20000) {
@@ -2035,7 +2213,6 @@ export function mount(container, ctx) {
         }
 
         if (a.stuck) {
-          // Fondu doux de la traînée après impact (reste lisible ~1.5s)
           if (a.trailLine) {
             const stuckAge = now - a.stuckAt;
             if (stuckAge > 1600) {
@@ -2054,7 +2231,6 @@ export function mount(container, ctx) {
         a.vel.y -= ARROW_GRAVITY * dt;
         a.pos.addScaledVector(a.vel, dt);
 
-        // Mise à jour de la traînée lumineuse
         if (a.trailLine) {
           a.trailPoints.push(a.pos.clone());
           if (a.trailPoints.length > 18) a.trailPoints.shift();
@@ -2067,20 +2243,27 @@ export function mount(container, ctx) {
         if (segLen < 0.0001) continue;
         const segDir = seg.clone().divideScalar(segLen);
 
+        // 1. On mesure d'abord si un mur ou une vitre coupe la trajectoire sur ce pas
+        raycaster.set(prevPos, segDir);
+        raycaster.far = segLen + 0.08;
+        const wallHits = raycaster.intersectObjects(taggableMeshes, false);
+        const wallHit = wallHits.length > 0 ? wallHits[0] : null;
+        const maxCheckDist = wallHit ? wallHit.distance : segLen;
+
+        // 2. Test impact sur joueurs ennemis uniquement DEVANT le mur/vitre
         let hitSomething = false;
         if (a.ownerId === ctx.myId) {
-          // 1. Impact sur un adversaire
           for (const [pid, rMesh] of remoteMeshes.entries()) {
             if (!rMesh.visible) continue;
             const rp = rMesh.position;
             const scaleY = rMesh.scale.y || 1;
 
             const headCenter = new THREE.Vector3(rp.x, rp.y + 1.62 * scaleY, rp.z);
-            const tHead = Math.max(0, Math.min(segLen, headCenter.clone().sub(prevPos).dot(segDir)));
+            const tHead = Math.max(0, Math.min(maxCheckDist, headCenter.clone().sub(prevPos).dot(segDir)));
             const closestHead = prevPos.clone().addScaledVector(segDir, tHead);
 
             const bodyCenter = new THREE.Vector3(rp.x, rp.y + 0.9 * scaleY, rp.z);
-            const tBody = Math.max(0, Math.min(segLen, bodyCenter.clone().sub(prevPos).dot(segDir)));
+            const tBody = Math.max(0, Math.min(maxCheckDist, bodyCenter.clone().sub(prevPos).dot(segDir)));
             const closestBody = prevPos.clone().addScaledVector(segDir, tBody);
 
             const isHead = closestHead.distanceTo(headCenter) <= 0.46;
@@ -2118,10 +2301,10 @@ export function mount(container, ctx) {
           }
           if (hitSomething) continue;
 
-          // 2. Impact sur cible d'entraînement
+          // 3. Cibles d'entraînement en bois
           for (const tz of targetZones) {
             const tc = new THREE.Vector3(tz.x, tz.y, tz.z);
-            const tProj = Math.max(0, Math.min(segLen, tc.clone().sub(prevPos).dot(segDir)));
+            const tProj = Math.max(0, Math.min(maxCheckDist, tc.clone().sub(prevPos).dot(segDir)));
             const closest = prevPos.clone().addScaledVector(segDir, tProj);
             const dCenter = closest.distanceTo(tc);
             if (dCenter <= tz.r) {
@@ -2144,21 +2327,26 @@ export function mount(container, ctx) {
           if (hitSomething) continue;
         }
 
-        // 3. Impact décor / sol
-        raycaster.set(prevPos, segDir);
-        raycaster.far = segLen + 0.1;
-        const hits = raycaster.intersectObjects(taggableMeshes, false);
-        if (hits.length > 0 || a.pos.y <= 0.04) {
+        // 4. Impact sur mur, vitre pare-flèches ou sol
+        if (wallHit || a.pos.y <= 0.04) {
           a.stuck = true;
           a.stuckAt = now;
-          const impactPoint = hits.length > 0 ? hits[0].point : new THREE.Vector3(a.pos.x, 0.04, a.pos.z);
-          const impactNormal = hits.length > 0
-            ? hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld)
+          const isGlass = Boolean(wallHit?.object?.userData?.isGlass);
+          const impactPoint = wallHit ? wallHit.point : new THREE.Vector3(a.pos.x, 0.04, a.pos.z);
+          const impactNormal = wallHit
+            ? wallHit.face.normal.clone().transformDirection(wallHit.object.matrixWorld)
             : new THREE.Vector3(0, 1, 0);
           a.mesh.position.copy(impactPoint);
           a.mesh.lookAt(impactPoint.clone().add(a.vel));
-          spawnImpactRing(impactPoint, impactNormal, a.color, false);
-          if (a.ownerId === ctx.myId) fx.thud();
+          spawnImpactRing(impactPoint, impactNormal, isGlass ? "#38bdf8" : a.color, isGlass);
+          if (a.ownerId === ctx.myId) {
+            if (isGlass) {
+              fx.glassHit();
+              showToast("🪟 Bloqué par la vitre !", "#38bdf8");
+            } else {
+              fx.thud();
+            }
+          }
           continue;
         }
 
@@ -2227,11 +2415,11 @@ export function mount(container, ctx) {
           <div class="br-mode-row">
             <button type="button" class="br-mode-btn ${hostMode === "dm" ? "active" : ""}" data-mode="dm">
               <strong>🏹 Échauffement / Match à mort</strong>
-              <small>Réapparition auto (3s), cibles, tremplins et murs à taguer. Parfait pour tester même en solo.</small>
+              <small>Réapparition auto (3s), plateformes hautes, vitres pare-flèches et tags libres.</small>
             </button>
             <button type="button" class="br-mode-btn ${hostMode === "br" ? "active" : ""}" data-mode="br">
               <strong>🌪️ Battle Royale (2+ joueurs)</strong>
-              <small>Une seule vie, tempête qui rétrécit, mode Spectateur (suivi joueur + caméra libre) si tu tombes.</small>
+              <small>Une vie, tempête qui rétrécit, mode Spectateur + relance instantanée à la fin.</small>
             </button>
           </div>
 
@@ -2253,7 +2441,7 @@ export function mount(container, ctx) {
           <div style="text-align:center; padding:30px 10px;">
             <div style="font-size:2.5rem; margin-bottom:10px;">🏹</div>
             <h3>En attente de l'hôte...</h3>
-            <p class="subtitle" style="margin-top:6px;">L'hôte prépare l'arène 3D (cabanes, miradors, tremplins et bombes de peinture).</p>
+            <p class="subtitle" style="margin-top:6px;">L'hôte prépare l'arène 3D (hauteurs, vitres pare-flèches et bombes de peinture).</p>
           </div>
         `}
       </div>
@@ -2269,7 +2457,7 @@ export function mount(container, ctx) {
       root.querySelector("#br-storm-dur")?.addEventListener("change", (e) => {
         hostStormDuration = Number(e.target.value);
       });
-      root.querySelector("#br-launch")?.addEventListener("click", startMatch);
+      root.querySelector("#br-launch")?.addEventListener("click", () => startMatch());
     }
   }
 
