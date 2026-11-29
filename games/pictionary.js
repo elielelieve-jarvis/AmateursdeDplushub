@@ -1,5 +1,5 @@
 // 👇 RECOLLE ICI LE LIEN CSV PUBLIÉ DE TON ONGLET "pictionary" (AmateursdeDplushub) 👇
-const PICTIONARY_SHEET_CSV_URL = "COLLE_TON_LIEN_CSV_PICTIONARY_ICI";
+const PICTIONARY_SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vT4LWHM3O6ZfApnqkWHXrUUUo1po4Ex-tN4pBRuh78ii8zl7pcvUiaNooxLeqPJ_V0uGE-QAER22PuY/pubhtml?gid=801180101&single=true";
 
 // Liste de secours utilisée tant que le lien CSV n'est pas collé
 const FALLBACK_PROMPTS = [
