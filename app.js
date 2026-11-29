@@ -47,11 +47,11 @@ const GAMES_CATALOG = [
     ready: false
   },
   {
-    id: "shooter2d",
-    title: "Arène Shooter 2D",
-    icon: "🔫",
-    desc: "Duel nerveux en vue du dessus de 2 à 10 joueurs.",
-    ready: false
+    id: "bowroyale",
+    title: "Bow Royale 3D",
+    icon: "🏹",
+    desc: "FPS 3D en forêt à l'arc. Battle Royale, Match à mort & tags sur les murs !",
+    ready: true
   }
 ];
 
