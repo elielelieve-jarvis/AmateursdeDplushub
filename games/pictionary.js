@@ -1,7 +1,7 @@
 // 👇 RECOLLE ICI LE LIEN CSV PUBLIÉ DE TON ONGLET "pictionary" (AmateursdeDplushub) 👇
-const PICTIONARY_SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vT4LWHM3O6ZfApnqkWHXrUUUo1po4Ex-tN4pBRuh78ii8zl7pcvUiaNooxLeqPJ_V0uGE-QAER22PuY/pubhtml?gid=801180101&single=true";
+const PICTIONARY_SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vT4LWHM3O6ZfApnqkWHXrUUUo1po4Ex-tN4pBRuh78ii8zl7pcvUiaNooxLeqPJ_V0uGE-QAER22PuY/pub?gid=801180101&single=true&output=csv";
 
-// Liste de secours utilisée tant que le lien CSV n'est pas collé
+// Liste de secours utilisée uniquement si le lien CSV n'est pas configuré ou invalide
 const FALLBACK_PROMPTS = [
   "Un pigeon qui fait du développé couché",
   "Un chauve qui glisse sur une peau de banane",
@@ -42,8 +42,38 @@ const BRUSH_SIZES = [
   { label: "XL", size: 34 }
 ];
 
+// Convertit automatiquement un lien /pubhtml (ou /edit) en lien CSV quand c'est possible
+function normalizeSheetCsvUrl(rawUrl) {
+  let url = String(rawUrl || "").trim();
+  if (!url || url.includes("COLLE_TON_LIEN")) return "";
+
+  if (url.includes("/pubhtml")) {
+    url = url.replace("/pubhtml", "/pub");
+  }
+  if (url.includes("/pub")) {
+    if (!/output=csv/i.test(url)) {
+      url += (url.includes("?") ? "&" : "?") + "output=csv";
+    }
+    return url;
+  }
+
+  const idMatch = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+  if (idMatch) {
+    const gidMatch = url.match(/[?#&]gid=(\d+)/);
+    const gid = gidMatch ? gidMatch[1] : "0";
+    return `https://docs.google.com/spreadsheets/d/${idMatch[1]}/export?format=csv&gid=${gid}`;
+  }
+
+  return url;
+}
+
 // Parseur CSV (lit la colonne A en ignorant l'en-tête ligne 1)
 function parsePromptCSV(text) {
+  // Sécurité anti-HTML : refuse toute page web / script renvoyée par erreur
+  if (/^\s*</.test(text) || /<!doctype|<html|<script|<head/i.test(text.slice(0, 1200))) {
+    throw new Error("Lien HTML détecté : dans Publier sur le Web, choisis bien l'onglet 'pictionary' ET le format '.csv'");
+  }
+
   const rows = [];
   let row = [];
   let cell = "";
@@ -73,11 +103,16 @@ function parsePromptCSV(text) {
     if (row.some((c) => c !== "")) rows.push(row);
   }
 
-  // Saute la ligne 1 (ex: "aide d'idée :") et récupère tous les mots non vides de la colonne A
+  // Détecte si c'est l'onglet Imposteur (gid=0) qui a été publié par erreur
+  const firstHeader = (rows[0]?.[0] || "").toLowerCase();
+  if (firstHeader.includes("thème") && (rows[0]?.[1] || "").toLowerCase().includes("civil")) {
+    throw new Error("Ce lien pointe vers l'onglet 'Imposteur' (gid=0), pas vers 'pictionary'");
+  }
+
   return rows
     .slice(1)
     .map((r) => (r[0] || "").trim())
-    .filter((w) => w.length > 0);
+    .filter((w) => w.length > 0 && !/function\s*\(|<script|<div/i.test(w));
 }
 
 function shuffle(arr) {
@@ -180,6 +215,16 @@ function safeImageSrc(src) {
   return "";
 }
 
+function formatExchangePreview(count) {
+  const steps = [];
+  for (let i = 0; i < count; i++) {
+    if (i === 0) steps.push("✍️ Mot");
+    else if (i % 2 === 1) steps.push("🎨 Dessin");
+    else steps.push("🤔 Devine");
+  }
+  return steps.join(" → ");
+}
+
 let activeCleanup = null;
 
 export function mount(container, ctx) {
@@ -188,6 +233,7 @@ export function mount(container, ctx) {
   let sheetStatus = "Liste de secours active (lien Sheets non configuré)";
 
   // Réglages hôte
+  let hostRounds = 0; // 0 = Auto (1 échange par joueur, min 2), sinon nombre exact de manches
   let hostWriteSec = 35;
   let hostDrawSec = 75;
 
@@ -234,14 +280,15 @@ export function mount(container, ctx) {
         display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
       }
 
-      /* Réglages temps */
+      /* Réglages */
       .pic-settings-grid {
-        display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px;
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(225px, 1fr)); gap: 12px;
       }
       .pic-setting-box {
         background: rgba(8, 11, 22, 0.9); border: 1px solid rgba(255,255,255,0.14);
         border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
       }
+      .pic-setting-wide { grid-column: 1 / -1; }
       .time-pills { display: flex; flex-wrap: wrap; gap: 6px; }
       .time-pill {
         padding: 6px 11px; border-radius: 8px; font-size: 0.82rem; font-weight: 700;
@@ -251,6 +298,11 @@ export function mount(container, ctx) {
       .time-pill.active {
         background: rgba(251, 86, 7, 0.24); border-color: #fb5607; color: #ffffff;
         box-shadow: 0 0 12px rgba(251, 86, 7, 0.3);
+      }
+      .rounds-preview {
+        font-size: 0.78rem; color: #00d4ff; font-weight: 600;
+        padding: 6px 10px; border-radius: 8px;
+        background: rgba(0, 212, 255, 0.08); border: 1px solid rgba(0, 212, 255, 0.22);
       }
 
       /* Bandeau d'étape + chrono */
@@ -315,9 +367,7 @@ export function mount(container, ctx) {
       .btn-dice:active { transform: scale(0.96); }
 
       /* Atelier de dessin (ergonomie mobile + PC) */
-      .pic-draw-shell {
-        display: flex; flex-direction: column; gap: 10px;
-      }
+      .pic-draw-shell { display: flex; flex-direction: column; gap: 10px; }
       .pic-zoom-bar {
         display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
         font-size: 0.78rem; color: #94a3b8;
@@ -375,13 +425,9 @@ export function mount(container, ctx) {
         box-shadow: 0 0 10px rgba(251, 86, 7, 0.35);
       }
 
-      .pic-size-dot {
-        border-radius: 50%; background: currentColor; display: inline-block;
-      }
+      .pic-size-dot { border-radius: 50%; background: currentColor; display: inline-block; }
 
-      .pic-palette {
-        display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; width: 100%;
-      }
+      .pic-palette { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; width: 100%; }
       @media (min-width: 680px) {
         .pic-palette { grid-template-columns: repeat(16, 1fr); }
       }
@@ -403,9 +449,7 @@ export function mount(container, ctx) {
       }
 
       /* Révélation finale façon discussion / chat */
-      .reveal-tabs {
-        display: flex; gap: 8px; flex-wrap: wrap;
-      }
+      .reveal-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
       .reveal-tab {
         display: inline-flex; align-items: center; gap: 6px;
         padding: 6px 12px; border-radius: 99px; font-size: 0.84rem; font-weight: 700;
@@ -429,9 +473,7 @@ export function mount(container, ctx) {
         max-width: 92%;
         animation: msgPop 0.28s ease-out;
       }
-      .chat-msg.right {
-        align-self: flex-end; flex-direction: row-reverse;
-      }
+      .chat-msg.right { align-self: flex-end; flex-direction: row-reverse; }
       @keyframes msgPop {
         from { opacity: 0; transform: translateY(10px) scale(0.97); }
         to { opacity: 1; transform: translateY(0) scale(1); }
@@ -443,9 +485,7 @@ export function mount(container, ctx) {
         display: flex; flex-direction: column; gap: 6px;
         box-shadow: 0 4px 16px rgba(0,0,0,0.3);
       }
-      .chat-msg.right .chat-bubble {
-        background: rgba(24, 18, 38, 0.96);
-      }
+      .chat-msg.right .chat-bubble { background: rgba(24, 18, 38, 0.96); }
       .chat-meta {
         display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
         font-size: 0.78rem; color: #94a3b8;
@@ -462,9 +502,7 @@ export function mount(container, ctx) {
         font-size: 0.72rem; color: #94a3b8; padding-left: 8px;
         border-left: 2px solid rgba(255,255,255,0.25);
       }
-      .reveal-controls {
-        display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
-      }
+      .reveal-controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
     </style>
     <div id="pic-root"></div>
   `;
@@ -473,7 +511,8 @@ export function mount(container, ctx) {
 
   // --- CHARGEMENT DU GOOGLE SHEET (ONGLET pictionary) ---
   async function loadSheetPrompts() {
-    if (!PICTIONARY_SHEET_CSV_URL || PICTIONARY_SHEET_CSV_URL.includes("COLLE_TON_LIEN")) {
+    const cleanUrl = normalizeSheetCsvUrl(PICTIONARY_SHEET_CSV_URL);
+    if (!cleanUrl) {
       sheetStatus = `Liste de secours active (${FALLBACK_PROMPTS.length} idées) — colle ton lien CSV ligne 2 de pictionary.js`;
       if (!latestState || !latestState.phase || latestState.phase === "setup") renderSetup();
       return;
@@ -483,9 +522,9 @@ export function mount(container, ctx) {
     if (!latestState || !latestState.phase || latestState.phase === "setup") renderSetup();
 
     try {
-      const sep = PICTIONARY_SHEET_CSV_URL.includes("?") ? "&" : "?";
-      let res = await fetch(`${PICTIONARY_SHEET_CSV_URL}${sep}t=${Date.now()}`, { cache: "no-store" });
-      if (!res.ok) res = await fetch(PICTIONARY_SHEET_CSV_URL, { cache: "no-store" });
+      const sep = cleanUrl.includes("?") ? "&" : "?";
+      let res = await fetch(`${cleanUrl}${sep}t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) res = await fetch(cleanUrl, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
       const parsed = parsePromptCSV(text);
@@ -494,11 +533,11 @@ export function mount(container, ctx) {
 
       promptsPool = parsed;
       promptBag = [];
-      sheetStatus = `✅ Onglet pictionary connecté : ${parsed.length} idée${parsed.length > 1 ? "s" : ""} chargée${parsed.length > 1 ? "s" : ""}`;
+      sheetStatus = `✅ Onglet pictionary connecté : ${parsed.length} idée${parsed.length > 1 ? "s" : ""} (ex: « ${parsed[0]} »)`;
     } catch (err) {
       promptsPool = [...FALLBACK_PROMPTS];
       promptBag = [];
-      sheetStatus = `⚠️ Erreur Sheet (${err.message}) — liste de secours utilisée`;
+      sheetStatus = `⚠️ ${err.message} — liste de secours utilisée`;
     }
 
     if (!latestState || !latestState.phase || latestState.phase === "setup") {
@@ -523,8 +562,7 @@ export function mount(container, ctx) {
       };
     });
 
-    // N étapes pour N>=2 (chaque joueur passe une fois sur chaque album), 2 étapes en solo test
-    const totalSteps = order.length === 1 ? 2 : order.length;
+    const totalSteps = hostRounds > 0 ? hostRounds : (order.length <= 1 ? 2 : order.length);
     const now = Date.now();
 
     await ctx.setData("", {
@@ -543,7 +581,7 @@ export function mount(container, ctx) {
     });
   }
 
-  // --- CALCUL DE L'ALBUM ASSIGNÉ AU JOUEUR SUR L'ÉTAPE COURANTE ---
+  // --- CALCUL DE LA DISCUSSION ASSIGNÉE AU JOUEUR SUR LA MANCHE COURANTE ---
   function getMyAssignment(state) {
     const order = state.order || [];
     const myIdx = order.indexOf(ctx.myId);
@@ -557,7 +595,7 @@ export function mount(container, ctx) {
     return { bookOwnerId, step, stepType, prevEntry, myEntry };
   }
 
-  // --- PASSAGE À L'ÉTAPE SUIVANTE (GÉRÉ PAR L'HÔTE) ---
+  // --- PASSAGE À LA MANCHE SUIVANTE (HÔTE) ---
   async function advanceStep(state) {
     if (!ctx.isHost() || !state || state.phase !== "playing") return;
     const curStep = state.step || 0;
@@ -590,8 +628,18 @@ export function mount(container, ctx) {
     renderedKey = "setup";
     const isHost = ctx.isHost();
     const nbPlayers = Object.keys(ctx.getPlayers()).length;
-    const totalSteps = nbPlayers <= 1 ? 2 : nbPlayers;
+    const effectiveSteps = hostRounds > 0 ? hostRounds : (nbPlayers <= 1 ? 2 : nbPlayers);
 
+    const roundChoices = [
+      { val: 0, label: `Auto (${nbPlayers <= 1 ? 2 : nbPlayers})` },
+      { val: 2, label: "2" },
+      { val: 3, label: "3" },
+      { val: 4, label: "4" },
+      { val: 5, label: "5" },
+      { val: 6, label: "6" },
+      { val: 8, label: "8" },
+      { val: 10, label: "10" }
+    ];
     const writeChoices = [
       { sec: 20, label: "20s" },
       { sec: 35, label: "35s" },
@@ -617,11 +665,23 @@ export function mount(container, ctx) {
 
         ${isHost ? `
           <h3 style="color:#ffb703;">🎨 Pictionary / Téléphone Arabe (${nbPlayers} joueur${nbPlayers > 1 ? "s" : ""})</h3>
-          <p class="subtitle" style="margin:0;">
-            Chacun écrit une idée de départ (ou clique sur <strong>🎲 Mot aléatoire</strong>), puis on alterne dessin et devinette sur <strong>${totalSteps} étapes</strong> avant la séance rigolade finale !
-          </p>
 
           <div class="pic-settings-grid">
+            <div class="pic-setting-box pic-setting-wide">
+              <div>
+                <strong>🔁 Nombre de manches (échanges par discussion)</strong>
+                <div style="font-size:0.76rem; color:#94a3b8;">Définit la longueur de chaque fil avant la révélation discussion par discussion</div>
+              </div>
+              <div class="time-pills">
+                ${roundChoices.map((c) => `
+                  <button type="button" class="time-pill ${hostRounds === c.val ? "active" : ""}" data-rounds="${c.val}">${c.label}</button>
+                `).join("")}
+              </div>
+              <div class="rounds-preview">
+                ${effectiveSteps} échanges par discussion : ${formatExchangePreview(effectiveSteps)}
+              </div>
+            </div>
+
             <div class="pic-setting-box">
               <div>
                 <strong>✍️ Temps pour écrire un mot</strong>
@@ -637,7 +697,7 @@ export function mount(container, ctx) {
             <div class="pic-setting-box">
               <div>
                 <strong>🎨 Temps pour dessiner</strong>
-                <div style="font-size:0.76rem; color:#94a3b8;">Avec zoom tactile 2 doigts & pot de peinture</div>
+                <div style="font-size:0.76rem; color:#94a3b8;">Zoom tactile 2 doigts & pot de peinture</div>
               </div>
               <div class="time-pills">
                 ${drawChoices.map((c) => `
@@ -648,13 +708,15 @@ export function mount(container, ctx) {
           </div>
 
           <button type="button" id="pic-launch" class="btn-primary">
-            ${nbPlayers === 1 ? "🎨 LANCER EN MODE TEST SOLO" : `🎨 LANCER LA PARTIE (${nbPlayers} ALBUMS)`}
+            ${nbPlayers === 1
+              ? `🎨 LANCER EN MODE TEST SOLO (${effectiveSteps} manches)`
+              : `🎨 LANCER LA PARTIE (${nbPlayers} discussions × ${effectiveSteps} manches)`}
           </button>
         ` : `
           <div style="text-align:center; padding:28px 10px;">
             <div style="font-size:2.5rem; margin-bottom:10px;">🎨</div>
             <h3>En attente de l'hôte...</h3>
-            <p class="subtitle" style="margin-top:6px;">L'hôte règle les chronos d'écriture et de dessin.</p>
+            <p class="subtitle" style="margin-top:6px;">L'hôte choisit le nombre de manches et les chronos d'écriture et de dessin.</p>
           </div>
         `}
       </div>
@@ -662,6 +724,12 @@ export function mount(container, ctx) {
 
     root.querySelector("#pic-reload-sheet")?.addEventListener("click", loadSheetPrompts);
     if (isHost) {
+      root.querySelectorAll("[data-rounds]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          hostRounds = Number(btn.dataset.rounds);
+          renderSetup();
+        });
+      });
       root.querySelectorAll("[data-write-sec]").forEach((btn) => {
         btn.addEventListener("click", () => {
           hostWriteSec = Number(btn.dataset.writeSec);
@@ -708,7 +776,6 @@ export function mount(container, ctx) {
       forceBtn.classList.toggle("hidden", !ctx.isHost());
     }
 
-    // Passage auto par l'hôte dès que tout le monde a validé
     if (ctx.isHost() && order.length > 0 && doneCount >= order.length) {
       advanceStep(state);
     }
@@ -729,12 +796,12 @@ export function mount(container, ctx) {
       root.innerHTML = `
         <div class="card pic-card" style="text-align:center;">
           <div class="pic-step-bar">
-            <strong>Étape ${step + 1} / ${totalSteps}</strong>
+            <strong>Manche ${step + 1} / ${totalSteps}</strong>
             <span class="pic-timer" id="pic-timer">--</span>
           </div>
           <div style="padding:26px 10px;">
             <div style="font-size:2.2rem; margin-bottom:8px;">👀</div>
-            <h3>Manche en cours</h3>
+            <h3>Partie en cours</h3>
             <p class="subtitle">Tu as rejoint en cours de route : tu pourras admirer tous les dessins dès la révélation finale !</p>
           </div>
           <div id="pic-ready-row" class="pic-ready-row"></div>
@@ -747,12 +814,11 @@ export function mount(container, ctx) {
     const prev = assignment.prevEntry;
     const alreadySubmitted = Boolean(assignment.myEntry);
 
-    // Squelette commun de l'étape
     root.innerHTML = `
       <div class="card pic-card">
         <div class="pic-step-bar">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <span class="role-badge">ÉTAPE ${step + 1} / ${totalSteps}</span>
+            <span class="role-badge">MANCHE ${step + 1} / ${totalSteps}</span>
             <strong>${isFirstStep ? "✍️ Invente une phrase ou un mot" : (isDraw ? "🎨 À ton tour de dessiner !" : "🤔 Devine ce que c'est !")}</strong>
           </div>
           <div style="display:flex; align-items:center; gap:8px;">
@@ -822,11 +888,10 @@ export function mount(container, ctx) {
       autoSubmittedKey = null;
       submittedBox.classList.add("hidden");
       workArea.classList.remove("hidden");
-      // Retire temporairement le statut prêt pour que l'étape ne bascule pas pendant la retouche
       await ctx.setData(`entries/${assignment.bookOwnerId}/${step}`, null);
     });
 
-    // --- SOUS-MODE A : ÉCRIRE (ÉTAPE 0 OU DEVINETTE) ---
+    // --- SOUS-MODE A : ÉCRIRE ---
     if (!isDraw) {
       const prevImg = prev?.type === "draw" ? safeImageSrc(prev.content) : "";
       const initialVal = assignment.myEntry?.content || "";
@@ -875,7 +940,7 @@ export function mount(container, ctx) {
 
       if (!alreadySubmitted) inputEl.focus();
     } else {
-      // --- SOUS-MODE B : ATELIER DE DESSIN (ZOOM TACTILE + POT DE PEINTURE) ---
+      // --- SOUS-MODE B : ATELIER DE DESSIN ---
       const promptToDraw = prev?.content || "(Aucune phrase reçue — dessine ce que tu veux !)";
 
       workArea.innerHTML = `
@@ -938,18 +1003,15 @@ export function mount(container, ctx) {
         </div>
       `;
 
-      // Initialisation du moteur de dessin + Zoom/Pan
       const viewport = workArea.querySelector("#pic-viewport");
       const stage = workArea.querySelector("#pic-stage");
       const canvas = workArea.querySelector("#pic-canvas");
       const c2d = canvas.getContext("2d", { willReadFrequently: true });
       const zoomResetBtn = workArea.querySelector("#pic-zoom-reset");
 
-      // Fond blanc pur initial
       c2d.fillStyle = "#ffffff";
       c2d.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-      // Si le joueur revient éditer un dessin déjà soumis
       if (assignment.myEntry?.type === "draw") {
         const existingSrc = safeImageSrc(assignment.myEntry.content);
         if (existingSrc) {
@@ -966,7 +1028,6 @@ export function mount(container, ctx) {
       let activeColor = PALETTE[0];
       let activeSize = BRUSH_SIZES[1].size;
 
-      // Historique Undo / Redo
       const undoStack = [c2d.getImageData(0, 0, CANVAS_W, CANVAS_H)];
       const redoStack = [];
       function pushHistory() {
@@ -986,7 +1047,6 @@ export function mount(container, ctx) {
         c2d.putImageData(next, 0, 0);
       }
 
-      // Zoom & Pan (mobile pinch 2 doigts + PC molette / espace)
       let zoomScale = 1;
       let panX = 0;
       let panY = 0;
@@ -1034,7 +1094,6 @@ export function mount(container, ctx) {
       };
       viewport.addEventListener("wheel", onWheel, { passive: false });
 
-      // Gestion des pointeurs (souris + tactile multipoint)
       const pointers = new Map();
       let isDrawing = false;
       let isPanning = false;
@@ -1081,7 +1140,6 @@ export function mount(container, ctx) {
         viewport.setPointerCapture(e.pointerId);
         pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-        // 2 doigts -> Passage immédiat en Pinch-Zoom + Pan (sans laisser de trait parasite !)
         if (pointers.size === 2) {
           if (isDrawing && preStrokeSnap && performance.now() - strokeStartAt < 250) {
             c2d.putImageData(preStrokeSnap, 0, 0);
@@ -1104,7 +1162,6 @@ export function mount(container, ctx) {
 
         if (pointers.size > 2 || inPinch) return;
 
-        // Mode Déplacement (outil Main, Espace maintenu, ou clic droit/milieu)
         const wantsPan = activeTool === "pan" || spaceDown || e.button === 1 || e.button === 2;
         if (wantsPan) {
           isPanning = true;
@@ -1122,7 +1179,6 @@ export function mount(container, ctx) {
           return;
         }
 
-        // Début d'un trait ou d'une forme
         preStrokeSnap = c2d.getImageData(0, 0, CANVAS_W, CANVAS_H);
         strokeStartAt = performance.now();
         isDrawing = true;
@@ -1211,7 +1267,6 @@ export function mount(container, ctx) {
       viewport.addEventListener("pointercancel", onPointerUp);
       viewport.addEventListener("contextmenu", onCtxMenu);
 
-      // Boutons outils, tailles, couleurs
       workArea.querySelectorAll("[data-tool]").forEach((btn) => {
         btn.addEventListener("click", () => {
           activeTool = btn.dataset.tool;
@@ -1273,7 +1328,6 @@ export function mount(container, ctx) {
       getCurrentPayload = () => exportCanvasCompact(canvas);
       workArea.querySelector("#pic-submit-draw").addEventListener("click", () => submitMyEntry(false));
 
-      // Nettoyage dédié au canvas
       const prevCleanup = stepCleanup;
       stepCleanup = () => {
         if (prevCleanup) prevCleanup();
@@ -1298,12 +1352,10 @@ export function mount(container, ctx) {
       timerEl.textContent = m > 0 ? `${m}:${String(s).padStart(2, "0")}` : `${s}s`;
       timerEl.classList.toggle("urgent", remSec <= 10);
 
-      // Envoi automatique dès que le temps est écoulé
       if (remMs <= 0 && !isLockedSubmitted) {
         submitMyEntry(true);
       }
 
-      // L'hôte avance automatiquement 2.5s après la fin du chrono si un joueur était AFK/déco
       if (ctx.isHost() && remMs <= -2500 && latestState?.phase === "playing" && latestState.step === step) {
         advanceStep(latestState);
       }
@@ -1321,7 +1373,7 @@ export function mount(container, ctx) {
   }
 
   // ==========================================
-  // ÉCRAN 3 : RÉVÉLATION EN MODE DISCUSSION
+  // ÉCRAN 3 : RÉVÉLATION DISCUSSION PAR DISCUSSION (DANS L'ORDRE)
   // ==========================================
   function renderReveal(state) {
     cleanupStep();
@@ -1338,11 +1390,11 @@ export function mount(container, ctx) {
     const bookOwner = roster[bookOwnerId] || { name: "Joueur", color: "#fb5607", avatar: "" };
     const bookEntries = state.entries?.[bookOwnerId] || {};
 
-    // Construit les bulles de discussion révélées jusqu'à msgCount
     const bubblesHTML = [];
     for (let s = 0; s < msgCount; s++) {
       const entry = bookEntries[s];
-      const authorId = entry?.authorId || order[(bookIdx - s + order.length * 10) % order.length];
+      const fallbackIdx = ((bookIdx - s) % order.length + order.length) % order.length;
+      const authorId = entry?.authorId || order[fallbackIdx];
       const author = roster[authorId] || {
         name: entry?.authorName || "Joueur",
         color: entry?.authorColor || "#00d4ff",
@@ -1352,7 +1404,7 @@ export function mount(container, ctx) {
       const prevEntry = s > 0 ? bookEntries[s - 1] : null;
       const prevAuthor = prevEntry ? (roster[prevEntry.authorId]?.name || prevEntry.authorName || "le précédent") : "";
 
-      let replyLabel = s === 0
+      const replyLabel = s === 0
         ? "💡 Idée de départ"
         : (s % 2 === 1
             ? `🎨 A dessiné la phrase de ${prevAuthor}`
@@ -1365,9 +1417,9 @@ export function mount(container, ctx) {
         const imgSrc = safeImageSrc(entry.content);
         bodyHTML = imgSrc
           ? `
-            <img src="${imgSrc}" alt="Dessin" class="chat-drawing" data-zoom-img="${s}" />
+            <img src="${imgSrc}" alt="Dessin" class="chat-drawing" />
             <div style="display:flex; justify-content:flex-end;">
-              <a href="${imgSrc}" download="pictionary_${ctx.esc(author.name)}_etape${s + 1}.webp" class="btn-ghost btn-mini" style="text-decoration:none;">💾 Enregistrer</a>
+              <a href="${imgSrc}" download="pictionary_${ctx.esc(author.name)}_manche${s + 1}.webp" class="btn-ghost btn-mini" style="text-decoration:none;">💾 Enregistrer</a>
             </div>
           `
           : `<div class="chat-text" style="color:#94a3b8;">(Dessin indisponible)</div>`;
@@ -1397,8 +1449,8 @@ export function mount(container, ctx) {
     root.innerHTML = `
       <div class="card pic-card">
         <div class="panel-header">
-          <h3 style="color:#ffb703;">📖 Album de <span style="color:${bookOwner.color};">${ctx.esc(bookOwner.name)}</span> (${bookIdx + 1}/${order.length})</h3>
-          <span class="role-badge">Message ${msgCount} / ${totalSteps}</span>
+          <h3 style="color:#ffb703;">💬 Discussion ${bookIdx + 1} / ${order.length} — lancée par <span style="color:${bookOwner.color};">${ctx.esc(bookOwner.name)}</span></h3>
+          <span class="role-badge">Échange ${msgCount} / ${totalSteps}</span>
         </div>
 
         <div class="reveal-tabs">
@@ -1407,7 +1459,7 @@ export function mount(container, ctx) {
             return `
               <button type="button" class="reveal-tab ${i === bookIdx ? "active" : ""}" data-book-idx="${i}" ${isHost ? "" : "disabled"}>
                 ${avatarMarkup(p.avatar, p.color, 20)}
-                <span>${ctx.esc(p.name)}</span>
+                <span>#${i + 1} ${ctx.esc(p.name)}</span>
               </button>
             `;
           }).join("")}
@@ -1420,20 +1472,19 @@ export function mount(container, ctx) {
         ${isHost ? `
           <div class="reveal-controls">
             ${!isLastMsgOfBook ? `
-              <button type="button" id="rev-next-msg" class="btn-primary" style="flex:1;">➡️ MESSAGE SUIVANT</button>
+              <button type="button" id="rev-next-msg" class="btn-primary" style="flex:1;">➡️ ÉCHANGE SUIVANT</button>
               <button type="button" id="rev-all-book" class="btn-ghost">⏩ Tout révéler</button>
             ` : (!isLastBook ? `
-              <button type="button" id="rev-next-book" class="btn-primary" style="flex:1; background:linear-gradient(135deg,#00d4ff,#4f46e5);">📖 ALBUM SUIVANT</button>
+              <button type="button" id="rev-next-book" class="btn-primary" style="flex:1; background:linear-gradient(135deg,#00d4ff,#4f46e5);">💬 DISCUSSION SUIVANTE (${bookIdx + 2}/${order.length})</button>
             ` : `
               <button type="button" id="rev-replay" class="btn-primary" style="flex:1; background:linear-gradient(135deg,#10b981,#00d4ff);">🔄 NOUVELLE PARTIE</button>
             `)}
             ${!allFinished ? `<button type="button" id="rev-replay-now" class="btn-ghost">🔄 Rejouer</button>` : ""}
           </div>
-        ` : `<p class="hint" style="text-align:center;">L'hôte (👑) fait défiler les albums pour tout le monde !</p>`}
+        ` : `<p class="hint" style="text-align:center;">L'hôte (👑) fait défiler chaque discussion dans l'ordre pour tout le monde !</p>`}
       </div>
     `;
 
-    // Auto-scroll fluide vers la dernière bulle révélée
     const scrollKey = `${bookIdx}_${msgCount}`;
     const thread = root.querySelector("#pic-chat-thread");
     if (thread && scrollKey !== revealScrollKey) {
@@ -1441,7 +1492,6 @@ export function mount(container, ctx) {
       thread.scrollTop = thread.scrollHeight;
     }
 
-    // Ouvrir un dessin en grand au clic
     root.querySelectorAll(".chat-drawing").forEach((img) => {
       img.addEventListener("click", () => {
         const w = window.open();
@@ -1509,7 +1559,6 @@ export function mount(container, ctx) {
       if (renderedKey !== targetKey) {
         mountPlayStep(data);
       } else {
-        // Ne recharge surtout pas le canvas ni l'input pendant qu'on dessine !
         updateReadyBar(data);
       }
       return;
