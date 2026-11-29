@@ -722,7 +722,7 @@ async function syncActiveGame(targetGameId) {
   showScreen("game");
 
   try {
-    const cartridge = await import(`./games/${targetGameId}.js`);
+    const cartridge = await import(`./games/${targetGameId}.js?v=${Date.now()}`);
     activeCartridge = cartridge;
 
     const ctx = {
