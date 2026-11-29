@@ -44,7 +44,7 @@ const GAMES_CATALOG = [
     title: "Pictionary Live",
     icon: "🎨",
     desc: "Dessine en temps réel pendant que le vocal devine.",
-    ready: false
+    ready: true
   },
   {
     id: "bowroyale",
