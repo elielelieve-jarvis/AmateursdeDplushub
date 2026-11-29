@@ -19,7 +19,7 @@
           src="./logo.png"
           alt="Amateurs de D+"
           class="hub-logo"
-          onerror="if(!this.dataset.f){this.dataset.f=1;this.src='./LOGO A+ png.jpg';}else{this.style.display='none';}"
+          onerror="if(!this.dataset.f){this.dataset.f=1;this.src='./logo.jpg';}else{this.style.display='none';}"
         />
         <div class="badge">MULTIJOUEUR TEMPS RÉEL</div>
         <h1 class="neon-title">AMATEURS DE <span>D+ HUB</span></h1>
@@ -55,7 +55,6 @@
             <button type="button" class="studio-tab" data-tab="draw">✏️ Dessin libre</button>
           </div>
 
-          <!-- ONGLET 1 : MASCOTTE -->
           <div id="panel-mascot" class="studio-panel active">
             <div class="mascot-preview-col">
               <canvas id="mascot-canvas" width="160" height="160"></canvas>
@@ -85,7 +84,6 @@
             </div>
           </div>
 
-          <!-- ONGLET 2 : DESSIN LIBRE -->
           <div id="panel-draw" class="studio-panel">
             <canvas id="draw-canvas" width="160" height="160"></canvas>
             <div class="draw-tools">
@@ -126,7 +124,7 @@
             src="./logo.png"
             alt="A+"
             class="topbar-logo"
-            onerror="if(!this.dataset.f){this.dataset.f=1;this.src='./LOGO A+ png.jpg';}else{this.parentElement.style.display='none';}"
+            onerror="if(!this.dataset.f){this.dataset.f=1;this.src='./logo.jpg';}else{this.parentElement.style.display='none';}"
           />
           <span class="pulse-dot" title="Connecté en temps réel"></span>
         </div>
@@ -158,7 +156,7 @@
     </main>
   </section>
 
-  <!-- ÉCRAN 3 : ZONE DE JEU -->
+  <!-- ÉCRAN 3 : ZONE DE JEU (AVEC BARRE DE PRÉSENCE PERMANENTE) -->
   <section id="screen-game" class="screen">
     <header class="topbar">
       <div class="brand">
@@ -167,7 +165,7 @@
             src="./logo.png"
             alt="A+"
             class="topbar-logo"
-            onerror="if(!this.dataset.f){this.dataset.f=1;this.src='./LOGO A+ png.jpg';}else{this.parentElement.style.display='none';}"
+            onerror="if(!this.dataset.f){this.dataset.f=1;this.src='./logo.jpg';}else{this.parentElement.style.display='none';}"
           />
           <span class="pulse-dot" title="Connecté en temps réel"></span>
         </div>
@@ -177,6 +175,14 @@
         <button id="btn-back-lobby" class="btn-danger hidden">Retour au Hub</button>
       </div>
     </header>
+
+    <!-- Barre temps réel visible partout pendant la création et les parties -->
+    <div id="game-room-bar" class="room-bar">
+      <div class="room-bar-meta">
+        <span class="room-bar-title">Dans la room (<strong id="game-player-count">0</strong>)</span>
+      </div>
+      <div id="game-room-players" class="room-bar-list"></div>
+    </div>
 
     <main id="game-stage" class="game-stage"></main>
   </section>
