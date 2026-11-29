@@ -1,24 +1,36 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
 
 // --- PARAMÈTRES GÉNÉRAUX ---
-const ARENA_HALF = 50;
+const ARENA_HALF = 52;
 const PLAYER_RADIUS = 0.55;
 const PLAYER_HEIGHT = 1.8;
-const EYE_HEIGHT = 1.54;
+const EYE_STAND = 1.54;
+const EYE_CROUCH = 1.02;
 const STEP_HEIGHT = 0.65;
 const GRAVITY = 22;
 const ARROW_GRAVITY = 18;
-const MAX_SPRAYS_PER_PLAYER = 5;
+const MAX_PAINT_DOTS_PER_PLAYER = 140;
+
+const PAINT_COLORS = [
+  { name: "Rouge", hex: "#ef4444" },
+  { name: "Jaune", hex: "#facc15" },
+  { name: "Bleu Cyan", hex: "#06b6d4" },
+  { name: "Vert Fluo", hex: "#22c55e" },
+  { name: "Rose", hex: "#ec4899" },
+  { name: "Orange", hex: "#f97316" },
+  { name: "Blanc", hex: "#ffffff" },
+  { name: "Noir", hex: "#111827" }
+];
 
 const SPAWN_POINTS = [
-  { x: -34, y: 0.2, z: -34, yaw: -2.35 },
-  { x: 34, y: 0.2, z: -34, yaw: 2.35 },
-  { x: 34, y: 0.2, z: 34, yaw: 0.78 },
-  { x: -34, y: 0.2, z: 34, yaw: -0.78 },
-  { x: 0, y: 0.2, z: -40, yaw: Math.PI },
-  { x: 0, y: 0.2, z: 40, yaw: 0 },
-  { x: -40, y: 0.2, z: 0, yaw: -Math.PI / 2 },
-  { x: 40, y: 0.2, z: 0, yaw: Math.PI / 2 },
+  { x: -36, y: 0.2, z: -36, yaw: -2.35 },
+  { x: 36, y: 0.2, z: -36, yaw: 2.35 },
+  { x: 36, y: 0.2, z: 36, yaw: 0.78 },
+  { x: -36, y: 0.2, z: 36, yaw: -0.78 },
+  { x: 0, y: 0.2, z: -42, yaw: Math.PI },
+  { x: 0, y: 0.2, z: 42, yaw: 0 },
+  { x: -42, y: 0.2, z: 0, yaw: -Math.PI / 2 },
+  { x: 42, y: 0.2, z: 0, yaw: Math.PI / 2 },
   { x: -20, y: 0.2, z: -18, yaw: -2.3 },
   { x: 20, y: 0.2, z: 18, yaw: 0.8 }
 ];
@@ -30,7 +42,6 @@ function createGrassTexture() {
   const g = c.getContext("2d");
   g.fillStyle = "#5c9e49";
   g.fillRect(0, 0, 256, 256);
-  // Damier très doux pour sentir sa vitesse de déplacement
   g.fillStyle = "rgba(255,255,255,0.045)";
   g.fillRect(0, 0, 128, 128);
   g.fillRect(128, 128, 128, 128);
@@ -70,7 +81,7 @@ function createStoneTexture() {
   const c = document.createElement("canvas");
   c.width = 256; c.height = 256;
   const g = c.getContext("2d");
-  g.fillStyle = "#949aa1";
+  g.fillStyle = "#9aa0a6";
   g.fillRect(0, 0, 256, 256);
   g.strokeStyle = "#6c737b";
   g.lineWidth = 3;
@@ -91,6 +102,30 @@ function createStoneTexture() {
   return tex;
 }
 
+function createJumpPadTexture() {
+  const c = document.createElement("canvas");
+  c.width = 128; c.height = 128;
+  const g = c.getContext("2d");
+  g.fillStyle = "#1e293b";
+  g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = "#f97316";
+  g.lineWidth = 8;
+  g.strokeRect(8, 8, 112, 112);
+  g.fillStyle = "#facc15";
+  // Chevrons vers le haut
+  for (let i = 0; i < 3; i++) {
+    const y = 30 + i * 28;
+    g.beginPath();
+    g.moveTo(28, y + 18); g.lineTo(64, y); g.lineTo(100, y + 18);
+    g.lineTo(90, y + 26); g.lineTo(64, y + 12); g.lineTo(38, y + 26);
+    g.closePath();
+    g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function createTargetTexture() {
   const c = document.createElement("canvas");
   c.width = 256; c.height = 256;
@@ -102,6 +137,31 @@ function createTargetTexture() {
     g.fillStyle = col;
     g.beginPath(); g.arc(128, 128, r, 0, Math.PI * 2); g.fill();
   });
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Texture de jet de bombe de peinture (centre dense + éclaboussures douces)
+function createPaintDotTexture() {
+  const c = document.createElement("canvas");
+  c.width = 64; c.height = 64;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(32, 32, 4, 32, 32, 29);
+  grad.addColorStop(0, "rgba(255,255,255,1)");
+  grad.addColorStop(0.58, "rgba(255,255,255,0.92)");
+  grad.addColorStop(0.82, "rgba(255,255,255,0.35)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+
+  // Petites gouttelettes de bombe autour du rond
+  g.fillStyle = "rgba(255,255,255,0.75)";
+  const specs = [[10, 18, 2.2], [52, 14, 1.8], [54, 46, 2.4], [14, 50, 2], [24, 8, 1.6], [42, 55, 1.9]];
+  specs.forEach(([x, y, r]) => {
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  });
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -134,72 +194,6 @@ function createAvatarFaceTexture(avatarUrl, name, color) {
   return tex;
 }
 
-function createSprayTexture(avatarUrl, name, color) {
-  const c = document.createElement("canvas");
-  c.width = 256; c.height = 256;
-  const g = c.getContext("2d");
-
-  const drawFrame = (img) => {
-    g.clearRect(0, 0, 256, 256);
-
-    // Éclaboussure bombe de peinture derrière le tag
-    g.save();
-    g.fillStyle = color || "#fb5607";
-    g.globalAlpha = 0.88;
-    g.beginPath();
-    g.roundRect(22, 16, 212, 196, 24);
-    g.fill();
-    // Coulures de peinture
-    const drips = [[46, 206, 9, 34], [92, 208, 7, 22], [184, 206, 10, 40], [212, 204, 6, 26]];
-    drips.forEach(([x, y, w, h]) => {
-      g.beginPath(); g.roundRect(x, y, w, h, 4); g.fill();
-    });
-    g.restore();
-
-    // Image de la mascotte / dessin
-    g.save();
-    g.beginPath();
-    g.roundRect(34, 26, 188, 152, 16);
-    g.clip();
-    if (img) {
-      g.drawImage(img, 34, 26, 188, 152);
-    } else {
-      g.fillStyle = "#111827";
-      g.fillRect(34, 26, 188, 152);
-      g.fillStyle = "#ffffff";
-      g.font = "900 72px sans-serif";
-      g.textAlign = "center";
-      g.textBaseline = "middle";
-      g.fillText((name || "?").slice(0, 2).toUpperCase(), 128, 104);
-    }
-    g.restore();
-
-    // Pseudo façon graffiti
-    g.font = "900 24px 'Segoe UI', sans-serif";
-    g.textAlign = "center";
-    g.lineWidth = 6;
-    g.strokeStyle = "#090b14";
-    const label = (name || "D+").slice(0, 14).toUpperCase();
-    g.strokeText(label, 128, 202);
-    g.fillStyle = "#ffffff";
-    g.fillText(label, 128, 202);
-  };
-
-  drawFrame(null);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-
-  if (avatarUrl && avatarUrl.startsWith("data:image/png;base64,")) {
-    const img = new Image();
-    img.onload = () => {
-      drawFrame(img);
-      tex.needsUpdate = true;
-    };
-    img.src = avatarUrl;
-  }
-  return tex;
-}
-
 function createNameTagSprite(name, color) {
   const c = document.createElement("canvas");
   c.width = 256; c.height = 72;
@@ -220,7 +214,6 @@ function createNameTagSprite(name, color) {
     g.textAlign = "center";
     g.fillText((name || "Joueur").slice(0, 14), 128, 31);
 
-    // Barre de vie
     const ratio = Math.max(0, Math.min(1, hp / 100));
     g.fillStyle = "rgba(255,255,255,0.2)";
     g.fillRect(34, 42, 188, 12);
@@ -237,9 +230,10 @@ function createNameTagSprite(name, color) {
   return sprite;
 }
 
-// --- BRUITAGES PROCÉDURAUX (WEB AUDIO API, ZÉRO FICHIER EXTERNE) ---
+// --- BRUITAGES PROCÉDURAUX ---
 function createAudioFX() {
   let ac = null;
+  let lastSpraySfx = 0;
   const ensure = () => {
     try {
       if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
@@ -255,7 +249,7 @@ function createAudioFX() {
       const osc = a.createOscillator();
       const gain = a.createGain();
       osc.type = "triangle";
-      osc.frequency.setValueAtTime(170 + power * 120, now);
+      osc.frequency.setValueAtTime(175 + power * 125, now);
       osc.frequency.exponentialRampToValueAtTime(55, now + 0.16);
       gain.gain.setValueAtTime(0.22, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
@@ -269,7 +263,7 @@ function createAudioFX() {
       const gain = a.createGain();
       osc.type = headshot ? "sine" : "square";
       osc.frequency.setValueAtTime(headshot ? 1150 : 680, now);
-      osc.frequency.exponentialRampToValueAtTime(headshot ? 1650 : 380, now + 0.09);
+      osc.frequency.exponentialRampToValueAtTime(headshot ? 1680 : 380, now + 0.09);
       gain.gain.setValueAtTime(0.16, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
       osc.connect(gain); gain.connect(a.destination);
@@ -288,23 +282,39 @@ function createAudioFX() {
       osc.connect(gain); gain.connect(a.destination);
       osc.start(now); osc.stop(now + 0.25);
     },
-    spray() {
+    jumpPad() {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
-      const bufferSize = Math.floor(a.sampleRate * 0.28);
+      const osc = a.createOscillator();
+      const gain = a.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(180, now);
+      osc.frequency.exponentialRampToValueAtTime(640, now + 0.22);
+      gain.gain.setValueAtTime(0.2, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.connect(gain); gain.connect(a.destination);
+      osc.start(now); osc.stop(now + 0.25);
+    },
+    sprayTick() {
+      const tNow = performance.now();
+      if (tNow - lastSpraySfx < 130) return;
+      lastSpraySfx = tNow;
+      const a = ensure(); if (!a) return;
+      const now = a.currentTime;
+      const bufferSize = Math.floor(a.sampleRate * 0.13);
       const buffer = a.createBuffer(1, bufferSize, a.sampleRate);
       const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * 0.4;
+      for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * 0.35;
       const noise = a.createBufferSource();
       noise.buffer = buffer;
       const filter = a.createBiquadFilter();
       filter.type = "bandpass";
-      filter.frequency.setValueAtTime(3400, now);
+      filter.frequency.setValueAtTime(3600, now);
       const gain = a.createGain();
-      gain.gain.setValueAtTime(0.24, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
       noise.connect(filter); filter.connect(gain); gain.connect(a.destination);
-      noise.start(now); noise.stop(now + 0.29);
+      noise.start(now); noise.stop(now + 0.14);
     },
     thud() {
       const a = ensure(); if (!a) return;
@@ -312,8 +322,8 @@ function createAudioFX() {
       const osc = a.createOscillator();
       const gain = a.createGain();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(110, now);
-      osc.frequency.exponentialRampToValueAtTime(40, now + 0.08);
+      osc.frequency.setValueAtTime(115, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.08);
       gain.gain.setValueAtTime(0.12, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
       osc.connect(gain); gain.connect(a.destination);
@@ -325,12 +335,10 @@ function createAudioFX() {
 let activeCleanup = null;
 
 export function mount(container, ctx) {
-  let hostMode = "dm"; // "dm" (Échauffement / Match à mort) ou "br" (Battle Royale)
+  let hostMode = "dm";
   let hostStormDuration = 75;
   let latestState = null;
   let currentMatchId = null;
-
-  // Engine 3D actif
   let engine = null;
 
   container.innerHTML = `
@@ -351,15 +359,14 @@ export function mount(container, ctx) {
       .br-mode-btn small { color: #94a3b8; font-size: 0.8rem; }
 
       .br-controls-help {
-        display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.8rem; color: #cbd5e1;
+        display: flex; flex-wrap: wrap; gap: 7px; font-size: 0.78rem; color: #cbd5e1;
       }
       .br-key {
-        padding: 4px 9px; border-radius: 7px;
+        padding: 4px 8px; border-radius: 7px;
         background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18);
       }
       .br-key strong { color: #ffb703; }
 
-      /* Viewport FPS 3D */
       .fps-wrap {
         position: relative;
         width: 100%;
@@ -375,13 +382,11 @@ export function mount(container, ctx) {
       .fps-canvas-host { width: 100%; height: 100%; }
       .fps-canvas-host canvas { display: block; width: 100%; height: 100%; }
 
-      /* HUD en surimpression */
       .hud-layer {
         position: absolute; inset: 0; pointer-events: none;
         font-family: 'Segoe UI', system-ui, sans-serif;
       }
 
-      /* Viseur dynamique */
       .crosshair {
         position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
         width: 36px; height: 36px;
@@ -414,7 +419,6 @@ export function mount(container, ctx) {
       .hitmarker::before { transform: translate(-50%, -50%) rotate(45deg); }
       .hitmarker::after { transform: translate(-50%, -50%) rotate(-45deg); }
 
-      /* Barre de tension de l'arc */
       .charge-wrap {
         position: absolute; top: calc(50% + 28px); left: 50%; transform: translateX(-50%);
         width: 74px; height: 7px; border-radius: 99px;
@@ -424,18 +428,21 @@ export function mount(container, ctx) {
       .charge-wrap.show { opacity: 1; }
       .charge-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #facc15, #ef4444); }
 
-      /* Haut gauche : infos mode + tempête */
       .hud-top-left {
         position: absolute; top: 12px; left: 12px;
         display: flex; flex-direction: column; gap: 6px;
       }
       .hud-pill {
         background: rgba(15, 23, 42, 0.78); color: #ffffff;
-        padding: 6px 12px; border-radius: 9px; font-size: 0.85rem; font-weight: 700;
+        padding: 6px 12px; border-radius: 9px; font-size: 0.84rem; font-weight: 700;
         border: 1px solid rgba(255,255,255,0.18); backdrop-filter: blur(4px);
+        display: inline-flex; align-items: center; gap: 7px;
+      }
+      .paint-swatch-dot {
+        width: 14px; height: 14px; border-radius: 50%;
+        border: 2px solid #ffffff; display: inline-block; flex-shrink: 0;
       }
 
-      /* Haut droite : killfeed + bouton plein écran */
       .hud-top-right {
         position: absolute; top: 12px; right: 12px;
         display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
@@ -446,7 +453,6 @@ export function mount(container, ctx) {
         border-left: 3px solid #f59e0b;
       }
 
-      /* Bas gauche : Vie & statut */
       .hud-bottom-left {
         position: absolute; bottom: 14px; left: 14px;
         background: rgba(15, 23, 42, 0.82); padding: 10px 14px; border-radius: 12px;
@@ -456,23 +462,33 @@ export function mount(container, ctx) {
       .hp-bar { width: 100%; height: 11px; background: rgba(255,255,255,0.16); border-radius: 99px; overflow: hidden; }
       .hp-fill { height: 100%; width: 100%; background: #22c55e; transition: width 0.12s; }
 
-      /* Bas droite : Rappel tag & actions */
       .hud-bottom-right {
         position: absolute; bottom: 14px; right: 14px;
         display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
       }
 
-      /* Toast central (Headshot, Tag posé, Hors zone) */
+      /* Bandeau Spectateur */
+      .spectator-banner {
+        position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+        background: rgba(15, 23, 42, 0.88); color: #f8fafc;
+        padding: 10px 18px; border-radius: 14px;
+        border: 1.5px solid #00d4ff; box-shadow: 0 0 18px rgba(0, 212, 255, 0.3);
+        text-align: center; display: none; flex-direction: column; gap: 3px;
+        min-width: 280px;
+      }
+      .spectator-banner.show { display: flex; }
+      .spec-title { font-weight: 900; font-size: 0.95rem; color: #00d4ff; }
+      .spec-sub { font-size: 0.78rem; color: #cbd5e1; }
+
       .hud-toast {
-        position: absolute; top: 24%; left: 50%; transform: translateX(-50%);
-        background: rgba(15, 23, 42, 0.85); color: #facc15;
+        position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
+        background: rgba(15, 23, 42, 0.86); color: #facc15;
         padding: 7px 16px; border-radius: 99px; font-weight: 900; font-size: 0.95rem;
         border: 1px solid rgba(250, 204, 21, 0.5);
         opacity: 0; transition: opacity 0.18s;
       }
       .hud-toast.show { opacity: 1; }
 
-      /* Vignette dégâts / tempête */
       .hurt-vignette {
         position: absolute; inset: 0; pointer-events: none;
         box-shadow: inset 0 0 90px rgba(239, 68, 68, 0.85);
@@ -480,7 +496,6 @@ export function mount(container, ctx) {
       }
       .hurt-vignette.show { opacity: 1; }
 
-      /* Overlay pause / verrouillage souris */
       .fps-overlay {
         position: absolute; inset: 0;
         background: rgba(10, 14, 24, 0.72); backdrop-filter: blur(5px);
@@ -490,10 +505,9 @@ export function mount(container, ctx) {
       .fps-overlay.hidden { display: none; }
       .fps-overlay-box {
         background: rgba(15, 23, 42, 0.95); border: 1.5px solid rgba(255,255,255,0.22);
-        border-radius: 16px; padding: 22px 26px; max-width: 440px; width: 100%;
+        border-radius: 16px; padding: 22px 26px; max-width: 450px; width: 100%;
         display: flex; flex-direction: column; gap: 12px;
       }
-
       .fps-toolbar {
         display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
       }
@@ -515,7 +529,7 @@ export function mount(container, ctx) {
     if (!ctx.isHost()) return;
     const currentPlayers = Object.values(ctx.getPlayers());
     if (hostMode === "br" && currentPlayers.length < 2) {
-      alert("Le mode Battle Royale demande au moins 2 joueurs. Utilise le mode Échauffement / Match à mort pour tester en solo !");
+      alert("Le mode Battle Royale demande au moins 2 joueurs. Utilise Échauffement / Match à mort pour tester en solo !");
       return;
     }
 
@@ -532,7 +546,7 @@ export function mount(container, ctx) {
       playersState[p.id] = {
         x: sp.x, y: sp.y, z: sp.z,
         yaw: sp.yaw, pitch: 0,
-        hp: 100, alive: true, drawing: 0,
+        hp: 100, alive: true, crouch: false, drawing: 0,
         ts: Date.now()
       };
     });
@@ -543,7 +557,7 @@ export function mount(container, ctx) {
       mode: hostMode,
       startTime: Date.now(),
       storm: {
-        startRadius: 56,
+        startRadius: 58,
         endRadius: 4,
         delaySec: 12,
         durationSec: hostStormDuration
@@ -552,25 +566,29 @@ export function mount(container, ctx) {
       playersState,
       shots: null,
       hits: null,
-      sprays: null,
+      paint: null,
       killfeed: null,
       winnerId: null
     });
   }
 
-  // --- CONSTRUCTION DE L'ARÈNE 3D (FORÊT / SANDBOX) ---
+  // --- CONSTRUCTION DE L'ARÈNE 3D (FORÊT SANDBOX + JUMPS + CACHETTES) ---
   function buildArena(scene) {
     const colliders = [];
     const taggableMeshes = [];
     const targetZones = [];
+    const jumpPads = [];
 
     const grassMat = new THREE.MeshLambertMaterial({ map: createGrassTexture() });
     const woodMat = new THREE.MeshLambertMaterial({ map: createWoodTexture() });
     const stoneMat = new THREE.MeshLambertMaterial({ map: createStoneTexture() });
+    const jumpPadMat = new THREE.MeshLambertMaterial({ map: createJumpPadTexture() });
     const darkWoodMat = new THREE.MeshLambertMaterial({ color: 0x6b4423 });
+    const plankMat = new THREE.MeshLambertMaterial({ color: 0x9c6b3f });
     const rockMat = new THREE.MeshLambertMaterial({ color: 0x7a8086 });
     const leafMat1 = new THREE.MeshLambertMaterial({ color: 0x2d6a36 });
     const leafMat2 = new THREE.MeshLambertMaterial({ color: 0x3b8445 });
+    const bushMat = new THREE.MeshLambertMaterial({ color: 0x2c7838 });
     const targetMat = new THREE.MeshLambertMaterial({ map: createTargetTexture() });
 
     // Sol de la clairière
@@ -580,10 +598,8 @@ export function mount(container, ctx) {
     scene.add(ground);
     taggableMeshes.push(ground);
 
-    // Helper pour poser un bloc solide + taggable
     function addBox(x, y, z, w, h, d, mat, taggable = true) {
-      const geo = new THREE.BoxGeometry(w, h, d);
-      const mesh = new THREE.Mesh(geo, mat);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
       mesh.position.set(x, y + h / 2, z);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -597,57 +613,173 @@ export function mount(container, ctx) {
       return mesh;
     }
 
-    // Murs d'enceinte en pierre (grands murs idéaux à taguer)
+    // Tremplin (lance en l'air quand on marche dessus)
+    function addJumpPad(x, y, z, power = 16.2) {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.22, 2.2), jumpPadMat);
+      base.position.set(x, y + 0.11, z);
+      base.receiveShadow = true;
+      scene.add(base);
+      jumpPads.push({ x, y, z, radius: 1.35, power });
+    }
+
+    // Cabane creuse (cachette avec 2 portes, 2 fenêtres de tir et toit grimpable)
+    function addCabin(cx, cz) {
+      const W = 7.4, D = 7.4, H = 3.1, T = 0.55;
+      // Toit plat solide (taggable et grimpable)
+      addBox(cx, H, cz, W + 0.4, 0.45, D + 0.4, plankMat);
+      // Mur Nord (avec porte centrale de 2.2m)
+      addBox(cx - 2.4, 0, cz - D / 2, 2.6, H, T, woodMat);
+      addBox(cx + 2.4, 0, cz - D / 2, 2.6, H, T, woodMat);
+      addBox(cx, 2.35, cz - D / 2, 2.2, H - 2.35, T, woodMat);
+      // Mur Sud (avec porte centrale de 2.2m)
+      addBox(cx - 2.4, 0, cz + D / 2, 2.6, H, T, woodMat);
+      addBox(cx + 2.4, 0, cz + D / 2, 2.6, H, T, woodMat);
+      addBox(cx, 2.35, cz + D / 2, 2.2, H - 2.35, T, woodMat);
+      // Mur Ouest (avec fenêtre meurtrière de tir)
+      addBox(cx - W / 2, 0, cz, T, 1.15, D, stoneMat);
+      addBox(cx - W / 2, 2.25, cz, T, H - 2.25, D, stoneMat);
+      addBox(cx - W / 2, 1.15, cz - 2.35, T, 1.1, 2.7, stoneMat);
+      addBox(cx - W / 2, 1.15, cz + 2.35, T, 1.1, 2.7, stoneMat);
+      // Mur Est (avec fenêtre meurtrière de tir)
+      addBox(cx + W / 2, 0, cz, T, 1.15, D, stoneMat);
+      addBox(cx + W / 2, 2.25, cz, T, H - 2.25, D, stoneMat);
+      addBox(cx + W / 2, 1.15, cz - 2.35, T, 1.1, 2.7, stoneMat);
+      addBox(cx + W / 2, 1.15, cz + 2.35, T, 1.1, 2.7, stoneMat);
+      // Caisses escalier sur le côté pour grimper sur le toit en sautant
+      addBox(cx + W / 2 + 1.1, 0, cz - 2.2, 1.6, 1.2, 1.6, woodMat);
+      addBox(cx + W / 2 + 1.1, 0, cz - 0.3, 1.6, 2.3, 1.6, woodMat);
+    }
+
+    // Mirador perché (plateforme haute + parcours de sauts + cachette dessous)
+    function addWatchtower(tx, tz) {
+      const H = 5.4;
+      // 4 piliers en bois
+      addBox(tx - 2.6, 0, tz - 2.6, 0.55, H, 0.55, darkWoodMat);
+      addBox(tx + 2.6, 0, tz - 2.6, 0.55, H, 0.55, darkWoodMat);
+      addBox(tx - 2.6, 0, tz + 2.6, 0.55, H, 0.55, darkWoodMat);
+      addBox(tx + 2.6, 0, tz + 2.6, 0.55, H, 0.55, darkWoodMat);
+      // Plateforme haute
+      addBox(tx, H, tz, 6.4, 0.45, 6.4, plankMat);
+      // Petits parapets de protection en haut
+      addBox(tx - 2.9, H + 0.45, tz, 0.4, 1.05, 3.6, woodMat);
+      addBox(tx + 2.9, H + 0.45, tz, 0.4, 1.05, 3.6, woodMat);
+      addBox(tx, H + 0.45, tz - 2.9, 3.6, 1.05, 0.4, woodMat);
+      addBox(tx, H + 0.45, tz + 2.9, 3.6, 1.05, 0.4, woodMat);
+      // Parcours de sauts en spirale pour monter sans tremplin
+      const dir = tx < 0 ? 1 : -1;
+      addBox(tx + dir * 4.5, 0, tz + 2.2, 1.8, 1.3, 1.8, woodMat);
+      addBox(tx + dir * 5.2, 0, tz - 0.4, 1.8, 2.6, 1.8, woodMat);
+      addBox(tx + dir * 4.5, 0, tz - 3.0, 1.8, 4.0, 1.8, woodMat);
+      // Tremplin juste à côté pour le saut direct
+      addJumpPad(tx + dir * 0.5, 0, tz + (tz < 0 ? 5.2 : -5.2), 16.5);
+    }
+
+    // Gros buisson de camouflage (sans collision : on rentre dedans et on s'accroupit avec C)
+    function addBush(bx, bz, s = 1.0) {
+      const g = new THREE.Group();
+      const parts = [
+        [0, 0.85, 0, 1.35],
+        [-0.75, 0.65, 0.4, 0.95],
+        [0.75, 0.65, -0.35, 0.95],
+        [0.2, 0.7, 0.7, 0.9],
+        [-0.3, 1.25, -0.2, 0.85]
+      ];
+      parts.forEach(([px, py, pz, r]) => {
+        const m = new THREE.Mesh(new THREE.DodecahedronGeometry(r * s, 0), bushMat);
+        m.position.set(px * s, py * s, pz * s);
+        m.castShadow = true;
+        g.add(m);
+      });
+      g.position.set(bx, 0, bz);
+      scene.add(g);
+    }
+
+    // --- MURS D'ENCEINTE (GRANDS MURS PARFAITS POUR TAGUER) ---
     const wallH = 6.5;
     addBox(0, 0, -ARENA_HALF, ARENA_HALF * 2 + 2, wallH, 2, stoneMat);
     addBox(0, 0, ARENA_HALF, ARENA_HALF * 2 + 2, wallH, 2, stoneMat);
     addBox(-ARENA_HALF, 0, 0, 2, wallH, ARENA_HALF * 2, stoneMat);
     addBox(ARENA_HALF, 0, 0, 2, wallH, ARENA_HALF * 2, stoneMat);
 
-    // Tour centrale en bois / pierre (le point haut D+)
-    addBox(0, 0, 0, 9, 3.2, 9, stoneMat);
-    // Parapets de couverture en haut de la tour
-    addBox(-4.1, 3.2, -3.2, 0.8, 1.2, 2.6, woodMat);
-    addBox(4.1, 3.2, 3.2, 0.8, 1.2, 2.6, woodMat);
-    addBox(-3.2, 3.2, 4.1, 2.6, 1.2, 0.8, woodMat);
-    addBox(3.2, 3.2, -4.1, 2.6, 1.2, 0.8, woodMat);
+    // --- TOUR CENTRALE (2 ÉTAGES + PASSAGE COUVERT DESSOUS + RAMPES) ---
+    // Piliers de la tour centrale -> crée une salle/cachette traversante au rez-de-chaussée !
+    addBox(-4.0, 0, -4.0, 1.4, 3.2, 1.4, stoneMat);
+    addBox(4.0, 0, -4.0, 1.4, 3.2, 1.4, stoneMat);
+    addBox(-4.0, 0, 4.0, 1.4, 3.2, 1.4, stoneMat);
+    addBox(4.0, 0, 4.0, 1.4, 3.2, 1.4, stoneMat);
+    // Dalle 1er étage
+    addBox(0, 3.2, 0, 9.6, 0.5, 9.6, stoneMat);
+    // Parapets 1er étage
+    addBox(-4.4, 3.7, -3.2, 0.7, 1.15, 2.6, woodMat);
+    addBox(4.4, 3.7, 3.2, 0.7, 1.15, 2.6, woodMat);
+    addBox(-3.2, 3.7, 4.4, 2.6, 1.15, 0.7, woodMat);
+    addBox(3.2, 3.7, -4.4, 2.6, 1.15, 0.7, woodMat);
 
-    // 2 escaliers/rampes praticables pour monter sur la tour (Nord et Sud)
+    // 2 rampes d'escalier Nord & Sud vers le 1er étage
     for (let i = 0; i < 6; i++) {
-      const stepH = (i + 1) * (3.2 / 6);
-      addBox(0, 0, -5.2 - (5 - i) * 1.15, 3.2, stepH, 1.2, woodMat);
-      addBox(0, 0, 5.2 + (5 - i) * 1.15, 3.2, stepH, 1.2, woodMat);
+      const stepH = (i + 1) * (3.7 / 6);
+      addBox(0, 0, -5.5 - (5 - i) * 1.15, 3.2, stepH, 1.2, woodMat);
+      addBox(0, 0, 5.5 + (5 - i) * 1.15, 3.2, stepH, 1.2, woodMat);
     }
 
-    // 4 avant-postes / couvertures dans les quadrants
-    const quadSpots = [
-      [-22, -22], [22, -22], [22, 22], [-22, 22]
+    // Plateforme 2e étage (nid de sniper au sommet, accessible par sauts de caisses ou tremplin)
+    addBox(-1.8, 3.7, -1.8, 0.45, 3.1, 0.45, darkWoodMat);
+    addBox(1.8, 3.7, -1.8, 0.45, 3.1, 0.45, darkWoodMat);
+    addBox(-1.8, 3.7, 1.8, 0.45, 3.1, 0.45, darkWoodMat);
+    addBox(1.8, 3.7, 1.8, 0.45, 3.1, 0.45, darkWoodMat);
+    addBox(0, 6.8, 0, 4.6, 0.4, 4.6, plankMat);
+    // Caisses de parkour sur le 1er étage pour grimper au nid de sniper
+    addBox(3.2, 3.7, -0.4, 1.5, 1.2, 1.5, woodMat);
+    addBox(3.2, 3.7, 1.4, 1.5, 2.3, 1.5, woodMat);
+
+    // 2 passerelles aériennes Est et Ouest (jumps depuis la tour vers les plates-formes latérales)
+    addBox(-11.5, 3.3, 0, 9.5, 0.4, 2.2, plankMat);
+    addBox(11.5, 3.3, 0, 9.5, 0.4, 2.2, plankMat);
+    // Plateformes de réception Est et Ouest + tremplins au sol juste à côté
+    addBox(-19, 0, 0, 4.5, 3.6, 5.2, stoneMat);
+    addBox(19, 0, 0, 4.5, 3.6, 5.2, stoneMat);
+    addJumpPad(-19, 0, 5.4, 15.8);
+    addJumpPad(19, 0, -5.4, 15.8);
+
+    // --- 2 CABANES CACHETTES (NORD-OUEST & SUD-EST) ---
+    addCabin(-25, -24);
+    addCabin(25, 24);
+
+    // --- 2 MIRADORS PERCHÉS + TREMPLINS (NORD-EST & SUD-OUEST) ---
+    addWatchtower(25, -24);
+    addWatchtower(-25, 24);
+
+    // --- MURS DE COUVERT & PARCOURS DE SAUTS SANDBOX ---
+    addBox(0, 0, -27, 10, 3.4, 1.3, stoneMat);
+    addBox(0, 0, 27, 10, 3.4, 1.3, stoneMat);
+    // Petit parcours de piliers de saut au Nord et au Sud (pour monter sur les murs)
+    addBox(-7.5, 0, -27, 1.8, 1.2, 1.8, woodMat);
+    addBox(-6.0, 0, -25.2, 1.8, 2.3, 1.8, woodMat);
+    addBox(7.5, 0, 27, 1.8, 1.2, 1.8, woodMat);
+    addBox(6.0, 0, 25.2, 1.8, 2.3, 1.8, woodMat);
+
+    // Caisses et rochers tactiques
+    addBox(-12, 0, -13, 2.4, 1.7, 2.4, woodMat);
+    addBox(12, 0, 13, 2.4, 1.7, 2.4, woodMat);
+    addBox(-12, 0, 13, 2.8, 2.0, 1.6, rockMat);
+    addBox(12, 0, -13, 2.8, 2.0, 1.6, rockMat);
+    addBox(-34, 0, 0, 1.3, 3.2, 8.5, stoneMat);
+    addBox(34, 0, 0, 1.3, 3.2, 8.5, stoneMat);
+
+    // --- 10 BUISSONS DE CAMOUFLAGE ---
+    const bushSpots = [
+      [-14, -22, 1.15], [14, 22, 1.15], [-16, 18, 1.1], [16, -18, 1.1],
+      [-32, -12, 1.2], [32, 12, 1.2], [-8, -36, 1.1], [8, 36, 1.1],
+      [-36, 16, 1.15], [36, -16, 1.15]
     ];
-    quadSpots.forEach(([qx, qz]) => {
-      // Mur en L en pierre + caisses en bois
-      addBox(qx, 0, qz - 3.5, 8, 3.2, 1.2, stoneMat);
-      addBox(qx + (qx < 0 ? -3.4 : 3.4), 0, qz, 1.2, 3.2, 7, stoneMat);
-      addBox(qx + (qx < 0 ? 2.2 : -2.2), 0, qz + 1.8, 2.2, 1.6, 2.2, woodMat);
-      addBox(qx + (qx < 0 ? 2.2 : -2.2), 1.6, qz + 1.8, 1.4, 1.4, 1.4, woodMat);
-    });
+    bushSpots.forEach(([x, z, s]) => addBush(x, z, s));
 
-    // Blocs sandbox intermédiaires (murs de couvert + caisses empilées)
-    addBox(-24, 0, 0, 1.4, 3.4, 9, stoneMat);
-    addBox(24, 0, 0, 1.4, 3.4, 9, stoneMat);
-    addBox(0, 0, -25, 9, 3.4, 1.4, stoneMat);
-    addBox(0, 0, 25, 9, 3.4, 1.4, stoneMat);
-
-    addBox(-13, 0, -11, 2.4, 1.8, 2.4, woodMat);
-    addBox(13, 0, 11, 2.4, 1.8, 2.4, woodMat);
-    addBox(-13, 0, 11, 2.8, 2.2, 1.6, rockMat);
-    addBox(13, 0, -11, 2.8, 2.2, 1.6, rockMat);
-
-    // 4 cibles d'archerie pour s'entraîner (réagissent aux flèches)
+    // --- 4 CIBLES D'ARCHERIE ---
     const targets = [
-      { x: -16, z: -30, rotY: 0 },
-      { x: 16, z: 30, rotY: Math.PI },
-      { x: -30, z: 16, rotY: Math.PI / 2 },
-      { x: 30, z: -16, rotY: -Math.PI / 2 }
+      { x: -16, z: -34, rotY: 0 },
+      { x: 16, z: 34, rotY: Math.PI },
+      { x: -34, z: 10, rotY: Math.PI / 2 },
+      { x: 34, z: -10, rotY: -Math.PI / 2 }
     ];
     targets.forEach((t) => {
       const stand = new THREE.Mesh(new THREE.BoxGeometry(0.25, 2.2, 0.25), darkWoodMat);
@@ -655,18 +787,18 @@ export function mount(container, ctx) {
       stand.castShadow = true;
       scene.add(stand);
 
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.22, 20), targetMat);
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.24, 20), targetMat);
       disc.rotation.x = Math.PI / 2;
       disc.rotation.z = t.rotY;
-      disc.position.set(t.x, 2.05, t.z);
+      disc.position.set(t.x, 2.1, t.z);
       disc.castShadow = true;
       scene.add(disc);
       taggableMeshes.push(disc);
 
-      targetZones.push({ x: t.x, y: 2.05, z: t.z, r: 1.12, mesh: disc });
+      targetZones.push({ x: t.x, y: 2.1, z: t.z, r: 1.15, mesh: disc });
     });
 
-    // Sapins low-poly déterministes (identiques sur tous les écrans)
+    // --- SAPINS LOW-POLY ---
     function addPineTree(x, z, scale = 1) {
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * scale, 0.45 * scale, 3 * scale, 7), darkWoodMat);
       trunk.position.set(x, 1.5 * scale, z);
@@ -698,35 +830,23 @@ export function mount(container, ctx) {
     }
 
     const treeSpots = [
-      [-42, -42, 1.2], [-38, -14, 1.0], [-43, 12, 1.15], [-39, 41, 1.1],
-      [42, -42, 1.15], [39, -12, 1.05], [43, 15, 1.2], [40, 42, 1.1],
-      [-15, -42, 1.1], [15, -42, 1.0], [-14, 42, 1.15], [16, 42, 1.05],
-      [-32, -5, 0.95], [32, 6, 0.95], [-6, -34, 0.9], [7, 34, 0.9],
-      [-28, -32, 1.0], [28, 32, 1.0], [-28, 30, 0.95], [29, -30, 1.0],
-      [-15, 18, 0.85], [15, -18, 0.85]
+      [-45, -45, 1.2], [-42, -16, 1.05], [-45, 16, 1.15], [-43, 44, 1.1],
+      [45, -45, 1.15], [42, -14, 1.05], [45, 18, 1.2], [43, 45, 1.1],
+      [-16, -45, 1.1], [16, -45, 1.0], [-16, 45, 1.15], [16, 45, 1.05],
+      [-37, -28, 0.95], [37, 28, 0.95], [-6, -38, 0.9], [6, 38, 0.9],
+      [-38, 32, 1.0], [38, -32, 1.0]
     ];
     treeSpots.forEach(([x, z, s]) => addPineTree(x, z, s));
 
-    // Quelques rochers décoratifs hors de la zone centrale
-    const rocks = [
-      [-34, -22, 1.6], [34, 22, 1.7], [-22, 34, 1.5], [22, -34, 1.6],
-      [-10, -18, 1.2], [10, 18, 1.2]
-    ];
-    rocks.forEach(([x, z, s]) => {
-      addBox(x, 0, z, s * 1.4, s * 0.9, s * 1.2, rockMat);
-    });
-
-    return { colliders, taggableMeshes, targetZones };
+    return { colliders, taggableMeshes, targetZones, jumpPads };
   }
 
-  // --- CONSTRUCTION D'UN JOUEUR 3D DISTANT (AVEC SA TÊTE BRAINROT) ---
+  // --- JOUEUR 3D DISTANT (AVEC TÊTE BRAINROT) ---
   function createRemotePlayerMesh(info) {
     const group = new THREE.Group();
     const bodyMat = new THREE.MeshLambertMaterial({ color: info.color || "#fb5607" });
     const pantsMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-    const skinMat = new THREE.MeshLambertMaterial({ color: 0xf1c27d });
 
-    // Jambes
     const legL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.68, 0.24), pantsMat);
     legL.position.set(-0.16, 0.34, 0);
     legL.castShadow = true;
@@ -735,23 +855,19 @@ export function mount(container, ctx) {
     legR.castShadow = true;
     group.add(legL, legR);
 
-    // Torse
     const torso = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.68, 0.34), bodyMat);
     torso.position.set(0, 1.02, 0);
     torso.castShadow = true;
     group.add(torso);
 
-    // Tête cube avec l'avatar Brainrot sur la face avant (-Z)
     const faceTex = createAvatarFaceTexture(info.avatar, info.name, info.color);
     const sideMat = new THREE.MeshLambertMaterial({ color: info.color || "#334155" });
     const faceMat = new THREE.MeshBasicMaterial({ map: faceTex });
-    const headMats = [sideMat, sideMat, sideMat, sideMat, sideMat, faceMat];
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.54, 0.54), headMats);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.54, 0.54), [sideMat, sideMat, sideMat, sideMat, sideMat, faceMat]);
     head.position.set(0, 1.62, 0);
     head.castShadow = true;
     group.add(head);
 
-    // Petit arc dans la main du joueur
     const bowWood = new THREE.MeshLambertMaterial({ color: 0x7c4a21 });
     const bowArc = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.03, 6, 12, Math.PI), bowWood);
     bowArc.position.set(0.38, 1.12, -0.35);
@@ -759,56 +875,57 @@ export function mount(container, ctx) {
     bowArc.rotation.z = -Math.PI / 2;
     group.add(bowArc);
 
-    // Étiquette pseudo + barre de vie flottante
     const tag = createNameTagSprite(info.name, info.color);
-    tag.position.set(0, 2.25, 0);
+    tag.position.set(0, 2.28, 0);
     group.add(tag);
 
-    group.userData = { legL, legR, tag, targetPos: new THREE.Vector3(), targetYaw: 0, walkPhase: 0 };
+    group.userData = {
+      legL, legR, tag,
+      targetPos: new THREE.Vector3(),
+      targetYaw: 0,
+      walkPhase: 0,
+      crouching: false,
+      hp: 100
+    };
     return group;
   }
 
-  // --- MODÈLE D'ARC À LA PREMIÈRE PERSONNE ---
+  // --- ARC 1ÈRE PERSONNE ---
   function createFirstPersonBow() {
     const bowGroup = new THREE.Group();
     const woodMat = new THREE.MeshLambertMaterial({ color: 0x8b5a2b });
     const gripMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
     const stringMat = new THREE.LineBasicMaterial({ color: 0xf8fafc });
 
-    // Branche courbée de l'arc
     const limb = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.022, 8, 18, Math.PI), woodMat);
     limb.rotation.y = Math.PI / 2;
     limb.rotation.z = -Math.PI / 2;
     bowGroup.add(limb);
 
-    // Poignée
     const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.14, 8), gripMat);
     grip.position.set(0, 0, -0.36);
     bowGroup.add(grip);
 
-    // Corde dynamique (3 points : haut, encoche, bas)
     const stringGeo = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(0, 0.36, 0),
       new THREE.Vector3(0, 0, 0),
       new THREE.Vector3(0, -0.36, 0)
     ]);
-    const bowString = new THREE.Line(stringGeo, stringMat);
-    bowGroup.add(bowString);
+    bowGroup.add(new THREE.Line(stringGeo, stringMat));
 
-    // Flèche encochée
     const nockedArrow = new THREE.Group();
     const shaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.008, 0.008, 0.72, 6),
-      new THREE.MeshLambertMaterial({ color: 0xd9a066 })
+      new THREE.CylinderGeometry(0.009, 0.009, 0.74, 6),
+      new THREE.MeshLambertMaterial({ color: 0xffe4b5 })
     );
     shaft.rotation.x = Math.PI / 2;
     shaft.position.z = -0.36;
     const tip = new THREE.Mesh(
-      new THREE.ConeGeometry(0.022, 0.09, 6),
-      new THREE.MeshLambertMaterial({ color: 0xcbd5e1 })
+      new THREE.ConeGeometry(0.024, 0.1, 6),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
     );
     tip.rotation.x = -Math.PI / 2;
-    tip.position.z = -0.74;
+    tip.position.z = -0.75;
     nockedArrow.add(shaft, tip);
     bowGroup.add(nockedArrow);
 
@@ -828,30 +945,36 @@ export function mount(container, ctx) {
     return bowGroup;
   }
 
-  // --- CRÉATION D'UNE FLÈCHE EN VOL (+Z = POINTE) ---
+  // --- FLÈCHE HAUTE VISIBILITÉ (CORPS ÉPAIS + EMPENNAGE CROISÉ BRILLANT) ---
   function createArrowMesh(color) {
     const g = new THREE.Group();
+    // Fût clair très lisible sur fond d'arbres/pierres
     const shaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.022, 0.022, 1.0, 6),
-      new THREE.MeshLambertMaterial({ color: 0xd49b63 })
+      new THREE.CylinderGeometry(0.036, 0.036, 1.25, 6),
+      new THREE.MeshBasicMaterial({ color: 0xfef3c7 })
     );
     shaft.rotation.x = Math.PI / 2;
+
+    // Pointe jaune/blanche brillante
     const tip = new THREE.Mesh(
-      new THREE.ConeGeometry(0.05, 0.18, 6),
-      new THREE.MeshLambertMaterial({ color: 0x334155 })
+      new THREE.ConeGeometry(0.075, 0.24, 6),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
     );
     tip.rotation.x = Math.PI / 2;
-    tip.position.z = 0.56;
-    const fletch = new THREE.Mesh(
-      new THREE.BoxGeometry(0.16, 0.03, 0.22),
-      new THREE.MeshBasicMaterial({ color: color || "#ef4444" })
-    );
-    fletch.position.z = -0.42;
-    g.add(shaft, tip, fletch);
+    tip.position.z = 0.72;
+
+    // Empennage croisé (visible sous tous les angles même de loin)
+    const fletchMat = new THREE.MeshBasicMaterial({ color: color || "#ff006e", side: THREE.DoubleSide });
+    const f1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.035, 0.32), fletchMat);
+    f1.position.z = -0.5;
+    const f2 = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.28, 0.32), fletchMat);
+    f2.position.z = -0.5;
+
+    g.add(shaft, tip, f1, f2);
     return g;
   }
 
-  // --- MOTEUR DE JEU FPS TEMPS RÉEL ---
+  // --- MOTEUR FPS TEMPS RÉEL ---
   function startFpsEngine(initialState) {
     destroyEngine();
     const fx = createAudioFX();
@@ -866,9 +989,10 @@ export function mount(container, ctx) {
         <div class="br-controls-help">
           <span class="br-key"><strong>ZQSD</strong> Bouger</span>
           <span class="br-key"><strong>Espace</strong> Sauter</span>
-          <span class="br-key"><strong>Clic Gauche</strong> Bander / Tirer</span>
-          <span class="br-key"><strong>Clic Droit</strong> Annuler tir</span>
-          <span class="br-key"><strong>T</strong> Taguer un mur</span>
+          <span class="br-key"><strong>C</strong> Accroupir</span>
+          <span class="br-key"><strong>Clic G</strong> Arc</span>
+          <span class="br-key"><strong>T (maintenir)</strong> Taguer</span>
+          <span class="br-key"><strong>Y</strong> Couleur tag</span>
         </div>
         <div style="display:flex; gap:8px;">
           <button type="button" id="fps-fullscreen" class="btn-ghost btn-mini">⛶ Plein écran</button>
@@ -884,7 +1008,7 @@ export function mount(container, ctx) {
 
           <div class="hud-top-left">
             <div class="hud-pill" id="hud-mode-info">🏹 ${mode === "br" ? "BATTLE ROYALE" : "MATCH À MORT"}</div>
-            <div class="hud-pill" id="hud-storm-info" style="${mode === "br" ? "" : "display:none;"}">🌪️ Zone : 56m</div>
+            <div class="hud-pill" id="hud-storm-info" style="${mode === "br" ? "" : "display:none;"}">🌪️ Zone : 58m</div>
           </div>
 
           <div class="hud-top-right" id="hud-killfeed"></div>
@@ -901,7 +1025,7 @@ export function mount(container, ctx) {
 
           <div class="hud-toast" id="hud-toast"></div>
 
-          <div class="hud-bottom-left">
+          <div class="hud-bottom-left" id="hud-hp-box">
             <div class="hp-label">
               <span id="hud-status-label">❤️ SANTÉ</span>
               <span id="hud-hp-text">100 / 100</span>
@@ -909,18 +1033,25 @@ export function mount(container, ctx) {
             <div class="hp-bar"><div class="hp-fill" id="hud-hp-fill"></div></div>
           </div>
 
+          <div class="spectator-banner" id="hud-spec-banner">
+            <div class="spec-title" id="spec-title">👁️ MODE SPECTATEUR</div>
+            <div class="spec-sub" id="spec-sub">[Clic] Joueur suivant • [F] Caméra libre</div>
+          </div>
+
           <div class="hud-bottom-right">
             <div class="hud-pill" id="hud-kills-pill">🎯 Kills : 0</div>
-            <div class="hud-pill" id="hud-spray-pill">🎨 [T] Taguer prêt</div>
+            <div class="hud-pill" id="hud-paint-pill">
+              <span class="paint-swatch-dot" id="hud-paint-dot" style="background:${PAINT_COLORS[0].hex};"></span>
+              <span id="hud-paint-text">[T] Bombe • [Y] ${PAINT_COLORS[0].name}</span>
+            </div>
           </div>
         </div>
 
         <div id="fps-overlay" class="fps-overlay">
           <div class="fps-overlay-box">
             <h2 id="ov-title" style="color:#ffb703;">🏹 Prêt au combat ?</h2>
-            <p id="ov-sub" style="color:#cbd5e1; font-size:0.9rem;">
-              Clique ci-dessous pour verrouiller la souris.<br/>
-              Vise un mur et appuie sur <strong>T</strong> pour poser ton tag Brainrot !
+            <p id="ov-sub" style="color:#cbd5e1; font-size:0.88rem;">
+              Maintiens <strong>T</strong> face à un mur pour dessiner à la bombe, <strong>Y</strong> pour changer de couleur, et <strong>C</strong> pour te planquer dans les buissons.
             </p>
             <label style="display:flex; align-items:center; justify-content:space-between; gap:10px; color:#f8fafc; font-size:0.84rem;">
               Sensibilité souris :
@@ -943,16 +1074,22 @@ export function mount(container, ctx) {
     const hudModeInfo = root.querySelector("#hud-mode-info");
     const hudStormInfo = root.querySelector("#hud-storm-info");
     const hudKillfeed = root.querySelector("#hud-killfeed");
+    const hudCrosshair = root.querySelector("#hud-crosshair");
     const hudHitmarker = root.querySelector("#hud-hitmarker");
     const hudChargeWrap = root.querySelector("#hud-charge-wrap");
     const hudChargeFill = root.querySelector("#hud-charge-fill");
     const hudToast = root.querySelector("#hud-toast");
     const hurtVignette = root.querySelector("#hurt-vignette");
+    const hudHpBox = root.querySelector("#hud-hp-box");
     const hudHpFill = root.querySelector("#hud-hp-fill");
     const hudHpText = root.querySelector("#hud-hp-text");
     const hudStatusLabel = root.querySelector("#hud-status-label");
     const hudKillsPill = root.querySelector("#hud-kills-pill");
-    const hudSprayPill = root.querySelector("#hud-spray-pill");
+    const hudPaintDot = root.querySelector("#hud-paint-dot");
+    const hudPaintText = root.querySelector("#hud-paint-text");
+    const hudSpecBanner = root.querySelector("#hud-spec-banner");
+    const specTitle = root.querySelector("#spec-title");
+    const specSub = root.querySelector("#spec-sub");
 
     const chTop = root.querySelector("#ch-top");
     const chBot = root.querySelector("#ch-bot");
@@ -962,9 +1099,9 @@ export function mount(container, ctx) {
     // --- SCÈNE THREE.JS ---
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x87ceeb);
-    scene.fog = new THREE.Fog(0x9bd3ef, 45, 130);
+    scene.fog = new THREE.Fog(0x9bd3ef, 50, 145);
 
-    const camera = new THREE.PerspectiveCamera(75, hostEl.clientWidth / hostEl.clientHeight, 0.1, 220);
+    const camera = new THREE.PerspectiveCamera(75, hostEl.clientWidth / hostEl.clientHeight, 0.1, 230);
     camera.rotation.order = "YXZ";
     scene.add(camera);
 
@@ -975,38 +1112,50 @@ export function mount(container, ctx) {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     hostEl.appendChild(renderer.domElement);
 
-    // Lumières plein jour
-    const hemi = new THREE.HemisphereLight(0xdff4ff, 0x4c7c3e, 0.85);
+    const hemi = new THREE.HemisphereLight(0xdff4ff, 0x4c7c3e, 0.88);
     scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xfff5dc, 1.05);
-    sun.position.set(38, 64, 26);
+    sun.position.set(40, 68, 28);
     sun.castShadow = true;
     sun.shadow.mapSize.width = 1024;
     sun.shadow.mapSize.height = 1024;
     sun.shadow.camera.near = 10;
-    sun.shadow.camera.far = 160;
-    sun.shadow.camera.left = -60;
-    sun.shadow.camera.right = 60;
-    sun.shadow.camera.top = 60;
-    sun.shadow.camera.bottom = -60;
+    sun.shadow.camera.far = 170;
+    sun.shadow.camera.left = -64;
+    sun.shadow.camera.right = 64;
+    sun.shadow.camera.top = 64;
+    sun.shadow.camera.bottom = -64;
     scene.add(sun);
 
-    const { colliders, taggableMeshes, targetZones } = buildArena(scene);
+    const { colliders, taggableMeshes, targetZones, jumpPads } = buildArena(scene);
     const fpBow = createFirstPersonBow();
     camera.add(fpBow);
 
-    // Cylindre de tempête (Battle Royale uniquement)
+    // Matériaux partagés pour la bombe de peinture (léger en mémoire)
+    const paintDotTex = createPaintDotTexture();
+    const paintDotGeo = new THREE.PlaneGeometry(0.46, 0.46);
+    const paintDotMats = PAINT_COLORS.map((col) => new THREE.MeshBasicMaterial({
+      map: paintDotTex,
+      color: col.hex,
+      transparent: true,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      depthWrite: false
+    }));
+
+    // Cylindre de tempête (Battle Royale)
     let stormWall = null;
     let stormRing = null;
     if (mode === "br") {
       stormWall = new THREE.Mesh(
-        new THREE.CylinderGeometry(1, 1, 42, 48, 1, true),
+        new THREE.CylinderGeometry(1, 1, 44, 48, 1, true),
         new THREE.MeshBasicMaterial({
           color: 0xef4444, transparent: true, opacity: 0.22,
           side: THREE.DoubleSide, depthWrite: false
         })
       );
-      stormWall.position.y = 21;
+      stormWall.position.y = 22;
       scene.add(stormWall);
 
       stormRing = new THREE.Mesh(
@@ -1018,12 +1167,15 @@ export function mount(container, ctx) {
       scene.add(stormRing);
     }
 
-    // --- ÉTAT DU JOUEUR LOCAL ---
-    const pos = new THREE.Vector3(myInitial.x || 0, myInitial.y || 0.2, myInitial.z || 34);
+    // --- ÉTAT LOCAL ---
+    const pos = new THREE.Vector3(myInitial.x || 0, myInitial.y || 0.2, myInitial.z || 36);
     let vy = 0;
     let yaw = myInitial.yaw || 0;
     let pitch = 0;
     let onGround = false;
+    let isCrouching = false;
+    let currentEyeHeight = EYE_STAND;
+
     let myHp = amInRoster ? 100 : 0;
     let myAlive = amInRoster;
     let respawnAt = 0;
@@ -1031,22 +1183,34 @@ export function mount(container, ctx) {
     let isLocked = false;
     let matchEnded = false;
 
+    // Mode Spectateur
+    let specMode = "follow"; // "follow" ou "free"
+    let specTargetId = null;
+    let currentAliveIds = [];
+
+    // Arc
     let isCharging = false;
     let chargeStart = 0;
     let currentCharge = 0;
     let lastShotTime = 0;
-    let lastSprayTime = 0;
-    let spraySlot = 0;
+
+    // Bombe de peinture (T + Y)
+    let paintColorIdx = 0;
+    let paintSlot = 0;
+    let lastPaintTime = 0;
+    let lastPaintPos = null;
+
+    let lastJumpPadTime = 0;
     let stormTickAccum = 0;
     let lastNetSync = 0;
 
     const keys = {};
-    const remoteMeshes = new Map(); // pid -> Group
+    const remoteMeshes = new Map();
     const activeArrows = [];
+    const impactRings = [];
     const seenShots = new Set();
     const seenHits = new Set();
-    const sprayMeshes = new Map(); // sprayKey -> Mesh
-    const sprayTexCache = new Map(); // ownerId -> CanvasTexture
+    const paintMeshes = new Map();
     const raycaster = new THREE.Raycaster();
 
     let toastTimer = null;
@@ -1058,7 +1222,7 @@ export function mount(container, ctx) {
       hudToast.style.color = color;
       hudToast.classList.add("show");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => hudToast.classList.remove("show"), 1600);
+      toastTimer = setTimeout(() => hudToast.classList.remove("show"), 1650);
     }
 
     function triggerHitmarker(headshot) {
@@ -1075,6 +1239,60 @@ export function mount(container, ctx) {
       hurtTimer = setTimeout(() => hurtVignette.classList.remove("show"), 220);
     }
 
+    function updatePaintHud() {
+      const c = PAINT_COLORS[paintColorIdx];
+      hudPaintDot.style.background = c.hex;
+      hudPaintText.textContent = `[T] Bombe • [Y] ${c.name}`;
+    }
+    updatePaintHud();
+
+    function getSpectatableIds() {
+      return currentAliveIds.filter((id) => id !== ctx.myId && remoteMeshes.get(id)?.visible);
+    }
+
+    function cycleSpectatorTarget(dir = 1) {
+      const list = getSpectatableIds();
+      if (list.length === 0) {
+        specMode = "free";
+        specTargetId = null;
+        updateSpectatorHud();
+        return;
+      }
+      specMode = "follow";
+      const idx = list.indexOf(specTargetId);
+      const nextIdx = idx === -1 ? 0 : (idx + dir + list.length) % list.length;
+      specTargetId = list[nextIdx];
+      updateSpectatorHud();
+    }
+
+    function updateSpectatorHud() {
+      const showSpec = !myAlive && (mode === "br" || !amInRoster);
+      hudSpecBanner.classList.toggle("show", showSpec);
+      hudHpBox.style.display = showSpec ? "none" : "";
+      hudCrosshair.style.display = showSpec ? "none" : "";
+
+      if (!showSpec) return;
+
+      const list = getSpectatableIds();
+      if (specMode === "follow" && (!specTargetId || !list.includes(specTargetId))) {
+        specTargetId = list[0] || null;
+        if (!specTargetId) specMode = "free";
+      }
+
+      if (specMode === "follow" && specTargetId) {
+        const info = latestState?.roster?.[specTargetId];
+        const rMesh = remoteMeshes.get(specTargetId);
+        const hp = rMesh?.userData?.hp ?? 100;
+        specTitle.textContent = `👁️ SUIVI : ${info?.name || "Joueur"} (❤️ ${Math.round(hp)} HP)`;
+        specSub.textContent = `[Clic G / D] Changer de joueur (${list.length} en vie) • [F] Caméra libre`;
+      } else {
+        specTitle.textContent = "👁️ SPECTATEUR — CAMÉRA LIBRE";
+        specSub.textContent = list.length > 0
+          ? "[ZQSD] Voler • [Espace/Shift] Monter/Descendre • [Clic] Suivre un joueur"
+          : "[ZQSD] Voler • [Espace/Shift] Monter/Descendre";
+      }
+    }
+
     function updateHpHud() {
       if (!myAlive) {
         hudStatusLabel.textContent = mode === "br" ? "👻 SPECTATEUR" : "⏳ RÉAPPARITION...";
@@ -1082,18 +1300,20 @@ export function mount(container, ctx) {
         hudHpFill.style.width = "0%";
         fpBow.visible = false;
       } else {
-        hudStatusLabel.textContent = "❤️ SANTÉ";
+        hudStatusLabel.textContent = isCrouching ? "🥷 ACCROUPI" : "❤️ SANTÉ";
         hudHpText.textContent = `${Math.max(0, Math.round(myHp))} / 100`;
         hudHpFill.style.width = `${Math.max(0, Math.min(100, myHp))}%`;
         hudHpFill.style.background = myHp > 50 ? "#22c55e" : (myHp > 25 ? "#f59e0b" : "#ef4444");
         fpBow.visible = true;
       }
+      updateSpectatorHud();
     }
     updateHpHud();
 
     // --- COLLISIONS AABB JOUEUR ---
     function overlapsHorizontal(px, pz, py, box) {
-      if (py + PLAYER_HEIGHT <= box.minY + 0.05) return false;
+      const h = isCrouching ? 1.25 : PLAYER_HEIGHT;
+      if (py + h <= box.minY + 0.05) return false;
       if (py >= box.maxY - 0.02) return false;
       return (
         px + PLAYER_RADIUS > box.minX &&
@@ -1104,7 +1324,6 @@ export function mount(container, ctx) {
     }
 
     function moveWithCollisions(dx, dz, dt) {
-      // Axe X
       let nextX = pos.x + dx;
       let stepUpY = pos.y;
       for (const b of colliders) {
@@ -1119,7 +1338,6 @@ export function mount(container, ctx) {
       }
       pos.x = Math.max(-ARENA_HALF + 1.4, Math.min(ARENA_HALF - 1.4, nextX));
 
-      // Axe Z
       let nextZ = pos.z + dz;
       for (const b of colliders) {
         if (overlapsHorizontal(pos.x, nextZ, stepUpY, b)) {
@@ -1134,8 +1352,8 @@ export function mount(container, ctx) {
       pos.z = Math.max(-ARENA_HALF + 1.4, Math.min(ARENA_HALF - 1.4, nextZ));
       pos.y = stepUpY;
 
-      // Axe Y (gravité + atterrissage sur sol/plateformes)
       const prevY = pos.y;
+      const curH = isCrouching ? 1.25 : PLAYER_HEIGHT;
       vy -= GRAVITY * dt;
       let nextY = pos.y + vy * dt;
       onGround = false;
@@ -1154,19 +1372,19 @@ export function mount(container, ctx) {
           pos.z - PLAYER_RADIUS < b.maxZ;
         if (!insideXZ) continue;
 
-        if (vy <= 0 && prevY >= b.maxY - 0.12 && nextY <= b.maxY) {
+        if (vy <= 0 && prevY >= b.maxY - 0.14 && nextY <= b.maxY) {
           nextY = b.maxY;
           vy = 0;
           onGround = true;
-        } else if (vy > 0 && prevY + PLAYER_HEIGHT <= b.minY + 0.1 && nextY + PLAYER_HEIGHT >= b.minY) {
-          nextY = b.minY - PLAYER_HEIGHT;
+        } else if (vy > 0 && prevY + curH <= b.minY + 0.12 && nextY + curH >= b.minY) {
+          nextY = b.minY - curH;
           vy = 0;
         }
       }
       pos.y = nextY;
     }
 
-    // --- SYNCHRO POSITION FIREBASE (~15 Hz) ---
+    // --- SYNCHRO POSITION FIREBASE ---
     function syncMyState(force = false) {
       if (!amInRoster || matchEnded) return;
       const now = performance.now();
@@ -1180,9 +1398,28 @@ export function mount(container, ctx) {
         pitch: Math.round(pitch * 1000) / 1000,
         hp: Math.round(myHp),
         alive: myAlive,
+        crouch: isCrouching,
         drawing: isCharging ? Math.round(currentCharge * 100) / 100 : 0,
         ts: Date.now()
       });
+    }
+
+    // --- ANNEAU D'IMPACT VISUEL (POUR VOIR OÙ LA FLÈCHE A TAPÉ DE LOIN) ---
+    function spawnImpactRing(point, normal, colorHex, big = false) {
+      const geo = new THREE.RingGeometry(big ? 0.14 : 0.08, big ? 0.34 : 0.2, 20);
+      const mat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.95,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      const n = normal ? normal.clone().normalize() : new THREE.Vector3(0, 1, 0);
+      mesh.position.copy(point).addScaledVector(n, 0.04);
+      mesh.lookAt(mesh.position.clone().add(n));
+      scene.add(mesh);
+      impactRings.push({ mesh, bornAt: performance.now(), duration: big ? 4500 : 2800 });
     }
 
     // --- TIR À L'ARC ---
@@ -1221,112 +1458,116 @@ export function mount(container, ctx) {
     function spawnArrowLocal(s) {
       if (seenShots.has(s.id)) return;
       seenShots.add(s.id);
+
       const mesh = createArrowMesh(s.color);
       mesh.position.set(s.x, s.y, s.z);
       scene.add(mesh);
+
+      // Traînée lumineuse en vol
+      const startVec = new THREE.Vector3(s.x, s.y, s.z);
+      const trailPoints = [startVec.clone(), startVec.clone()];
+      const trailGeo = new THREE.BufferGeometry().setFromPoints(trailPoints);
+      const trailMat = new THREE.LineBasicMaterial({
+        color: s.color || 0xffffff,
+        transparent: true,
+        opacity: 0.92
+      });
+      const trailLine = new THREE.Line(trailGeo, trailMat);
+      scene.add(trailLine);
+
       activeArrows.push({
         id: s.id,
         ownerId: s.ownerId,
         ownerName: s.ownerName,
+        color: s.color || "#facc15",
         dmg: s.dmg || 35,
         mesh,
-        pos: new THREE.Vector3(s.x, s.y, s.z),
+        trailLine,
+        trailPoints,
+        originPos: startVec.clone(),
+        pos: startVec.clone(),
         vel: new THREE.Vector3(s.vx, s.vy, s.vz),
         stuck: false,
+        stuckAt: 0,
         bornAt: performance.now()
       });
     }
 
-    // --- TAGUER UN MUR (TOUCHE T) ---
-    function trySprayWall() {
-      if (!myAlive || !isLocked || matchEnded) return;
-      const now = Date.now();
-      if (now - lastSprayTime < 2200) {
-        showToast("🎨 Recharge de la bombe...", "#94a3b8");
-        return;
+    // --- BOMBE DE PEINTURE LIBRE (T MAINTENU, Y POUR COULEUR) ---
+    function placePaintDotMesh(key, d) {
+      if (paintMeshes.has(key)) {
+        const old = paintMeshes.get(key);
+        if (old.userData.ts === d.ts) return;
+        scene.remove(old);
+        paintMeshes.delete(key);
       }
+      const cIdx = Math.abs(Number(d.c) || 0) % paintDotMats.length;
+      const mesh = new THREE.Mesh(paintDotGeo, paintDotMats[cIdx]);
+      const normal = new THREE.Vector3(d.nx, d.ny, d.nz).normalize();
+      const p = new THREE.Vector3(d.x, d.y, d.z).addScaledVector(normal, 0.025 + (d.o2 || 0));
+      mesh.position.copy(p);
+      mesh.lookAt(p.clone().add(normal));
+      mesh.rotateZ(d.rot || 0);
+      mesh.userData.ts = d.ts;
+      scene.add(mesh);
+      paintMeshes.set(key, mesh);
+    }
+
+    function trySprayContinuous(nowPerf) {
+      if (!myAlive || !isLocked || matchEnded) return;
+      if (nowPerf - lastPaintTime < 55) return;
 
       raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
-      raycaster.far = 10.5;
+      raycaster.far = 9.5;
       const hits = raycaster.intersectObjects(taggableMeshes, false);
-      if (hits.length === 0) {
-        showToast("🎨 Approche-toi d'un mur ou du sol pour taguer !", "#cbd5e1");
+      if (hits.length === 0) return;
+
+      const hit = hits[0];
+      if (lastPaintPos && nowPerf - lastPaintTime < 350 && hit.point.distanceTo(lastPaintPos) < 0.14) {
         return;
       }
 
-      const hit = hits[0];
+      lastPaintTime = nowPerf;
+      lastPaintPos = hit.point.clone();
+      fx.sprayTick();
+
       const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
-      lastSprayTime = now;
-      fx.spray();
-      showToast("🎨 TAG POSÉ !", "#22c55e");
-
-      const slotKey = `${ctx.myId}_${spraySlot % MAX_SPRAYS_PER_PLAYER}`;
-      spraySlot++;
-
-      ctx.setData(`sprays/${slotKey}`, {
-        key: slotKey,
-        ownerId: ctx.myId,
-        ownerName: ctx.myPseudo,
-        color: ctx.myColor,
+      const slot = paintSlot % MAX_PAINT_DOTS_PER_PLAYER;
+      paintSlot++;
+      const key = `${ctx.myId}_${slot}`;
+      const dotData = {
+        c: paintColorIdx,
         x: Math.round(hit.point.x * 100) / 100,
         y: Math.round(hit.point.y * 100) / 100,
         z: Math.round(hit.point.z * 100) / 100,
         nx: Math.round(normal.x * 1000) / 1000,
         ny: Math.round(normal.y * 1000) / 1000,
         nz: Math.round(normal.z * 1000) / 1000,
-        yaw: Math.round(yaw * 100) / 100,
-        ts: now
-      });
+        rot: Math.round(Math.random() * 628) / 100,
+        o2: (slot % 10) * 0.0015,
+        ts: Date.now()
+      };
+
+      // Affichage immédiat en local + synchro Firebase
+      placePaintDotMesh(key, dotData);
+      ctx.setData(`paint/${key}`, dotData);
     }
 
-    function syncSpraysFromFirebase(spraysObj) {
-      const data = spraysObj || {};
-      const currentKeys = new Set(Object.keys(data));
-
-      // Supprime les tags remplacés
-      for (const [k, mesh] of sprayMeshes.entries()) {
-        if (!currentKeys.has(k) || mesh.userData.ts !== data[k].ts) {
+    function syncPaintFromFirebase(paintObj) {
+      const data = paintObj || {};
+      const keysSet = new Set(Object.keys(data));
+      for (const [k, mesh] of paintMeshes.entries()) {
+        if (!keysSet.has(k)) {
           scene.remove(mesh);
-          mesh.geometry.dispose();
-          mesh.material.dispose();
-          sprayMeshes.delete(k);
+          paintMeshes.delete(k);
         }
       }
-
-      // Crée les nouveaux tags
-      for (const [k, s] of Object.entries(data)) {
-        if (sprayMeshes.has(k)) continue;
-        if (!sprayTexCache.has(s.ownerId)) {
-          const av = latestState?.roster?.[s.ownerId]?.avatar || ctx.getPlayers()[s.ownerId]?.avatar || "";
-          sprayTexCache.set(s.ownerId, createSprayTexture(av, s.ownerName, s.color));
-        }
-        const tex = sprayTexCache.get(s.ownerId);
-        const mat = new THREE.MeshBasicMaterial({
-          map: tex,
-          transparent: true,
-          side: THREE.DoubleSide,
-          polygonOffset: true,
-          polygonOffsetFactor: -4,
-          depthWrite: false
-        });
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 1.65), mat);
-        const normal = new THREE.Vector3(s.nx, s.ny, s.nz).normalize();
-        const p = new THREE.Vector3(s.x, s.y, s.z).addScaledVector(normal, 0.035);
-        mesh.position.copy(p);
-
-        if (Math.abs(normal.y) > 0.9) {
-          mesh.up.set(-Math.sin(s.yaw || 0), 0, -Math.cos(s.yaw || 0));
-        } else {
-          mesh.up.set(0, 1, 0);
-        }
-        mesh.lookAt(p.clone().add(normal));
-        mesh.userData.ts = s.ts;
-        scene.add(mesh);
-        sprayMeshes.set(k, mesh);
+      for (const [k, d] of Object.entries(data)) {
+        placePaintDotMesh(k, d);
       }
     }
 
-    // --- GESTION DES DÉGÂTS & MORT ---
+    // --- DÉGÂTS & MORT ---
     function applyDamageToMe(dmg, fromId, fromName, headshot) {
       if (!myAlive || matchEnded) return;
       myHp = Math.max(0, myHp - dmg);
@@ -1337,9 +1578,9 @@ export function mount(container, ctx) {
       if (myHp <= 0) {
         myAlive = false;
         isCharging = false;
+        isCrouching = false;
         currentCharge = 0;
         hudChargeWrap.classList.remove("show");
-        updateHpHud();
 
         const kfKey = `k_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
         ctx.setData(`killfeed/${kfKey}`, {
@@ -1355,17 +1596,19 @@ export function mount(container, ctx) {
           respawnAt = performance.now() + 3000;
           showToast(`💀 Éliminé par ${fromName || "un ennemi"} — Respawn 3s`, "#ef4444");
         } else {
-          showToast(`💀 Éliminé ! Mode spectateur libre (ZQSD + Espace/Shift)`, "#ef4444");
+          specMode = "follow";
+          cycleSpectatorTarget(1);
+          showToast(`💀 Éliminé ! Mode Spectateur activé`, "#00d4ff");
         }
+        updateHpHud();
       }
       syncMyState(true);
     }
 
-    // --- ÉCOUTE DES DONNÉES FIREBASE EN TEMPS RÉEL ---
+    // --- SYNCHRO FIREBASE ---
     function handleStateUpdate(st) {
       if (!st) return;
 
-      // 1. Positions des autres joueurs
       const pStates = st.playersState || {};
       const connected = ctx.getPlayers();
       const aliveIds = [];
@@ -1394,17 +1637,20 @@ export function mount(container, ctx) {
         rMesh.visible = true;
         rMesh.userData.targetPos.set(ps.x, ps.y, ps.z);
         rMesh.userData.targetYaw = ps.yaw || 0;
+        rMesh.userData.crouching = Boolean(ps.crouch);
+        rMesh.userData.hp = ps.hp ?? 100;
         rMesh.userData.tag.userData.updateHp(ps.hp ?? 100);
       });
 
-      // Compteur survivants / joueurs
+      currentAliveIds = aliveIds;
+      if (!myAlive) updateSpectatorHud();
+
       if (mode === "br") {
         hudModeInfo.textContent = `🏹 BATTLE ROYALE • ${aliveIds.length} survivant${aliveIds.length > 1 ? "s" : ""}`;
       } else {
         hudModeInfo.textContent = `🏹 MATCH À MORT • ${aliveIds.length} en arène`;
       }
 
-      // Vérification de victoire en Battle Royale (gérée par l'hôte)
       if (mode === "br" && ctx.isHost() && st.phase === "playing") {
         const totalRoster = Object.keys(st.roster || {}).length;
         if (totalRoster >= 2 && aliveIds.length <= 1) {
@@ -1415,12 +1661,10 @@ export function mount(container, ctx) {
         }
       }
 
-      // 2. Nouvelles flèches tirées
       Object.values(st.shots || {}).forEach((s) => {
         if (Date.now() - (s.ts || 0) < 10000) spawnArrowLocal(s);
       });
 
-      // 3. Nouveaux impacts reçus
       Object.values(st.hits || {}).forEach((h) => {
         if (seenHits.has(h.id)) return;
         seenHits.add(h.id);
@@ -1429,10 +1673,8 @@ export function mount(container, ctx) {
         }
       });
 
-      // 4. Tags sur les murs
-      syncSpraysFromFirebase(st.sprays);
+      syncPaintFromFirebase(st.paint);
 
-      // 5. Killfeed & compteur de kills
       const kfList = Object.values(st.killfeed || {}).sort((a, b) => (b.ts || 0) - (a.ts || 0));
       const myKills = kfList.filter((k) => k.killerId === ctx.myId && k.victimId !== ctx.myId).length;
       hudKillsPill.textContent = `🎯 Kills : ${myKills}`;
@@ -1443,7 +1685,6 @@ export function mount(container, ctx) {
         </div>
       `).join("");
 
-      // 6. Fin de manche (Battle Royale)
       if (st.phase === "ended" && !matchEnded) {
         matchEnded = true;
         if (document.pointerLockElement) {
@@ -1492,7 +1733,16 @@ export function mount(container, ctx) {
     };
 
     const onMouseDown = (e) => {
-      if (!isLocked || !myAlive || matchEnded) return;
+      if (!isLocked || matchEnded) return;
+
+      // En mode spectateur : clic gauche/droit change de joueur suivi
+      if (!myAlive && (mode === "br" || !amInRoster)) {
+        if (e.button === 0) cycleSpectatorTarget(1);
+        else if (e.button === 2) cycleSpectatorTarget(-1);
+        return;
+      }
+
+      if (!myAlive) return;
       if (e.button === 0) {
         isCharging = true;
         chargeStart = performance.now();
@@ -1522,13 +1772,35 @@ export function mount(container, ctx) {
       if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
         e.preventDefault();
       }
-      if (e.code === "KeyT") {
-        trySprayWall();
+
+      // Changer de couleur de bombe (Y)
+      if (e.code === "KeyY" && !e.repeat) {
+        paintColorIdx = (paintColorIdx + 1) % PAINT_COLORS.length;
+        updatePaintHud();
+        showToast(`🎨 Couleur bombe : ${PAINT_COLORS[paintColorIdx].name}`, PAINT_COLORS[paintColorIdx].hex);
+      }
+
+      // Accroupir / Se relever (C)
+      if (e.code === "KeyC" && !e.repeat && myAlive) {
+        isCrouching = !isCrouching;
+        updateHpHud();
+      }
+
+      // Basculer Caméra Libre / Suivi en mode Spectateur (F)
+      if (e.code === "KeyF" && !e.repeat && !myAlive && (mode === "br" || !amInRoster)) {
+        if (specMode === "follow") {
+          specMode = "free";
+          pos.copy(camera.position).add(new THREE.Vector3(0, -EYE_STAND, 0));
+          updateSpectatorHud();
+        } else {
+          cycleSpectatorTarget(1);
+        }
       }
     };
 
     const onKeyUp = (e) => {
       keys[e.code] = false;
+      if (e.code === "KeyT") lastPaintPos = null;
     };
 
     const onResize = () => {
@@ -1579,12 +1851,13 @@ export function mount(container, ctx) {
         pitch = 0;
         myHp = 100;
         myAlive = true;
+        isCrouching = false;
         respawnAt = 0;
         updateHpHud();
         syncMyState(true);
       }
 
-      // Déplacement joueur ou spectateur
+      // Déplacement
       const fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
       const strafe = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
 
@@ -1599,27 +1872,67 @@ export function mount(container, ctx) {
       if (mLen > 0) { mx /= mLen; mz /= mLen; }
 
       if (myAlive) {
-        const speed = isCharging ? 4.4 : ((keys.ShiftLeft || keys.ShiftRight) ? 10.2 : 7.6);
+        const baseSpeed = isCrouching ? 4.2 : (isCharging ? 4.6 : ((keys.ShiftLeft || keys.ShiftRight) ? 10.2 : 7.6));
         if (keys.Space && onGround) {
-          vy = 9.0;
+          vy = 9.2;
           onGround = false;
+          isCrouching = false;
+          updateHpHud();
         }
-        moveWithCollisions(mx * speed * dt, mz * speed * dt, dt);
-        camera.position.set(pos.x, pos.y + EYE_HEIGHT, pos.z);
+        moveWithCollisions(mx * baseSpeed * dt, mz * baseSpeed * dt, dt);
+
+        // Détection des tremplins
+        if (now - lastJumpPadTime > 420) {
+          for (const pad of jumpPads) {
+            if (Math.hypot(pos.x - pad.x, pos.z - pad.z) <= pad.radius && Math.abs(pos.y - pad.y) <= 0.75) {
+              vy = pad.power;
+              onGround = false;
+              lastJumpPadTime = now;
+              fx.jumpPad();
+              break;
+            }
+          }
+        }
+
+        const targetEye = isCrouching ? EYE_CROUCH : EYE_STAND;
+        currentEyeHeight += (targetEye - currentEyeHeight) * Math.min(1, dt * 14);
+        camera.position.set(pos.x, pos.y + currentEyeHeight, pos.z);
+        camera.rotation.y = yaw;
+        camera.rotation.x = pitch;
+
+        // Tag continu tant que T est maintenu
+        if (keys.KeyT) {
+          trySprayContinuous(now);
+        }
       } else {
-        // Spectateur libre
-        const flySpeed = 14;
-        pos.x = Math.max(-ARENA_HALF, Math.min(ARENA_HALF, pos.x + mx * flySpeed * dt));
-        pos.z = Math.max(-ARENA_HALF, Math.min(ARENA_HALF, pos.z + mz * flySpeed * dt));
-        if (keys.Space) pos.y = Math.min(28, pos.y + flySpeed * dt);
-        if (keys.ShiftLeft || keys.ShiftRight) pos.y = Math.max(1.5, pos.y - flySpeed * dt);
-        camera.position.set(pos.x, pos.y + EYE_HEIGHT, pos.z);
+        // MODE SPECTATEUR
+        const followTarget = (specMode === "follow" && specTargetId) ? remoteMeshes.get(specTargetId) : null;
+        if (followTarget && followTarget.visible) {
+          const anchor = followTarget.position.clone().add(new THREE.Vector3(0, 2.2, 0));
+          const camDist = 5.2;
+          const ox = Math.sin(yaw) * Math.cos(pitch) * camDist;
+          const oy = -Math.sin(pitch) * camDist;
+          const oz = Math.cos(yaw) * Math.cos(pitch) * camDist;
+          camera.position.set(
+            Math.max(-ARENA_HALF + 1, Math.min(ARENA_HALF - 1, anchor.x + ox)),
+            Math.max(1.2, anchor.y + oy),
+            Math.max(-ARENA_HALF + 1, Math.min(ARENA_HALF - 1, anchor.z + oz))
+          );
+          camera.lookAt(anchor);
+        } else {
+          // Caméra libre
+          const flySpeed = 15;
+          pos.x = Math.max(-ARENA_HALF, Math.min(ARENA_HALF, pos.x + mx * flySpeed * dt));
+          pos.z = Math.max(-ARENA_HALF, Math.min(ARENA_HALF, pos.z + mz * flySpeed * dt));
+          if (keys.Space) pos.y = Math.min(32, pos.y + flySpeed * dt);
+          if (keys.ShiftLeft || keys.ShiftRight) pos.y = Math.max(1.0, pos.y - flySpeed * dt);
+          camera.position.set(pos.x, pos.y + EYE_STAND, pos.z);
+          camera.rotation.y = yaw;
+          camera.rotation.x = pitch;
+        }
       }
 
-      camera.rotation.y = yaw;
-      camera.rotation.x = pitch;
-
-      // Animation tension de l'arc + zoom FOV + viseur
+      // Animation arc + zoom FOV + viseur
       if (isCharging && myAlive) {
         currentCharge = Math.min(1, (now - chargeStart) / 850);
         hudChargeWrap.classList.add("show");
@@ -1628,7 +1941,7 @@ export function mount(container, ctx) {
         currentCharge = 0;
       }
 
-      const targetFov = isCharging ? (75 - currentCharge * 15) : 75;
+      const targetFov = (myAlive && isCharging) ? (75 - currentCharge * 16) : 75;
       camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 12);
       camera.updateProjectionMatrix();
 
@@ -1638,16 +1951,11 @@ export function mount(container, ctx) {
       chLeft.style.transform = `translate(${-spread}px, -50%)`;
       chRight.style.transform = `translate(${spread}px, -50%)`;
 
-      // Balancement doux de l'arc
       const walkBob = (myAlive && onGround && mLen > 0) ? Math.sin(now * 0.012) * 0.014 : 0;
       fpBow.userData.setDraw(currentCharge);
       fpBow.position.y += walkBob;
 
-      // Statut bombe de tag
-      const sprayCd = Math.max(0, 2.2 - (Date.now() - lastSprayTime) / 1000);
-      hudSprayPill.textContent = sprayCd > 0 ? `🎨 Tag (${sprayCd.toFixed(1)}s)` : "🎨 [T] Taguer prêt";
-
-      // Zone de tempête (Battle Royale)
+      // Tempête Battle Royale
       if (mode === "br" && stormWall && latestState?.storm) {
         const s = latestState.storm;
         const elapsed = Math.max(0, (Date.now() - (latestState.startTime || Date.now())) / 1000);
@@ -1676,11 +1984,13 @@ export function mount(container, ctx) {
         if (!rMesh.visible) continue;
         const dist = rMesh.position.distanceTo(rMesh.userData.targetPos);
         rMesh.position.lerp(rMesh.userData.targetPos, Math.min(1, dt * 14));
-        // Lissage angulaire
         let diff = rMesh.userData.targetYaw - rMesh.rotation.y;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         rMesh.rotation.y += diff * Math.min(1, dt * 14);
+
+        const targetScaleY = rMesh.userData.crouching ? 0.72 : 1.0;
+        rMesh.scale.y += (targetScaleY - rMesh.scale.y) * Math.min(1, dt * 14);
 
         if (dist > 0.04) {
           rMesh.userData.walkPhase += dt * 12;
@@ -1693,51 +2003,96 @@ export function mount(container, ctx) {
         }
       }
 
-      // Simulation physique des flèches
+      // Anneaux d'impact (fade-out)
+      for (let i = impactRings.length - 1; i >= 0; i--) {
+        const r = impactRings[i];
+        const age = now - r.bornAt;
+        if (age >= r.duration) {
+          scene.remove(r.mesh);
+          r.mesh.geometry.dispose();
+          r.mesh.material.dispose();
+          impactRings.splice(i, 1);
+        } else {
+          const t = age / r.duration;
+          r.mesh.material.opacity = 1 - t;
+          const sc = 1 + t * 0.45;
+          r.mesh.scale.set(sc, sc, 1);
+        }
+      }
+
+      // Physique & traînées des flèches
       for (let i = activeArrows.length - 1; i >= 0; i--) {
         const a = activeArrows[i];
-        if (now - a.bornAt > 12000) {
+        if (now - a.bornAt > 20000) {
           scene.remove(a.mesh);
+          if (a.trailLine) {
+            scene.remove(a.trailLine);
+            a.trailLine.geometry.dispose();
+            a.trailLine.material.dispose();
+          }
           activeArrows.splice(i, 1);
           continue;
         }
-        if (a.stuck) continue;
+
+        if (a.stuck) {
+          // Fondu doux de la traînée après impact (reste lisible ~1.5s)
+          if (a.trailLine) {
+            const stuckAge = now - a.stuckAt;
+            if (stuckAge > 1600) {
+              scene.remove(a.trailLine);
+              a.trailLine.geometry.dispose();
+              a.trailLine.material.dispose();
+              a.trailLine = null;
+            } else {
+              a.trailLine.material.opacity = 0.9 * (1 - stuckAge / 1600);
+            }
+          }
+          continue;
+        }
 
         const prevPos = a.pos.clone();
         a.vel.y -= ARROW_GRAVITY * dt;
         a.pos.addScaledVector(a.vel, dt);
+
+        // Mise à jour de la traînée lumineuse
+        if (a.trailLine) {
+          a.trailPoints.push(a.pos.clone());
+          if (a.trailPoints.length > 18) a.trailPoints.shift();
+          a.trailLine.geometry.dispose();
+          a.trailLine.geometry = new THREE.BufferGeometry().setFromPoints(a.trailPoints);
+        }
 
         const seg = a.pos.clone().sub(prevPos);
         const segLen = seg.length();
         if (segLen < 0.0001) continue;
         const segDir = seg.clone().divideScalar(segLen);
 
-        // 1. Test impact sur les joueurs ennemis (géré par le tireur)
         let hitSomething = false;
         if (a.ownerId === ctx.myId) {
+          // 1. Impact sur un adversaire
           for (const [pid, rMesh] of remoteMeshes.entries()) {
             if (!rMesh.visible) continue;
             const rp = rMesh.position;
+            const scaleY = rMesh.scale.y || 1;
 
-            // Tête (Headshot)
-            const headCenter = new THREE.Vector3(rp.x, rp.y + 1.62, rp.z);
+            const headCenter = new THREE.Vector3(rp.x, rp.y + 1.62 * scaleY, rp.z);
             const tHead = Math.max(0, Math.min(segLen, headCenter.clone().sub(prevPos).dot(segDir)));
             const closestHead = prevPos.clone().addScaledVector(segDir, tHead);
 
-            // Corps
-            const bodyCenter = new THREE.Vector3(rp.x, rp.y + 0.9, rp.z);
+            const bodyCenter = new THREE.Vector3(rp.x, rp.y + 0.9 * scaleY, rp.z);
             const tBody = Math.max(0, Math.min(segLen, bodyCenter.clone().sub(prevPos).dot(segDir)));
             const closestBody = prevPos.clone().addScaledVector(segDir, tBody);
 
             const isHead = closestHead.distanceTo(headCenter) <= 0.46;
             const isBody = !isHead &&
               Math.hypot(closestBody.x - rp.x, closestBody.z - rp.z) <= 0.58 &&
-              closestBody.y >= rp.y && closestBody.y <= rp.y + 1.45;
+              closestBody.y >= rp.y && closestBody.y <= rp.y + 1.45 * scaleY;
 
             if (isHead || isBody) {
               const finalDmg = isHead ? Math.round(a.dmg * 1.65) : a.dmg;
+              const distM = Math.round(a.originPos.distanceTo(closestHead));
               triggerHitmarker(isHead);
-              if (isHead) showToast(`🎯 HEADSHOT ! -${finalDmg} HP`, "#ef4444");
+              if (isHead) showToast(`🎯 HEADSHOT ${distM}m ! -${finalDmg} HP`, "#ef4444");
 
               const hitId = `h_${ctx.myId}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
               ctx.setData(`hits/${hitId}`, {
@@ -1751,6 +2106,11 @@ export function mount(container, ctx) {
               });
 
               scene.remove(a.mesh);
+              if (a.trailLine) {
+                scene.remove(a.trailLine);
+                a.trailLine.geometry.dispose();
+                a.trailLine.material.dispose();
+              }
               activeArrows.splice(i, 1);
               hitSomething = true;
               break;
@@ -1758,7 +2118,7 @@ export function mount(container, ctx) {
           }
           if (hitSomething) continue;
 
-          // 2. Test impact sur les cibles d'entraînement en bois
+          // 2. Impact sur cible d'entraînement
           for (const tz of targetZones) {
             const tc = new THREE.Vector3(tz.x, tz.y, tz.z);
             const tProj = Math.max(0, Math.min(segLen, tc.clone().sub(prevPos).dot(segDir)));
@@ -1766,11 +2126,17 @@ export function mount(container, ctx) {
             const dCenter = closest.distanceTo(tc);
             if (dCenter <= tz.r) {
               const bullseye = dCenter <= 0.34;
+              const distM = Math.round(a.originPos.distanceTo(closest));
               triggerHitmarker(bullseye);
-              showToast(bullseye ? `🎯 PLEIN MILLE ! (${a.dmg} dmg)` : `🏹 Cible touchée ! (${a.dmg} dmg)`, bullseye ? "#facc15" : "#22c55e");
+              showToast(
+                bullseye ? `🎯 PLEIN MILLE ! (${distM}m • ${a.dmg} dmg)` : `🏹 Cible touchée ! (${distM}m • ${a.dmg} dmg)`,
+                bullseye ? "#facc15" : "#22c55e"
+              );
               a.stuck = true;
+              a.stuckAt = now;
               a.mesh.position.copy(closest);
               a.mesh.lookAt(closest.clone().add(a.vel));
+              spawnImpactRing(closest, segDir.clone().negate(), bullseye ? "#facc15" : "#22c55e", true);
               hitSomething = true;
               break;
             }
@@ -1778,15 +2144,20 @@ export function mount(container, ctx) {
           if (hitSomething) continue;
         }
 
-        // 3. Collision avec le décor / sol
+        // 3. Impact décor / sol
         raycaster.set(prevPos, segDir);
         raycaster.far = segLen + 0.1;
         const hits = raycaster.intersectObjects(taggableMeshes, false);
         if (hits.length > 0 || a.pos.y <= 0.04) {
           a.stuck = true;
+          a.stuckAt = now;
           const impactPoint = hits.length > 0 ? hits[0].point : new THREE.Vector3(a.pos.x, 0.04, a.pos.z);
+          const impactNormal = hits.length > 0
+            ? hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld)
+            : new THREE.Vector3(0, 1, 0);
           a.mesh.position.copy(impactPoint);
           a.mesh.lookAt(impactPoint.clone().add(a.vel));
+          spawnImpactRing(impactPoint, impactNormal, a.color, false);
           if (a.ownerId === ctx.myId) fx.thud();
           continue;
         }
@@ -1823,13 +2194,16 @@ export function mount(container, ctx) {
         clearTimeout(toastTimer);
         clearTimeout(hitmarkerTimer);
         clearTimeout(hurtTimer);
+        paintDotGeo.dispose();
+        paintDotTex.dispose();
+        paintDotMats.forEach((m) => m.dispose());
         renderer.dispose();
         scene.clear();
       }
     };
   }
 
-  // --- ÉCRAN DE CONFIGURATION (AVANT LANCEMENT) ---
+  // --- ÉCRAN DE CONFIGURATION ---
   function renderSetup() {
     destroyEngine();
     const isHost = ctx.isHost();
@@ -1841,8 +2215,10 @@ export function mount(container, ctx) {
         <div class="br-controls-help">
           <span class="br-key"><strong>ZQSD</strong> Déplacements</span>
           <span class="br-key"><strong>Espace</strong> Sauter</span>
-          <span class="br-key"><strong>Clic Gauche</strong> Bander l'arc</span>
-          <span class="br-key"><strong>T</strong> Taguer les murs avec ta mascotte</span>
+          <span class="br-key"><strong>C</strong> Accroupir / Buissons</span>
+          <span class="br-key"><strong>Clic G</strong> Arc</span>
+          <span class="br-key"><strong>T (maintenir)</strong> Bombe libre</span>
+          <span class="br-key"><strong>Y</strong> Changer couleur</span>
         </div>
 
         ${isHost ? `
@@ -1851,11 +2227,11 @@ export function mount(container, ctx) {
           <div class="br-mode-row">
             <button type="button" class="br-mode-btn ${hostMode === "dm" ? "active" : ""}" data-mode="dm">
               <strong>🏹 Échauffement / Match à mort</strong>
-              <small>Réapparition auto (3s), cibles en bois dans la forêt. Jouable même tout seul pour tester !</small>
+              <small>Réapparition auto (3s), cibles, tremplins et murs à taguer. Parfait pour tester même en solo.</small>
             </button>
             <button type="button" class="br-mode-btn ${hostMode === "br" ? "active" : ""}" data-mode="br">
               <strong>🌪️ Battle Royale (2+ joueurs)</strong>
-              <small>Une seule vie, tempête qui rétrécit vers la tour centrale, caméra spectateur si tu tombes.</small>
+              <small>Une seule vie, tempête qui rétrécit, mode Spectateur (suivi joueur + caméra libre) si tu tombes.</small>
             </button>
           </div>
 
@@ -1877,7 +2253,7 @@ export function mount(container, ctx) {
           <div style="text-align:center; padding:30px 10px;">
             <div style="font-size:2.5rem; margin-bottom:10px;">🏹</div>
             <h3>En attente de l'hôte...</h3>
-            <p class="subtitle" style="margin-top:6px;">L'hôte prépare l'arène 3D (forêt sandbox + tags sur les murs).</p>
+            <p class="subtitle" style="margin-top:6px;">L'hôte prépare l'arène 3D (cabanes, miradors, tremplins et bombes de peinture).</p>
           </div>
         `}
       </div>
@@ -1897,7 +2273,6 @@ export function mount(container, ctx) {
     }
   }
 
-  // Mise à jour live du nombre de joueurs pendant la config
   if (ctx.onPlayersChange) {
     ctx.onPlayersChange(() => {
       if (!latestState || !latestState.phase || latestState.phase === "setup") {
@@ -1908,7 +2283,6 @@ export function mount(container, ctx) {
     });
   }
 
-  // Écoute Firebase
   ctx.listenData("", (data) => {
     latestState = data;
     if (!data || !data.phase || data.phase === "setup") {
