@@ -9,6 +9,9 @@ const EYE_CROUCH = 1.02;
 const STEP_HEIGHT = 0.65;
 const GRAVITY = 22;
 const ARROW_GRAVITY = 18;
+const MAX_SHIELD = 50;
+const BUFF_DURATION_MS = 12000;
+const PICKUP_RESPAWN_DM_MS = 25000;
 const MAX_PAINT_DOTS_PER_PLAYER = 140;
 
 const PAINT_COLORS = [
@@ -35,7 +38,24 @@ const SPAWN_POINTS = [
   { x: 20, y: 0.2, z: 18, yaw: 0.8 }
 ];
 
-// --- TEXTURES PROCÉDURALES (FORÊT / SANDBOX LISIBLE) ---
+// 7 loots stratégiques répartis sur la map (3 Shield, 2 Speed, 2 Dégâts x2)
+const INITIAL_PICKUPS = [
+  { id: "pk_shield_nw", type: "shield", x: -26, y: 0, z: -25 },     // Intérieur cabane Nord-Ouest
+  { id: "pk_shield_se", type: "shield", x: 26, y: 0, z: 25 },       // Intérieur cabane Sud-Est
+  { id: "pk_shield_mid", type: "shield", x: 0, y: 7.2, z: 0 },      // 2e étage tour centrale
+  { id: "pk_speed_n", type: "speed", x: 0, y: 9.25, z: -27 },       // Plateforme haute Nord
+  { id: "pk_speed_s", type: "speed", x: 0, y: 9.25, z: 27 },        // Plateforme haute Sud
+  { id: "pk_dmg_top", type: "damage", x: 0, y: 10.4, z: 0 },        // Sommet tour centrale (3e étage)
+  { id: "pk_dmg_bot", type: "damage", x: 0, y: 0, z: 0 }            // RDC sous la tour centrale
+];
+
+const PICKUP_META = {
+  shield: { label: "🛡️ SHIELD +50", color: "#38bdf8", hex: 0x38bdf8 },
+  speed:  { label: "⚡ VITESSE",     color: "#22c55e", hex: 0x22c55e },
+  damage: { label: "🔥 DÉGÂTS x2",   color: "#f97316", hex: 0xf97316 }
+};
+
+// --- TEXTURES PROCÉDURALES ---
 function createGrassTexture() {
   const c = document.createElement("canvas");
   c.width = 256; c.height = 256;
@@ -102,17 +122,13 @@ function createStoneTexture() {
   return tex;
 }
 
-// Texture de vitre pare-flèches (transparente au centre, reflets diagonaux et cadre net)
 function createGlassTexture() {
   const c = document.createElement("canvas");
   c.width = 256; c.height = 256;
   const g = c.getContext("2d");
-
-  // Verre légèrement bleuté très lisible
   g.fillStyle = "rgba(180, 236, 255, 0.24)";
   g.fillRect(0, 0, 256, 256);
 
-  // Reflets diagonaux blancs pour distinguer immédiatement la vitre du vide
   g.strokeStyle = "rgba(255, 255, 255, 0.42)";
   g.lineWidth = 14;
   g.beginPath();
@@ -127,7 +143,6 @@ function createGlassTexture() {
   g.moveTo(28, 228); g.lineTo(228, 28);
   g.stroke();
 
-  // Cadre métallique fin sur les bords
   g.strokeStyle = "rgba(30, 41, 59, 0.92)";
   g.lineWidth = 14;
   g.strokeRect(0, 0, 256, 256);
@@ -229,39 +244,109 @@ function createAvatarFaceTexture(avatarUrl, name, color) {
   return tex;
 }
 
+function createPickupLabelSprite(type) {
+  const meta = PICKUP_META[type] || PICKUP_META.shield;
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 64;
+  const g = c.getContext("2d");
+  g.fillStyle = "rgba(15, 23, 42, 0.86)";
+  g.beginPath(); g.roundRect(12, 8, 232, 48, 14); g.fill();
+  g.strokeStyle = meta.color;
+  g.lineWidth = 4;
+  g.stroke();
+  g.fillStyle = "#ffffff";
+  g.font = "900 23px 'Segoe UI', sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(meta.label, 128, 33);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+  sprite.scale.set(2.1, 0.52, 1);
+  return sprite;
+}
+
+function createPickupMesh(pk) {
+  const meta = PICKUP_META[pk.type] || PICKUP_META.shield;
+  const group = new THREE.Group();
+  group.position.set(pk.x, pk.y, pk.z);
+
+  // Socle lumineux discret au sol
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.45, 0.68, 24),
+    new THREE.MeshBasicMaterial({ color: meta.hex, side: THREE.DoubleSide, transparent: true, opacity: 0.78 })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.04;
+  group.add(ring);
+
+  // Objet flottant en rotation (forme distincte par bonus)
+  let coreGeo;
+  if (pk.type === "shield") coreGeo = new THREE.OctahedronGeometry(0.46, 0);
+  else if (pk.type === "speed") coreGeo = new THREE.ConeGeometry(0.42, 0.85, 5);
+  else coreGeo = new THREE.DodecahedronGeometry(0.44, 0);
+
+  const core = new THREE.Mesh(
+    coreGeo,
+    new THREE.MeshLambertMaterial({ color: meta.hex, emissive: meta.hex, emissiveIntensity: 0.45 })
+  );
+  core.position.y = 0.95;
+  core.castShadow = true;
+  group.add(core);
+
+  // Étiquette flottante lisible de loin
+  const label = createPickupLabelSprite(pk.type);
+  label.position.y = 1.85;
+  group.add(label);
+
+  group.userData = { core, ring, baseY: 0.95, type: pk.type };
+  return group;
+}
+
 function createNameTagSprite(name, color) {
   const c = document.createElement("canvas");
-  c.width = 256; c.height = 72;
+  c.width = 256; c.height = 84;
   const g = c.getContext("2d");
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
 
-  const update = (hp) => {
-    g.clearRect(0, 0, 256, 72);
-    g.fillStyle = "rgba(15, 23, 42, 0.78)";
-    g.beginPath(); g.roundRect(14, 4, 228, 60, 14); g.fill();
-    g.strokeStyle = color || "#ffffff";
+  const update = (hp, shield = 0) => {
+    g.clearRect(0, 0, 256, 84);
+    g.fillStyle = "rgba(15, 23, 42, 0.8)";
+    g.beginPath(); g.roundRect(14, 4, 228, 72, 14); g.fill();
+    g.strokeStyle = shield > 0 ? "#38bdf8" : (color || "#ffffff");
     g.lineWidth = 3;
     g.stroke();
 
     g.fillStyle = "#ffffff";
     g.font = "800 22px sans-serif";
     g.textAlign = "center";
-    g.fillText((name || "Joueur").slice(0, 14), 128, 31);
+    g.fillText((name || "Joueur").slice(0, 14), 128, 30);
 
+    // Barre de Shield (bleu cyan) au-dessus de la vie si > 0
+    const sRatio = Math.max(0, Math.min(1, shield / MAX_SHIELD));
+    g.fillStyle = "rgba(56, 189, 248, 0.2)";
+    g.fillRect(34, 40, 188, 9);
+    if (sRatio > 0) {
+      g.fillStyle = "#38bdf8";
+      g.fillRect(34, 40, 188 * sRatio, 9);
+    }
+
+    // Barre de Vie
     const ratio = Math.max(0, Math.min(1, hp / 100));
     g.fillStyle = "rgba(255,255,255,0.2)";
-    g.fillRect(34, 42, 188, 12);
+    g.fillRect(34, 53, 188, 12);
     g.fillStyle = ratio > 0.5 ? "#22c55e" : (ratio > 0.25 ? "#f59e0b" : "#ef4444");
-    g.fillRect(34, 42, 188 * ratio, 12);
+    g.fillRect(34, 53, 188 * ratio, 12);
     tex.needsUpdate = true;
   };
-  update(100);
+  update(100, 0);
 
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(2.1, 0.6, 1);
-  sprite.userData.updateHp = update;
+  sprite.scale.set(2.15, 0.7, 1);
+  sprite.userData.updateStats = update;
   return sprite;
 }
 
@@ -278,18 +363,18 @@ function createAudioFX() {
   };
 
   return {
-    bowShoot(power) {
+    bowShoot(power, boosted = false) {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
       const osc = a.createOscillator();
       const gain = a.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(175 + power * 125, now);
-      osc.frequency.exponentialRampToValueAtTime(55, now + 0.16);
-      gain.gain.setValueAtTime(0.22, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+      osc.type = boosted ? "sawtooth" : "triangle";
+      osc.frequency.setValueAtTime((boosted ? 240 : 175) + power * 130, now);
+      osc.frequency.exponentialRampToValueAtTime(55, now + 0.18);
+      gain.gain.setValueAtTime(boosted ? 0.25 : 0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
       osc.connect(gain); gain.connect(a.destination);
-      osc.start(now); osc.stop(now + 0.18);
+      osc.start(now); osc.stop(now + 0.2);
     },
     hitMarker(headshot) {
       const a = ensure(); if (!a) return;
@@ -304,18 +389,33 @@ function createAudioFX() {
       osc.connect(gain); gain.connect(a.destination);
       osc.start(now); osc.stop(now + 0.12);
     },
-    hurt() {
+    pickup(type) {
+      const a = ensure(); if (!a) return;
+      const now = a.currentTime;
+      const notes = type === "shield" ? [440, 660] : (type === "speed" ? [520, 880] : [330, 660, 990]);
+      notes.forEach((freq, i) => {
+        const osc = a.createOscillator();
+        const gain = a.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, now + i * 0.065);
+        gain.gain.setValueAtTime(0.2, now + i * 0.065);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.065 + 0.16);
+        osc.connect(gain); gain.connect(a.destination);
+        osc.start(now + i * 0.065); osc.stop(now + i * 0.065 + 0.17);
+      });
+    },
+    hurt(hitShield = false) {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
       const osc = a.createOscillator();
       const gain = a.createGain();
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(140, now);
-      osc.frequency.exponentialRampToValueAtTime(48, now + 0.22);
+      osc.type = hitShield ? "triangle" : "sawtooth";
+      osc.frequency.setValueAtTime(hitShield ? 420 : 140, now);
+      osc.frequency.exponentialRampToValueAtTime(hitShield ? 160 : 48, now + 0.2);
       gain.gain.setValueAtTime(0.2, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
       osc.connect(gain); gain.connect(a.destination);
-      osc.start(now); osc.stop(now + 0.25);
+      osc.start(now); osc.stop(now + 0.23);
     },
     jumpPad(isSuper = false) {
       const a = ensure(); if (!a) return;
@@ -435,6 +535,14 @@ export function mount(container, ctx) {
         font-family: 'Segoe UI', system-ui, sans-serif;
       }
 
+      /* Légère vignette de visée au clic droit */
+      .aim-vignette {
+        position: absolute; inset: 0; pointer-events: none;
+        background: radial-gradient(circle at center, transparent 54%, rgba(5, 10, 22, 0.55) 100%);
+        opacity: 0; transition: opacity 0.12s;
+      }
+      .aim-vignette.show { opacity: 1; }
+
       .crosshair {
         position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
         width: 36px; height: 36px;
@@ -444,10 +552,12 @@ export function mount(container, ctx) {
         background: #ffffff; border-radius: 50%; transform: translate(-50%, -50%);
         box-shadow: 0 0 3px #000;
       }
+      .crosshair.aiming .ch-dot { background: #facc15; width: 5px; height: 5px; }
       .ch-line {
         position: absolute; background: #ffffff; box-shadow: 0 0 3px rgba(0,0,0,0.85);
         transition: transform 0.05s;
       }
+      .crosshair.aiming .ch-line { background: #facc15; }
       .ch-top { width: 2px; height: 8px; left: 50%; top: 0; transform: translateX(-50%); }
       .ch-bot { width: 2px; height: 8px; left: 50%; bottom: 0; transform: translateX(-50%); }
       .ch-left { height: 2px; width: 8px; top: 50%; left: 0; transform: translateY(-50%); }
@@ -491,6 +601,18 @@ export function mount(container, ctx) {
         border: 2px solid #ffffff; display: inline-block; flex-shrink: 0;
       }
 
+      /* Buffs actifs (Vitesse / Dégâts x2) */
+      .hud-buffs {
+        position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+        display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
+      }
+      .buff-badge {
+        padding: 5px 12px; border-radius: 99px; font-size: 0.82rem; font-weight: 900;
+        background: rgba(15, 23, 42, 0.88); color: #ffffff;
+        border: 1.5px solid var(--bc, #facc15);
+        box-shadow: 0 0 14px var(--bc, #facc15);
+      }
+
       .hud-top-right {
         position: absolute; top: 12px; right: 12px;
         display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
@@ -503,12 +625,15 @@ export function mount(container, ctx) {
 
       .hud-bottom-left {
         position: absolute; bottom: 14px; left: 14px;
-        background: rgba(15, 23, 42, 0.82); padding: 10px 14px; border-radius: 12px;
-        border: 1px solid rgba(255,255,255,0.2); min-width: 195px;
+        background: rgba(15, 23, 42, 0.84); padding: 10px 14px; border-radius: 12px;
+        border: 1px solid rgba(255,255,255,0.2); min-width: 210px;
+        display: flex; flex-direction: column; gap: 6px;
       }
-      .hp-label { display: flex; justify-content: space-between; font-size: 0.82rem; font-weight: 800; margin-bottom: 5px; }
-      .hp-bar { width: 100%; height: 11px; background: rgba(255,255,255,0.16); border-radius: 99px; overflow: hidden; }
+      .hp-label { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 800; }
+      .hp-bar { width: 100%; height: 10px; background: rgba(255,255,255,0.16); border-radius: 99px; overflow: hidden; }
       .hp-fill { height: 100%; width: 100%; background: #22c55e; transition: width 0.12s; }
+      .shield-bar { width: 100%; height: 8px; background: rgba(56, 189, 248, 0.18); border-radius: 99px; overflow: hidden; }
+      .shield-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0ea5e9, #38bdf8); transition: width 0.12s; }
 
       .hud-bottom-right {
         position: absolute; bottom: 14px; right: 14px;
@@ -529,7 +654,7 @@ export function mount(container, ctx) {
 
       .hud-toast {
         position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
-        background: rgba(15, 23, 42, 0.86); color: #facc15;
+        background: rgba(15, 23, 42, 0.88); color: #facc15;
         padding: 7px 16px; border-radius: 99px; font-weight: 900; font-size: 0.95rem;
         border: 1px solid rgba(250, 204, 21, 0.5);
         opacity: 0; transition: opacity 0.18s;
@@ -541,6 +666,7 @@ export function mount(container, ctx) {
         box-shadow: inset 0 0 90px rgba(239, 68, 68, 0.85);
         opacity: 0; transition: opacity 0.15s;
       }
+      .hurt-vignette.shield-hit { box-shadow: inset 0 0 85px rgba(56, 189, 248, 0.85); }
       .hurt-vignette.show { opacity: 1; }
 
       .fps-overlay {
@@ -555,9 +681,7 @@ export function mount(container, ctx) {
         border-radius: 16px; padding: 22px 26px; max-width: 460px; width: 100%;
         display: flex; flex-direction: column; gap: 12px;
       }
-      .ov-actions {
-        display: flex; flex-direction: column; gap: 8px;
-      }
+      .ov-actions { display: flex; flex-direction: column; gap: 8px; }
       .fps-toolbar {
         display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
       }
@@ -603,9 +727,14 @@ export function mount(container, ctx) {
       playersState[p.id] = {
         x: sp.x, y: sp.y, z: sp.z,
         yaw: sp.yaw, pitch: 0,
-        hp: 100, alive: true, crouch: false, drawing: 0,
+        hp: 100, shield: 0, alive: true, crouch: false, drawing: 0,
         ts: Date.now()
       };
+    });
+
+    const pickups = {};
+    INITIAL_PICKUPS.forEach((pk) => {
+      pickups[pk.id] = { ...pk, taken: false, respawnAt: 0 };
     });
 
     await ctx.setData("", {
@@ -621,6 +750,7 @@ export function mount(container, ctx) {
       },
       roster,
       playersState,
+      pickups,
       shots: null,
       hits: null,
       paint: null,
@@ -629,7 +759,7 @@ export function mount(container, ctx) {
     });
   }
 
-  // --- CONSTRUCTION DE L'ARÈNE 3D (HAUTES PLATEFORMES + VITRES PARE-FLÈCHES) ---
+  // --- CONSTRUCTION DE L'ARÈNE 3D ---
   function buildArena(scene) {
     const colliders = [];
     const taggableMeshes = [];
@@ -656,7 +786,6 @@ export function mount(container, ctx) {
     const bushMat = new THREE.MeshLambertMaterial({ color: 0x2c7838 });
     const targetMat = new THREE.MeshLambertMaterial({ map: createTargetTexture() });
 
-    // Sol de la clairière
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(ARENA_HALF * 2, ARENA_HALF * 2), grassMat);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -678,12 +807,9 @@ export function mount(container, ctx) {
       return mesh;
     }
 
-    // Vitre pare-flèches solide : on se voit à travers, mais flèches et joueurs sont bloqués
     function addGlass(x, y, z, w, h, d) {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), glassMat);
       mesh.position.set(x, y + h / 2, z);
-      mesh.castShadow = false;
-      mesh.receiveShadow = false;
       mesh.userData.isGlass = true;
       scene.add(mesh);
       colliders.push({
@@ -695,7 +821,6 @@ export function mount(container, ctx) {
       return mesh;
     }
 
-    // Tremplin (orange = standard ~6m, bleu = super-saut ~11m)
     function addJumpPad(x, y, z, power = 16.5, isSuper = false) {
       const base = new THREE.Mesh(
         new THREE.BoxGeometry(2.3, 0.22, 2.3),
@@ -707,58 +832,48 @@ export function mount(container, ctx) {
       jumpPads.push({ x, y, z, radius: 1.4, power, isSuper });
     }
 
-    // Cabane creuse avec 1 fenêtre ouverte pour tirer + 1 grande baie vitrée pare-flèches pour observer
     function addCabin(cx, cz) {
       const W = 7.4, D = 7.4, H = 3.1, T = 0.55;
       addBox(cx, H, cz, W + 0.4, 0.45, D + 0.4, plankMat);
-      // Petit bouclier vitré sur le toit de la cabane
       addGlass(cx, H + 0.45, cz + (cz < 0 ? 3.2 : -3.2), 3.6, 1.5, 0.22);
 
-      // Mur Nord (porte centrale)
       addBox(cx - 2.4, 0, cz - D / 2, 2.6, H, T, woodMat);
       addBox(cx + 2.4, 0, cz - D / 2, 2.6, H, T, woodMat);
       addBox(cx, 2.35, cz - D / 2, 2.2, H - 2.35, T, woodMat);
-      // Mur Sud (porte centrale)
+
       addBox(cx - 2.4, 0, cz + D / 2, 2.6, H, T, woodMat);
       addBox(cx + 2.4, 0, cz + D / 2, 2.6, H, T, woodMat);
       addBox(cx, 2.35, cz + D / 2, 2.2, H - 2.35, T, woodMat);
 
-      // Mur Ouest : fenêtre OUVERTE pour tirer
       addBox(cx - W / 2, 0, cz, T, 1.15, D, stoneMat);
       addBox(cx - W / 2, 2.25, cz, T, H - 2.25, D, stoneMat);
       addBox(cx - W / 2, 1.15, cz - 2.35, T, 1.1, 2.7, stoneMat);
       addBox(cx - W / 2, 1.15, cz + 2.35, T, 1.1, 2.7, stoneMat);
 
-      // Mur Est : grande BAIE VITRÉE pare-flèches (on voit sans se prendre de flèche)
       addBox(cx + W / 2, 0, cz, T, 0.8, D, stoneMat);
       addBox(cx + W / 2, 2.6, cz, T, H - 2.6, D, stoneMat);
       addBox(cx + W / 2, 0.8, cz - 2.9, T, 1.8, 1.6, stoneMat);
       addBox(cx + W / 2, 0.8, cz + 2.9, T, 1.8, 1.6, stoneMat);
       addGlass(cx + W / 2, 0.8, cz, 0.22, 1.8, 4.2);
 
-      // Caisses pour grimper sur le toit
       addBox(cx + W / 2 + 1.1, 0, cz - 2.2, 1.6, 1.2, 1.6, woodMat);
       addBox(cx + W / 2 + 1.1, 0, cz - 0.3, 1.6, 2.3, 1.6, woodMat);
     }
 
-    // Mirador DOUBLE-ÉTAGE (5.4m + nid très surélevé à 9.2m avec vitre pare-flèches)
     function addWatchtower(tx, tz) {
       const H1 = 5.4;
       const H2 = 9.2;
       const dirX = tx < 0 ? 1 : -1;
       const dirZ = tz < 0 ? 1 : -1;
 
-      // 4 piliers jusqu'au 1er plateau
       addBox(tx - 2.8, 0, tz - 2.8, 0.55, H1, 0.55, darkWoodMat);
       addBox(tx + 2.8, 0, tz - 2.8, 0.55, H1, 0.55, darkWoodMat);
       addBox(tx - 2.8, 0, tz + 2.8, 0.55, H1, 0.55, darkWoodMat);
       addBox(tx + 2.8, 0, tz + 2.8, 0.55, H1, 0.55, darkWoodMat);
-      // 1er plateau
       addBox(tx, H1, tz, 6.8, 0.45, 6.8, plankMat);
       addBox(tx - 3.1, H1 + 0.45, tz, 0.35, 1.0, 3.2, woodMat);
       addBox(tx + 3.1, H1 + 0.45, tz, 0.35, 1.0, 3.2, woodMat);
 
-      // 2e plateau très surélevé (9.2m) décalé vers l'extérieur pour laisser la place au tremplin
       const topX = tx - dirX * 1.4;
       const topZ = tz - dirZ * 1.4;
       addBox(topX - 1.8, H1 + 0.45, topZ - 1.8, 0.4, H2 - (H1 + 0.45), 0.4, darkWoodMat);
@@ -767,49 +882,37 @@ export function mount(container, ctx) {
       addBox(topX + 1.8, H1 + 0.45, topZ + 1.8, 0.4, H2 - (H1 + 0.45), 0.4, darkWoodMat);
       addBox(topX, H2, topZ, 4.6, 0.4, 4.6, plankMat);
 
-      // Vitres pare-flèches sur les deux faces tournées vers le centre
       addGlass(topX + dirX * 2.1, H2 + 0.4, topZ, 0.22, 1.75, 2.8);
       addGlass(topX, H2 + 0.4, topZ + dirZ * 2.1, 2.8, 1.75, 0.22);
 
-      // Tremplin sur le 1er plateau pour bondir sur le 2e plateau (9.2m)
       addJumpPad(tx + dirX * 1.8, H1 + 0.45, tz + dirZ * 1.8, 14.5, false);
 
-      // Parcours de sauts au sol + tremplin vers le 1er plateau
       addBox(tx + dirX * 4.7, 0, tz + 2.2, 1.8, 1.3, 1.8, woodMat);
       addBox(tx + dirX * 5.4, 0, tz - 0.4, 1.8, 2.6, 1.8, woodMat);
       addBox(tx + dirX * 4.7, 0, tz - 3.0, 1.8, 4.0, 1.8, woodMat);
       addJumpPad(tx + dirX * 0.6, 0, tz + dirZ * 5.4, 16.8, false);
     }
 
-    // Plateforme aérienne haute (~9m) accessible par Super-Tremplin bleu + bouclier vitré
     function addSkyDeck(sx, sz, faceSignZ) {
       const H = 8.8;
-      // 4 grands piliers en pierre
       addBox(sx - 3.2, 0, sz - 2.0, 0.75, H, 0.75, stoneMat);
       addBox(sx + 3.2, 0, sz - 2.0, 0.75, H, 0.75, stoneMat);
       addBox(sx - 3.2, 0, sz + 2.0, 0.75, H, 0.75, stoneMat);
       addBox(sx + 3.2, 0, sz + 2.0, 0.75, H, 0.75, stoneMat);
-      // Mur de couvert au sol entre les piliers (avec vitre au milieu)
       addBox(sx - 2.6, 0, sz, 2.2, 2.8, 0.9, stoneMat);
       addBox(sx + 2.6, 0, sz, 2.2, 2.8, 0.9, stoneMat);
       addGlass(sx, 0, sz, 3.0, 2.6, 0.22);
 
-      // Plateforme surélevée (8.8m -> dessus à 9.25m)
       addBox(sx, H, sz, 8.2, 0.45, 5.4, plankMat);
-      // Grande vitre pare-flèches au milieu face au centre (avec 2 couloirs de tir à gauche/droite)
       addGlass(sx, H + 0.45, sz + faceSignZ * 2.5, 4.2, 1.85, 0.22);
-      // Super-Tremplin bleu au sol juste devant pour y monter d'un seul bond (apex ~11m)
       addJumpPad(sx, 0, sz + faceSignZ * 6.0, 22.0, true);
     }
 
     function addBush(bx, bz, s = 1.0) {
       const g = new THREE.Group();
       const parts = [
-        [0, 0.85, 0, 1.35],
-        [-0.75, 0.65, 0.4, 0.95],
-        [0.75, 0.65, -0.35, 0.95],
-        [0.2, 0.7, 0.7, 0.9],
-        [-0.3, 1.25, -0.2, 0.85]
+        [0, 0.85, 0, 1.35], [-0.75, 0.65, 0.4, 0.95], [0.75, 0.65, -0.35, 0.95],
+        [0.2, 0.7, 0.7, 0.9], [-0.3, 1.25, -0.2, 0.85]
       ];
       parts.forEach(([px, py, pz, r]) => {
         const m = new THREE.Mesh(new THREE.DodecahedronGeometry(r * s, 0), bushMat);
@@ -821,15 +924,13 @@ export function mount(container, ctx) {
       scene.add(g);
     }
 
-    // --- MURS D'ENCEINTE ---
     const wallH = 8.0;
     addBox(0, 0, -ARENA_HALF, ARENA_HALF * 2 + 2, wallH, 2, stoneMat);
     addBox(0, 0, ARENA_HALF, ARENA_HALF * 2 + 2, wallH, 2, stoneMat);
     addBox(-ARENA_HALF, 0, 0, 2, wallH, ARENA_HALF * 2, stoneMat);
     addBox(ARENA_HALF, 0, 0, 2, wallH, ARENA_HALF * 2, stoneMat);
 
-    // --- TOUR CENTRALE À 3 ÉTAGES (JUSQU'À 10,4 m + BELVÉDÈRE VITRÉ) ---
-    // RDC : 4 piliers + 2 panneaux de verre sur les côtés Est/Ouest
+    // Tour centrale 3 étages
     addBox(-4.2, 0, -4.2, 1.4, 3.2, 1.4, stoneMat);
     addBox(4.2, 0, -4.2, 1.4, 3.2, 1.4, stoneMat);
     addBox(-4.2, 0, 4.2, 1.4, 3.2, 1.4, stoneMat);
@@ -837,21 +938,18 @@ export function mount(container, ctx) {
     addGlass(-4.2, 0, 0, 0.22, 3.0, 4.2);
     addGlass(4.2, 0, 0, 0.22, 3.0, 4.2);
 
-    // 1er étage (y = 3.2..3.7)
     addBox(0, 3.2, 0, 10.0, 0.5, 10.0, stoneMat);
     addBox(-4.6, 3.7, -3.4, 0.7, 1.15, 2.6, woodMat);
     addBox(4.6, 3.7, 3.4, 0.7, 1.15, 2.6, woodMat);
     addBox(-3.4, 3.7, 4.6, 2.6, 1.15, 0.7, woodMat);
     addBox(3.4, 3.7, -4.6, 2.6, 1.15, 0.7, woodMat);
 
-    // 2 rampes d'escalier Nord & Sud vers le 1er étage
     for (let i = 0; i < 6; i++) {
       const stepH = (i + 1) * (3.7 / 6);
       addBox(0, 0, -5.7 - (5 - i) * 1.15, 3.2, stepH, 1.2, woodMat);
       addBox(0, 0, 5.7 + (5 - i) * 1.15, 3.2, stepH, 1.2, woodMat);
     }
 
-    // 2e étage (y = 6.8..7.2) + caisses de parkour depuis le 1er étage
     addBox(-2.2, 3.7, -2.2, 0.45, 3.1, 0.45, darkWoodMat);
     addBox(2.2, 3.7, -2.2, 0.45, 3.1, 0.45, darkWoodMat);
     addBox(-2.2, 3.7, 2.2, 0.45, 3.1, 0.45, darkWoodMat);
@@ -860,35 +958,28 @@ export function mount(container, ctx) {
     addBox(3.6, 3.7, -0.8, 1.5, 1.2, 1.5, woodMat);
     addBox(3.6, 3.7, 1.0, 1.5, 2.3, 1.5, woodMat);
 
-    // 3e étage — SOMMET D+ PANORAMIQUE (y = 10.0..10.4) avec 4 baies vitrées pare-flèches
     addBox(-2.3, 7.2, -2.3, 0.35, 2.8, 0.35, darkWoodMat);
     addBox(2.3, 7.2, -2.3, 0.35, 2.8, 0.35, darkWoodMat);
     addBox(-2.3, 7.2, 2.3, 0.35, 2.8, 0.35, darkWoodMat);
     addBox(2.3, 7.2, 2.3, 0.35, 2.8, 0.35, darkWoodMat);
     addBox(0, 10.0, 0, 5.8, 0.4, 5.8, plankMat);
-    // 4 vitres centrales (les 4 coins restent ouverts pour décocher tes flèches !)
     addGlass(0, 10.4, -2.75, 2.8, 1.8, 0.22);
     addGlass(0, 10.4, 2.75, 2.8, 1.8, 0.22);
     addGlass(-2.75, 10.4, 0, 0.22, 1.8, 2.8);
     addGlass(2.75, 10.4, 0, 0.22, 1.8, 2.8);
 
-    // Super-tremplin sur le 1er étage (angle Ouest) pour bondir directement au 3e étage (10,4m)
     addJumpPad(-3.4, 3.7, 0, 18.8, true);
 
-    // --- PASSERELLES AÉRIENNES EST & OUEST + POSTES VITRÉS ---
     addBox(-11.8, 3.3, 0, 9.6, 0.4, 2.4, plankMat);
     addBox(11.8, 3.3, 0, 9.6, 0.4, 2.4, plankMat);
-    // Garde-corps vitrés sur les passerelles pour traverser en voyant l'ennemi
     addGlass(-11.8, 3.7, -1.1, 4.4, 1.4, 0.2);
     addGlass(11.8, 3.7, 1.1, 4.4, 1.4, 0.2);
 
-    // Plateformes Est & Ouest (2 niveaux : 3.6m et perchoir à 7.6m)
     addBox(-19.2, 0, 0, 4.8, 3.6, 5.6, stoneMat);
     addBox(19.2, 0, 0, 4.8, 3.6, 5.6, stoneMat);
     addJumpPad(-19.2, 0, 5.6, 16.0, false);
     addJumpPad(19.2, 0, -5.6, 16.0, false);
 
-    // Perchoirs hauts Est & Ouest (y = 7.4m) accessibles par tremplin depuis les plates-formes 3.6m
     addBox(-24.8, 0, 0, 1.1, 7.4, 1.1, stoneMat);
     addBox(-24.8, 7.4, 0, 4.4, 0.45, 5.0, plankMat);
     addGlass(-22.7, 7.85, 0, 0.22, 1.75, 2.8);
@@ -899,19 +990,15 @@ export function mount(container, ctx) {
     addGlass(22.7, 7.85, 0, 0.22, 1.75, 2.8);
     addJumpPad(19.2, 3.6, 1.4, 15.2, false);
 
-    // --- 2 SKY-PLATEFORMES HAUTES NORD & SUD (9,2 m) ---
     addSkyDeck(0, -27, 1);
     addSkyDeck(0, 27, -1);
 
-    // --- 2 CABANES VITRÉES (NORD-OUEST & SUD-EST) ---
     addCabin(-26, -25);
     addCabin(26, 25);
 
-    // --- 2 MIRADORS DOUBLE-ÉTAGE (NORD-EST & SUD-OUEST, 5.4m & 9.2m) ---
     addWatchtower(26, -25);
     addWatchtower(-26, 25);
 
-    // --- BOUCLIERS VITRÉS TACTIQUES AU SOL (FACE-À-FACE PROTÉGÉ) ---
     addBox(-13, 0, -13, 1.2, 2.6, 1.2, stoneMat);
     addGlass(-10.4, 0, -13, 4.0, 2.4, 0.22);
     addBox(13, 0, 13, 1.2, 2.6, 1.2, stoneMat);
@@ -922,7 +1009,6 @@ export function mount(container, ctx) {
     addBox(-36, 0, 0, 1.3, 3.2, 8.5, stoneMat);
     addBox(36, 0, 0, 1.3, 3.2, 8.5, stoneMat);
 
-    // --- 10 BUISSONS DE CAMOUFLAGE ---
     const bushSpots = [
       [-14, -22, 1.15], [14, 22, 1.15], [-16, 18, 1.1], [16, -18, 1.1],
       [-32, -12, 1.2], [32, 12, 1.2], [-8, -36, 1.1], [8, 36, 1.1],
@@ -930,7 +1016,6 @@ export function mount(container, ctx) {
     ];
     bushSpots.forEach(([x, z, s]) => addBush(x, z, s));
 
-    // --- 4 CIBLES D'ARCHERIE ---
     const targets = [
       { x: -16, z: -36, rotY: 0 },
       { x: 16, z: 36, rotY: Math.PI },
@@ -954,7 +1039,6 @@ export function mount(container, ctx) {
       targetZones.push({ x: t.x, y: 2.1, z: t.z, r: 1.15, mesh: disc });
     });
 
-    // --- SAPINS LOW-POLY ---
     function addPineTree(x, z, scale = 1) {
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * scale, 0.45 * scale, 3 * scale, 7), darkWoodMat);
       trunk.position.set(x, 1.5 * scale, z);
@@ -997,7 +1081,7 @@ export function mount(container, ctx) {
     return { colliders, taggableMeshes, targetZones, jumpPads };
   }
 
-  // --- JOUEUR 3D DISTANT (AVEC TÊTE BRAINROT) ---
+  // --- JOUEUR 3D DISTANT ---
   function createRemotePlayerMesh(info) {
     const group = new THREE.Group();
     const bodyMat = new THREE.MeshLambertMaterial({ color: info.color || "#fb5607" });
@@ -1032,7 +1116,7 @@ export function mount(container, ctx) {
     group.add(bowArc);
 
     const tag = createNameTagSprite(info.name, info.color);
-    tag.position.set(0, 2.28, 0);
+    tag.position.set(0, 2.34, 0);
     group.add(tag);
 
     group.userData = {
@@ -1041,7 +1125,8 @@ export function mount(container, ctx) {
       targetYaw: 0,
       walkPhase: 0,
       crouching: false,
-      hp: 100
+      hp: 100,
+      shield: 0
     };
     return group;
   }
@@ -1069,6 +1154,7 @@ export function mount(container, ctx) {
     ]);
     bowGroup.add(new THREE.Line(stringGeo, stringMat));
 
+    const tipMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
     const nockedArrow = new THREE.Group();
     const shaft = new THREE.Mesh(
       new THREE.CylinderGeometry(0.009, 0.009, 0.74, 6),
@@ -1076,10 +1162,7 @@ export function mount(container, ctx) {
     );
     shaft.rotation.x = Math.PI / 2;
     shaft.position.z = -0.36;
-    const tip = new THREE.Mesh(
-      new THREE.ConeGeometry(0.024, 0.1, 6),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
-    );
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.1, 6), tipMat);
     tip.rotation.x = -Math.PI / 2;
     tip.position.z = -0.75;
     nockedArrow.add(shaft, tip);
@@ -1089,38 +1172,46 @@ export function mount(container, ctx) {
     bowGroup.rotation.set(0.04, 0.08, -0.06);
 
     bowGroup.userData = {
-      setDraw(charge) {
+      setDraw(charge, aiming, dmgBoosted) {
         const pull = charge * 0.28;
         const posAttr = stringGeo.attributes.position;
         posAttr.setXYZ(1, 0, 0, pull);
         posAttr.needsUpdate = true;
         nockedArrow.position.z = pull;
-        bowGroup.position.set(0.34 - charge * 0.12, -0.25 + charge * 0.05, -0.52 + charge * 0.06);
+        tipMat.color.setHex(dmgBoosted ? 0xf97316 : 0xfacc15);
+
+        const baseX = aiming ? 0.22 : 0.34;
+        const baseY = aiming ? -0.19 : -0.25;
+        const baseZ = aiming ? -0.44 : -0.52;
+        bowGroup.position.set(baseX - charge * 0.08, baseY + charge * 0.04, baseZ + charge * 0.05);
       }
     };
     return bowGroup;
   }
 
   // --- FLÈCHE HAUTE VISIBILITÉ ---
-  function createArrowMesh(color) {
+  function createArrowMesh(color, boosted = false) {
     const g = new THREE.Group();
     const shaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.036, 0.036, 1.25, 6),
-      new THREE.MeshBasicMaterial({ color: 0xfef3c7 })
+      new THREE.CylinderGeometry(boosted ? 0.045 : 0.036, boosted ? 0.045 : 0.036, 1.3, 6),
+      new THREE.MeshBasicMaterial({ color: boosted ? 0xfde047 : 0xfef3c7 })
     );
     shaft.rotation.x = Math.PI / 2;
 
     const tip = new THREE.Mesh(
-      new THREE.ConeGeometry(0.075, 0.24, 6),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+      new THREE.ConeGeometry(boosted ? 0.095 : 0.075, 0.26, 6),
+      new THREE.MeshBasicMaterial({ color: boosted ? 0xf97316 : 0xfacc15 })
     );
     tip.rotation.x = Math.PI / 2;
-    tip.position.z = 0.72;
+    tip.position.z = 0.74;
 
-    const fletchMat = new THREE.MeshBasicMaterial({ color: color || "#ff006e", side: THREE.DoubleSide });
-    const f1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.035, 0.32), fletchMat);
+    const fletchMat = new THREE.MeshBasicMaterial({
+      color: boosted ? "#f97316" : (color || "#ff006e"),
+      side: THREE.DoubleSide
+    });
+    const f1 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.038, 0.34), fletchMat);
     f1.position.z = -0.5;
-    const f2 = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.28, 0.32), fletchMat);
+    const f2 = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.3, 0.34), fletchMat);
     f2.position.z = -0.5;
 
     g.add(shaft, tip, f1, f2);
@@ -1144,8 +1235,9 @@ export function mount(container, ctx) {
           <span class="br-key"><strong>Espace</strong> Sauter</span>
           <span class="br-key"><strong>C</strong> Accroupir</span>
           <span class="br-key"><strong>Clic G</strong> Arc</span>
-          <span class="br-key"><strong>T (maintenir)</strong> Taguer</span>
-          <span class="br-key"><strong>Y</strong> Couleur tag</span>
+          <span class="br-key"><strong>Clic D</strong> Viser / Zoom</span>
+          <span class="br-key"><strong>R</strong> Annuler tir</span>
+          <span class="br-key"><strong>T / Y</strong> Bombe</span>
         </div>
         <div style="display:flex; gap:8px;">
           <button type="button" id="fps-fullscreen" class="btn-ghost btn-mini">⛶ Plein écran</button>
@@ -1158,12 +1250,15 @@ export function mount(container, ctx) {
         <div id="fps-canvas-host" class="fps-canvas-host"></div>
 
         <div class="hud-layer">
+          <div id="aim-vignette" class="aim-vignette"></div>
           <div id="hurt-vignette" class="hurt-vignette"></div>
 
           <div class="hud-top-left">
             <div class="hud-pill" id="hud-mode-info">🏹 ${mode === "br" ? "BATTLE ROYALE" : "MATCH À MORT"}</div>
             <div class="hud-pill" id="hud-storm-info" style="${mode === "br" ? "" : "display:none;"}">🌪️ Zone : 58m</div>
           </div>
+
+          <div class="hud-buffs" id="hud-buffs"></div>
 
           <div class="hud-top-right" id="hud-killfeed"></div>
 
@@ -1180,7 +1275,12 @@ export function mount(container, ctx) {
           <div class="hud-toast" id="hud-toast"></div>
 
           <div class="hud-bottom-left" id="hud-hp-box">
-            <div class="hp-label">
+            <div class="hp-label" style="color:#38bdf8;">
+              <span>🛡️ SHIELD</span>
+              <span id="hud-shield-text">0 / ${MAX_SHIELD}</span>
+            </div>
+            <div class="shield-bar"><div class="shield-fill" id="hud-shield-fill"></div></div>
+            <div class="hp-label" style="margin-top:2px;">
               <span id="hud-status-label">❤️ SANTÉ</span>
               <span id="hud-hp-text">100 / 100</span>
             </div>
@@ -1205,7 +1305,7 @@ export function mount(container, ctx) {
           <div class="fps-overlay-box">
             <h2 id="ov-title" style="color:#ffb703;">🏹 Prêt au combat ?</h2>
             <p id="ov-sub" style="color:#cbd5e1; font-size:0.88rem;">
-              Vitres pare-flèches pour observer sans risque, Super-Tremplins bleus vers les hauteurs, <strong>T</strong> maintenu pour bomber les murs !
+              <strong>Clic Droit</strong> pour viser (zoom + précision), ramasse les <strong>🛡️ Shields</strong>, <strong>⚡ Vitesse</strong> et <strong>🔥 Dégâts x2</strong> sur la map !
             </p>
             <label id="ov-sens-row" style="display:flex; align-items:center; justify-content:space-between; gap:10px; color:#f8fafc; font-size:0.84rem;">
               Sensibilité souris :
@@ -1234,8 +1334,10 @@ export function mount(container, ctx) {
     const toolbarSetupBtn = root.querySelector("#fps-toolbar-setup");
     const sensSlider = root.querySelector("#fps-sens");
 
+    const aimVignette = root.querySelector("#aim-vignette");
     const hudModeInfo = root.querySelector("#hud-mode-info");
     const hudStormInfo = root.querySelector("#hud-storm-info");
+    const hudBuffs = root.querySelector("#hud-buffs");
     const hudKillfeed = root.querySelector("#hud-killfeed");
     const hudCrosshair = root.querySelector("#hud-crosshair");
     const hudHitmarker = root.querySelector("#hud-hitmarker");
@@ -1246,6 +1348,8 @@ export function mount(container, ctx) {
     const hudHpBox = root.querySelector("#hud-hp-box");
     const hudHpFill = root.querySelector("#hud-hp-fill");
     const hudHpText = root.querySelector("#hud-hp-text");
+    const hudShieldFill = root.querySelector("#hud-shield-fill");
+    const hudShieldText = root.querySelector("#hud-shield-text");
     const hudStatusLabel = root.querySelector("#hud-status-label");
     const hudKillsPill = root.querySelector("#hud-kills-pill");
     const hudPaintDot = root.querySelector("#hud-paint-dot");
@@ -1294,7 +1398,18 @@ export function mount(container, ctx) {
     const fpBow = createFirstPersonBow();
     camera.add(fpBow);
 
-    // Matériaux partagés pour la bombe de peinture
+    // Création des meshes de loot 3D
+    const pickupMeshes = new Map();
+    const pickupStates = new Map(); // id -> { ...data }
+    const localPickupLock = new Map(); // id -> timestamp anti double-ramassage
+
+    INITIAL_PICKUPS.forEach((pk) => {
+      const m = createPickupMesh(pk);
+      scene.add(m);
+      pickupMeshes.set(pk.id, m);
+      pickupStates.set(pk.id, { ...pk, taken: false, respawnAt: 0 });
+    });
+
     const paintDotTex = createPaintDotTexture();
     const paintDotGeo = new THREE.PlaneGeometry(0.46, 0.46);
     const paintDotMats = PAINT_COLORS.map((col) => new THREE.MeshBasicMaterial({
@@ -1307,7 +1422,6 @@ export function mount(container, ctx) {
       depthWrite: false
     }));
 
-    // Cylindre de tempête (Battle Royale)
     let stormWall = null;
     let stormRing = null;
     if (mode === "br") {
@@ -1340,8 +1454,12 @@ export function mount(container, ctx) {
     let currentEyeHeight = EYE_STAND;
 
     let myHp = amInRoster ? 100 : 0;
+    let myShield = 0;
     let myAlive = amInRoster;
     let respawnAt = 0;
+    let speedBoostUntil = 0;
+    let dmgBoostUntil = 0;
+
     let sensitivity = parseFloat(sensSlider.value) || 1.3;
     let isLocked = false;
     let matchEnded = false;
@@ -1350,6 +1468,7 @@ export function mount(container, ctx) {
     let specTargetId = null;
     let currentAliveIds = [];
 
+    let isAiming = false;
     let isCharging = false;
     let chargeStart = 0;
     let currentCharge = 0;
@@ -1363,6 +1482,7 @@ export function mount(container, ctx) {
     let lastJumpPadTime = 0;
     let stormTickAccum = 0;
     let lastNetSync = 0;
+    let lastBuffHudKey = "";
 
     const keys = {};
     const remoteMeshes = new Map();
@@ -1393,7 +1513,8 @@ export function mount(container, ctx) {
       hitmarkerTimer = setTimeout(() => hudHitmarker.classList.remove("show"), 180);
     }
 
-    function flashHurt() {
+    function flashHurt(shieldHit = false) {
+      hurtVignette.classList.toggle("shield-hit", shieldHit);
       hurtVignette.classList.add("show");
       clearTimeout(hurtTimer);
       hurtTimer = setTimeout(() => hurtVignette.classList.remove("show"), 220);
@@ -1406,7 +1527,19 @@ export function mount(container, ctx) {
     }
     updatePaintHud();
 
-    // Met à jour les boutons hôte (toolbar + pause + fin de Battle Royale)
+    function updateBuffsHud(nowPerf) {
+      const spSec = Math.max(0, Math.ceil((speedBoostUntil - nowPerf) / 1000));
+      const dmSec = Math.max(0, Math.ceil((dmgBoostUntil - nowPerf) / 1000));
+      const key = `${spSec}_${dmSec}`;
+      if (key === lastBuffHudKey) return;
+      lastBuffHudKey = key;
+
+      const pills = [];
+      if (spSec > 0) pills.push(`<span class="buff-badge" style="--bc:#22c55e;">⚡ VITESSE ${spSec}s</span>`);
+      if (dmSec > 0) pills.push(`<span class="buff-badge" style="--bc:#f97316;">🔥 DÉGÂTS x2 ${dmSec}s</span>`);
+      hudBuffs.innerHTML = pills.join("");
+    }
+
     function syncHostOverlayControls(st) {
       const isHost = ctx.isHost();
       toolbarRematchBtn.classList.toggle("hidden", !isHost);
@@ -1470,7 +1603,9 @@ export function mount(container, ctx) {
         const info = latestState?.roster?.[specTargetId];
         const rMesh = remoteMeshes.get(specTargetId);
         const hp = rMesh?.userData?.hp ?? 100;
-        specTitle.textContent = `👁️ SUIVI : ${info?.name || "Joueur"} (❤️ ${Math.round(hp)} HP)`;
+        const sh = rMesh?.userData?.shield ?? 0;
+        const shTxt = sh > 0 ? ` • 🛡️ ${Math.round(sh)}` : "";
+        specTitle.textContent = `👁️ SUIVI : ${info?.name || "Joueur"} (❤️ ${Math.round(hp)}${shTxt})`;
         specSub.textContent = `[Clic G / D] Changer de joueur (${list.length} en vie) • [F] Caméra libre`;
       } else {
         specTitle.textContent = "👁️ SPECTATEUR — CAMÉRA LIBRE";
@@ -1481,6 +1616,9 @@ export function mount(container, ctx) {
     }
 
     function updateHpHud() {
+      hudShieldText.textContent = `${Math.max(0, Math.round(myShield))} / ${MAX_SHIELD}`;
+      hudShieldFill.style.width = `${Math.max(0, Math.min(100, (myShield / MAX_SHIELD) * 100))}%`;
+
       if (!myAlive) {
         hudStatusLabel.textContent = mode === "br" ? "👻 SPECTATEUR" : "⏳ RÉAPPARITION...";
         hudHpText.textContent = "0 / 100";
@@ -1584,11 +1722,54 @@ export function mount(container, ctx) {
         yaw: Math.round(yaw * 1000) / 1000,
         pitch: Math.round(pitch * 1000) / 1000,
         hp: Math.round(myHp),
+        shield: Math.round(myShield),
         alive: myAlive,
         crouch: isCrouching,
         drawing: isCharging ? Math.round(currentCharge * 100) / 100 : 0,
         ts: Date.now()
       });
+    }
+
+    // --- RAMASSAGE DU LOOT ---
+    function isPickupAvailable(pk, nowDate) {
+      if (!pk) return false;
+      if (!pk.taken) return true;
+      return mode === "dm" && pk.respawnAt > 0 && nowDate >= pk.respawnAt;
+    }
+
+    function collectPickup(pk, nowPerf) {
+      const nowDate = Date.now();
+      if (pk.type === "shield" && myShield >= MAX_SHIELD) return;
+
+      localPickupLock.set(pk.id, nowPerf + 1200);
+      const respawnAt = mode === "dm" ? nowDate + PICKUP_RESPAWN_DM_MS : 0;
+
+      // Mise à jour optimiste locale
+      pk.taken = true;
+      pk.respawnAt = respawnAt;
+
+      ctx.updateData(`pickups/${pk.id}`, {
+        taken: true,
+        respawnAt,
+        takenBy: ctx.myId
+      });
+
+      fx.pickup(pk.type);
+
+      if (pk.type === "shield") {
+        myShield = Math.min(MAX_SHIELD, myShield + MAX_SHIELD);
+        updateHpHud();
+        syncMyState(true);
+        showToast("🛡️ SHIELD +50 RAMASSÉ !", "#38bdf8");
+      } else if (pk.type === "speed") {
+        speedBoostUntil = nowPerf + BUFF_DURATION_MS;
+        updateBuffsHud(nowPerf);
+        showToast("⚡ BONUS VITESSE (12s) !", "#22c55e");
+      } else if (pk.type === "damage") {
+        dmgBoostUntil = nowPerf + BUFF_DURATION_MS;
+        updateBuffsHud(nowPerf);
+        showToast("🔥 DÉGÂTS x2 (12s) !", "#f97316");
+      }
     }
 
     // --- ANNEAU D'IMPACT VISUEL ---
@@ -1615,18 +1796,21 @@ export function mount(container, ctx) {
       if (now - lastShotTime < 260) return;
       lastShotTime = now;
 
+      const hasDmgBoost = performance.now() < dmgBoostUntil;
       const dir = new THREE.Vector3();
       camera.getWorldDirection(dir);
       const origin = camera.position.clone().addScaledVector(dir, 0.45);
       const speed = 22 + charge * 48;
-      const dmg = Math.round(20 + charge * 55);
+      const baseDmg = Math.round(20 + charge * 55);
+      const dmg = hasDmgBoost ? baseDmg * 2 : baseDmg;
       const shotId = `s_${ctx.myId}_${now}_${Math.random().toString(36).slice(2, 5)}`;
 
       const shotData = {
         id: shotId,
         ownerId: ctx.myId,
         ownerName: ctx.myPseudo,
-        color: ctx.myColor,
+        color: hasDmgBoost ? "#f97316" : ctx.myColor,
+        boosted: hasDmgBoost,
         x: Math.round(origin.x * 100) / 100,
         y: Math.round(origin.y * 100) / 100,
         z: Math.round(origin.z * 100) / 100,
@@ -1638,7 +1822,7 @@ export function mount(container, ctx) {
       };
 
       spawnArrowLocal(shotData);
-      fx.bowShoot(charge);
+      fx.bowShoot(charge, hasDmgBoost);
       ctx.setData(`shots/${shotId}`, shotData);
     }
 
@@ -1646,7 +1830,7 @@ export function mount(container, ctx) {
       if (seenShots.has(s.id)) return;
       seenShots.add(s.id);
 
-      const mesh = createArrowMesh(s.color);
+      const mesh = createArrowMesh(s.color, Boolean(s.boosted));
       mesh.position.set(s.x, s.y, s.z);
       scene.add(mesh);
 
@@ -1654,9 +1838,9 @@ export function mount(container, ctx) {
       const trailPoints = [startVec.clone(), startVec.clone()];
       const trailGeo = new THREE.BufferGeometry().setFromPoints(trailPoints);
       const trailMat = new THREE.LineBasicMaterial({
-        color: s.color || 0xffffff,
+        color: s.boosted ? 0xf97316 : (s.color || 0xffffff),
         transparent: true,
-        opacity: 0.92
+        opacity: 0.94
       });
       const trailLine = new THREE.Line(trailGeo, trailMat);
       scene.add(trailLine);
@@ -1665,7 +1849,8 @@ export function mount(container, ctx) {
         id: s.id,
         ownerId: s.ownerId,
         ownerName: s.ownerName,
-        color: s.color || "#facc15",
+        color: s.boosted ? "#f97316" : (s.color || "#facc15"),
+        boosted: Boolean(s.boosted),
         dmg: s.dmg || 35,
         mesh,
         trailLine,
@@ -1679,7 +1864,7 @@ export function mount(container, ctx) {
       });
     }
 
-    // --- BOMBE DE PEINTURE LIBRE (T MAINTENU, Y POUR COULEUR) ---
+    // --- BOMBE DE PEINTURE LIBRE ---
     function placePaintDotMesh(key, d) {
       if (paintMeshes.has(key)) {
         const old = paintMeshes.get(key);
@@ -1752,20 +1937,39 @@ export function mount(container, ctx) {
       }
     }
 
-    // --- DÉGÂTS & MORT ---
-    function applyDamageToMe(dmg, fromId, fromName, headshot) {
+    // --- DÉGÂTS (SHIELD ABSORBE LES FLÈCHES AVANT LA VIE ; LA TEMPÊTE TAPE LA VIE) ---
+    function applyDamageToMe(dmg, fromId, fromName, headshot, bypassShield = false) {
       if (!myAlive || matchEnded) return;
-      myHp = Math.max(0, myHp - dmg);
-      flashHurt();
-      fx.hurt();
+
+      let remaining = dmg;
+      let absorbedByShield = false;
+      if (!bypassShield && myShield > 0) {
+        const absorbed = Math.min(myShield, remaining);
+        myShield = Math.max(0, myShield - absorbed);
+        remaining -= absorbed;
+        absorbedByShield = true;
+      }
+
+      if (remaining > 0) {
+        myHp = Math.max(0, myHp - remaining);
+      }
+
+      flashHurt(absorbedByShield && remaining === 0);
+      fx.hurt(absorbedByShield && remaining === 0);
       updateHpHud();
 
       if (myHp <= 0) {
         myAlive = false;
+        myShield = 0;
+        speedBoostUntil = 0;
+        dmgBoostUntil = 0;
         isCharging = false;
+        isAiming = false;
         isCrouching = false;
         currentCharge = 0;
         hudChargeWrap.classList.remove("show");
+        aimVignette.classList.remove("show");
+        hudCrosshair.classList.remove("aiming");
 
         const kfKey = `k_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
         ctx.setData(`killfeed/${kfKey}`, {
@@ -1806,9 +2010,7 @@ export function mount(container, ctx) {
         if (pid === ctx.myId) return;
 
         if (!ps || !ps.alive || !isOnline) {
-          if (remoteMeshes.has(pid)) {
-            remoteMeshes.get(pid).visible = false;
-          }
+          if (remoteMeshes.has(pid)) remoteMeshes.get(pid).visible = false;
           return;
         }
 
@@ -1824,8 +2026,19 @@ export function mount(container, ctx) {
         rMesh.userData.targetYaw = ps.yaw || 0;
         rMesh.userData.crouching = Boolean(ps.crouch);
         rMesh.userData.hp = ps.hp ?? 100;
-        rMesh.userData.tag.userData.updateHp(ps.hp ?? 100);
+        rMesh.userData.shield = ps.shield ?? 0;
+        rMesh.userData.tag.userData.updateStats(ps.hp ?? 100, ps.shield ?? 0);
       });
+
+      // Synchronisation de l'état des loots
+      const remotePickups = st.pickups || {};
+      for (const [id, remotePk] of Object.entries(remotePickups)) {
+        if (pickupStates.has(id)) {
+          const cur = pickupStates.get(id);
+          cur.taken = Boolean(remotePk.taken);
+          cur.respawnAt = remotePk.respawnAt || 0;
+        }
+      }
 
       currentAliveIds = aliveIds;
       if (!myAlive) updateSpectatorHud();
@@ -1854,7 +2067,7 @@ export function mount(container, ctx) {
         if (seenHits.has(h.id)) return;
         seenHits.add(h.id);
         if (h.toId === ctx.myId && Date.now() - (h.ts || 0) < 6000) {
-          applyDamageToMe(h.dmg, h.fromId, h.fromName, h.headshot);
+          applyDamageToMe(h.dmg, h.fromId, h.fromName, h.headshot, false);
         }
       });
 
@@ -1872,6 +2085,8 @@ export function mount(container, ctx) {
 
       if (st.phase === "ended" && !matchEnded) {
         matchEnded = true;
+        isAiming = false;
+        isCharging = false;
         if (document.pointerLockElement) {
           try { document.exitPointerLock(); } catch {}
         }
@@ -1895,15 +2110,20 @@ export function mount(container, ctx) {
       }
       if (!isLocked) {
         isCharging = false;
+        isAiming = false;
         currentCharge = 0;
         hudChargeWrap.classList.remove("show");
+        aimVignette.classList.remove("show");
+        hudCrosshair.classList.remove("aiming");
         Object.keys(keys).forEach((k) => { keys[k] = false; });
       }
     };
 
     const onMouseMove = (e) => {
       if (!isLocked) return;
-      const factor = 0.0018 * sensitivity;
+      // En mode visée (clic droit), la sensibilité diminue proportionnellement au zoom
+      const aimFactor = isAiming ? (camera.fov / 75) * 0.72 : 1.0;
+      const factor = 0.0018 * sensitivity * aimFactor;
       yaw -= e.movementX * factor;
       pitch -= e.movementY * factor;
       pitch = Math.max(-Math.PI / 2 + 0.08, Math.min(Math.PI / 2 - 0.08, pitch));
@@ -1922,14 +2142,15 @@ export function mount(container, ctx) {
       if (e.button === 0) {
         isCharging = true;
         chargeStart = performance.now();
-      } else if (e.button === 2 && isCharging) {
-        isCharging = false;
-        currentCharge = 0;
-        hudChargeWrap.classList.remove("show");
+      } else if (e.button === 2) {
+        isAiming = true;
       }
     };
 
     const onMouseUp = (e) => {
+      if (e.button === 2) {
+        isAiming = false;
+      }
       if (e.button === 0 && isCharging) {
         isCharging = false;
         hudChargeWrap.classList.remove("show");
@@ -1947,6 +2168,13 @@ export function mount(container, ctx) {
       keys[e.code] = true;
       if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
         e.preventDefault();
+      }
+
+      // Annuler une flèche bandée (R)
+      if (e.code === "KeyR" && !e.repeat && isCharging) {
+        isCharging = false;
+        currentCharge = 0;
+        hudChargeWrap.classList.remove("show");
       }
 
       if (e.code === "KeyY" && !e.repeat) {
@@ -2025,6 +2253,7 @@ export function mount(container, ctx) {
       rafId = requestAnimationFrame(animate);
       const dt = Math.min(0.05, (now - prevTime) / 1000);
       prevTime = now;
+      const nowDate = Date.now();
 
       if (mode === "dm" && amInRoster && !myAlive && respawnAt > 0 && now >= respawnAt) {
         const sp = SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
@@ -2033,12 +2262,17 @@ export function mount(container, ctx) {
         yaw = sp.yaw;
         pitch = 0;
         myHp = 100;
+        myShield = 0;
         myAlive = true;
         isCrouching = false;
         respawnAt = 0;
         updateHpHud();
         syncMyState(true);
       }
+
+      const hasSpeedBoost = now < speedBoostUntil;
+      const hasDmgBoost = now < dmgBoostUntil;
+      updateBuffsHud(now);
 
       const fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
       const strafe = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
@@ -2054,7 +2288,8 @@ export function mount(container, ctx) {
       if (mLen > 0) { mx /= mLen; mz /= mLen; }
 
       if (myAlive) {
-        const baseSpeed = isCrouching ? 4.2 : (isCharging ? 4.6 : ((keys.ShiftLeft || keys.ShiftRight) ? 10.2 : 7.6));
+        const speedMult = hasSpeedBoost ? 1.45 : 1.0;
+        const baseSpeed = (isCrouching ? 4.2 : ((isCharging || isAiming) ? 4.5 : ((keys.ShiftLeft || keys.ShiftRight) ? 10.2 : 7.6))) * speedMult;
         if (keys.Space && onGround) {
           vy = 9.2;
           onGround = false;
@@ -2063,7 +2298,6 @@ export function mount(container, ctx) {
         }
         moveWithCollisions(mx * baseSpeed * dt, mz * baseSpeed * dt, dt);
 
-        // Détection des tremplins (classiques & Super-Tremplins)
         if (now - lastJumpPadTime > 420) {
           for (const pad of jumpPads) {
             if (Math.hypot(pos.x - pad.x, pos.z - pad.z) <= pad.radius && Math.abs(pos.y - pad.y) <= 0.85) {
@@ -2111,6 +2345,26 @@ export function mount(container, ctx) {
         }
       }
 
+      // Animation & détection de ramassage des loots
+      for (const [id, pk] of pickupStates.entries()) {
+        const mesh = pickupMeshes.get(id);
+        if (!mesh) continue;
+        const avail = isPickupAvailable(pk, nowDate);
+        mesh.visible = avail;
+        if (!avail) continue;
+
+        mesh.userData.core.rotation.y += dt * 2.1;
+        mesh.userData.core.position.y = mesh.userData.baseY + Math.sin(now * 0.004 + pk.x) * 0.16;
+
+        if (myAlive && !matchEnded && (localPickupLock.get(id) || 0) < now) {
+          const distXZ = Math.hypot(pos.x - pk.x, pos.z - pk.z);
+          const distY = Math.abs((pos.y + 0.9) - (pk.y + 0.95));
+          if (distXZ <= 1.45 && distY <= 1.55) {
+            collectPickup(pk, now);
+          }
+        }
+      }
+
       if (isCharging && myAlive) {
         currentCharge = Math.min(1, (now - chargeStart) / 850);
         hudChargeWrap.classList.add("show");
@@ -2119,24 +2373,38 @@ export function mount(container, ctx) {
         currentCharge = 0;
       }
 
-      const targetFov = (myAlive && isCharging) ? (75 - currentCharge * 16) : 75;
-      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 12);
+      // Zoom combiné Clic Droit (visée) + Tension d'arc
+      const aimingActive = myAlive && isAiming;
+      aimVignette.classList.toggle("show", aimingActive);
+      hudCrosshair.classList.toggle("aiming", aimingActive);
+
+      let targetFov = 75;
+      if (aimingActive) {
+        targetFov = 42 - currentCharge * 10; // Zoom 42° -> 32° en visant
+      } else if (myAlive && isCharging) {
+        targetFov = 75 - currentCharge * 13;
+      } else if (myAlive && hasSpeedBoost && mLen > 0) {
+        targetFov = 82; // Effet sensation vitesse
+      }
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 13);
       camera.updateProjectionMatrix();
 
-      const spread = Math.round(10 - currentCharge * 6);
+      const spread = aimingActive
+        ? Math.round(5 - currentCharge * 3)
+        : Math.round(10 - currentCharge * 6);
       chTop.style.transform = `translate(-50%, ${-spread}px)`;
       chBot.style.transform = `translate(-50%, ${spread}px)`;
       chLeft.style.transform = `translate(${-spread}px, -50%)`;
       chRight.style.transform = `translate(${spread}px, -50%)`;
 
-      const walkBob = (myAlive && onGround && mLen > 0) ? Math.sin(now * 0.012) * 0.014 : 0;
-      fpBow.userData.setDraw(currentCharge);
+      const walkBob = (myAlive && onGround && mLen > 0 && !aimingActive) ? Math.sin(now * 0.012) * 0.014 : 0;
+      fpBow.userData.setDraw(currentCharge, aimingActive, hasDmgBoost);
       fpBow.position.y += walkBob;
 
-      // Tempête Battle Royale
+      // Tempête Battle Royale (tape directement la vie)
       if (mode === "br" && stormWall && latestState?.storm) {
         const s = latestState.storm;
-        const elapsed = Math.max(0, (Date.now() - (latestState.startTime || Date.now())) / 1000);
+        const elapsed = Math.max(0, (nowDate - (latestState.startTime || nowDate)) / 1000);
         const progress = Math.max(0, Math.min(1, (elapsed - s.delaySec) / s.durationSec));
         const curRadius = s.startRadius + (s.endRadius - s.startRadius) * progress;
         stormWall.scale.set(curRadius, 1, curRadius);
@@ -2150,7 +2418,7 @@ export function mount(container, ctx) {
           if (stormTickAccum >= 0.8) {
             stormTickAccum = 0;
             showToast("⚠️ HORS ZONE ! Rentre au centre !", "#ef4444");
-            applyDamageToMe(8, "storm", "La Tempête", false);
+            applyDamageToMe(8, "storm", "La Tempête", false, true);
           }
         } else {
           stormTickAccum = 0;
@@ -2198,7 +2466,7 @@ export function mount(container, ctx) {
         }
       }
 
-      // Physique & traînées des flèches (les murs & vitres bloquent AVANT les joueurs derrière)
+      // Physique & traînées des flèches
       for (let i = activeArrows.length - 1; i >= 0; i--) {
         const a = activeArrows[i];
         if (now - a.bornAt > 20000) {
@@ -2243,14 +2511,12 @@ export function mount(container, ctx) {
         if (segLen < 0.0001) continue;
         const segDir = seg.clone().divideScalar(segLen);
 
-        // 1. On mesure d'abord si un mur ou une vitre coupe la trajectoire sur ce pas
         raycaster.set(prevPos, segDir);
         raycaster.far = segLen + 0.08;
         const wallHits = raycaster.intersectObjects(taggableMeshes, false);
         const wallHit = wallHits.length > 0 ? wallHits[0] : null;
         const maxCheckDist = wallHit ? wallHit.distance : segLen;
 
-        // 2. Test impact sur joueurs ennemis uniquement DEVANT le mur/vitre
         let hitSomething = false;
         if (a.ownerId === ctx.myId) {
           for (const [pid, rMesh] of remoteMeshes.entries()) {
@@ -2275,7 +2541,11 @@ export function mount(container, ctx) {
               const finalDmg = isHead ? Math.round(a.dmg * 1.65) : a.dmg;
               const distM = Math.round(a.originPos.distanceTo(closestHead));
               triggerHitmarker(isHead);
-              if (isHead) showToast(`🎯 HEADSHOT ${distM}m ! -${finalDmg} HP`, "#ef4444");
+              if (isHead) {
+                showToast(`🎯 HEADSHOT ${distM}m ! -${finalDmg}${a.boosted ? " 🔥" : ""}`, "#ef4444");
+              } else if (a.boosted) {
+                showToast(`🔥 DÉGÂTS x2 ! -${finalDmg}`, "#f97316");
+              }
 
               const hitId = `h_${ctx.myId}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
               ctx.setData(`hits/${hitId}`, {
@@ -2301,7 +2571,6 @@ export function mount(container, ctx) {
           }
           if (hitSomething) continue;
 
-          // 3. Cibles d'entraînement en bois
           for (const tz of targetZones) {
             const tc = new THREE.Vector3(tz.x, tz.y, tz.z);
             const tProj = Math.max(0, Math.min(maxCheckDist, tc.clone().sub(prevPos).dot(segDir)));
@@ -2327,7 +2596,6 @@ export function mount(container, ctx) {
           if (hitSomething) continue;
         }
 
-        // 4. Impact sur mur, vitre pare-flèches ou sol
         if (wallHit || a.pos.y <= 0.04) {
           a.stuck = true;
           a.stuckAt = now;
@@ -2403,10 +2671,11 @@ export function mount(container, ctx) {
         <div class="br-controls-help">
           <span class="br-key"><strong>ZQSD</strong> Déplacements</span>
           <span class="br-key"><strong>Espace</strong> Sauter</span>
-          <span class="br-key"><strong>C</strong> Accroupir / Buissons</span>
+          <span class="br-key"><strong>C</strong> Accroupir</span>
           <span class="br-key"><strong>Clic G</strong> Arc</span>
-          <span class="br-key"><strong>T (maintenir)</strong> Bombe libre</span>
-          <span class="br-key"><strong>Y</strong> Changer couleur</span>
+          <span class="br-key"><strong>Clic D</strong> Viser / Zoom</span>
+          <span class="br-key"><strong>R</strong> Annuler tir</span>
+          <span class="br-key"><strong>T / Y</strong> Bombe libre</span>
         </div>
 
         ${isHost ? `
@@ -2415,11 +2684,11 @@ export function mount(container, ctx) {
           <div class="br-mode-row">
             <button type="button" class="br-mode-btn ${hostMode === "dm" ? "active" : ""}" data-mode="dm">
               <strong>🏹 Échauffement / Match à mort</strong>
-              <small>Réapparition auto (3s), plateformes hautes, vitres pare-flèches et tags libres.</small>
+              <small>Réapparition auto (3s), loots qui réapparaissent toutes les 25s, vitres et tags libres.</small>
             </button>
             <button type="button" class="br-mode-btn ${hostMode === "br" ? "active" : ""}" data-mode="br">
               <strong>🌪️ Battle Royale (2+ joueurs)</strong>
-              <small>Une vie, tempête qui rétrécit, mode Spectateur + relance instantanée à la fin.</small>
+              <small>Une vie, 7 loots uniques (🛡️ Shield, ⚡ Vitesse, 🔥 Dégâts x2), tempête et mode Spectateur.</small>
             </button>
           </div>
 
@@ -2441,7 +2710,7 @@ export function mount(container, ctx) {
           <div style="text-align:center; padding:30px 10px;">
             <div style="font-size:2.5rem; margin-bottom:10px;">🏹</div>
             <h3>En attente de l'hôte...</h3>
-            <p class="subtitle" style="margin-top:6px;">L'hôte prépare l'arène 3D (hauteurs, vitres pare-flèches et bombes de peinture).</p>
+            <p class="subtitle" style="margin-top:6px;">L'hôte prépare l'arène 3D (loots, hauteurs, vitres pare-flèches et visée zoom).</p>
           </div>
         `}
       </div>
