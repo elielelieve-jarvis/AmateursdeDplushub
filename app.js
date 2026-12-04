@@ -24,8 +24,6 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
-// --- CATALOGUE DES CARTOUCHES ---
-const GAMES_CATALOG = [
  // --- CATALOGUE DES CARTOUCHES ---
 const GAMES_CATALOG = [
   // === JOUABLES ===
