@@ -112,6 +112,8 @@ function computeWinner(roster) {
   return null;
 }
 
+let activeCleanup = null;
+
 export function mount(container, ctx) {
   let wordsPool = [...FALLBACK_WORDS];
   let availableCategories = [];
@@ -127,6 +129,8 @@ export function mount(container, ctx) {
   let latestState = null;
   let draftClue = "";
   let draftWhiteGuess = "";
+  let autoResolveTimer = null;
+  let autoResolvedKey = null;
 
   function syncCategories() {
     availableCategories = [...new Set(wordsPool.map((w) => w.category))];
@@ -174,6 +178,23 @@ export function mount(container, ctx) {
     const src = ctx.safeAvatar ? ctx.safeAvatar(avatar) : "";
     if (!src) return "";
     return `<img src="${src}" alt="" style="width:${size}px;height:${size}px;border-radius:10px;border:2px solid ${color};object-fit:cover;background:#0b0d18;flex-shrink:0;" />`;
+  }
+
+  // Logo avatar d'un votant affiché dans la case du suspect
+  function voterAvatarChip(voter, isLocked) {
+    const src = ctx.safeAvatar ? ctx.safeAvatar(voter.avatar) : "";
+    const borderCol = isLocked ? "#22c55e" : voter.color;
+    const statusTxt = isLocked ? "vote validé" : "en cours de choix";
+    const inner = src
+      ? `<img src="${src}" alt="${ctx.esc(voter.name)}" class="voter-av-img" />`
+      : `<span class="voter-av-fallback" style="background:${voter.color};">${ctx.esc(voter.name.slice(0, 2).toUpperCase())}</span>`;
+
+    return `
+      <span class="voter-av-chip ${isLocked ? "locked" : ""}" style="--v-col:${borderCol};" title="${ctx.esc(voter.name)} (${statusTxt})">
+        ${inner}
+        ${isLocked ? `<span class="voter-av-check">✓</span>` : ""}
+      </span>
+    `;
   }
 
   syncCategories();
@@ -310,21 +331,94 @@ export function mount(container, ctx) {
       .clue-tag small { color: #94a3b8; font-weight: 600; margin-right: 4px; font-size: 0.72rem; }
       .clue-empty { font-size: 0.78rem; color: #64748b; font-style: italic; }
 
-      /* Vote */
+      /* === VOTE LIVE VISUEL (AVATARS + COMPTEUR + VERT VALIDÉ) === */
       .vote-grid {
-        display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px;
+        display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 12px;
       }
       .vote-btn {
-        padding: 13px; border-radius: 13px; background: rgba(12, 15, 28, 0.92);
-        border: 2px solid rgba(255, 255, 255, 0.12); color: white;
-        text-align: left; display: flex; flex-direction: column; gap: 8px;
+        padding: 13px; border-radius: 14px; background: rgba(12, 15, 28, 0.94);
+        border: 2px solid rgba(255, 255, 255, 0.14); color: white;
+        text-align: left; display: flex; flex-direction: column; gap: 10px;
+        transition: border-color 0.15s, background 0.15s, box-shadow 0.15s, transform 0.12s;
       }
-      .vote-btn:hover:not(:disabled) { border-color: #fb5607; }
+      .vote-btn:hover:not(:disabled) { border-color: #fb5607; transform: translateY(-2px); }
       .vote-btn.voted {
-        border-color: #ff006e; background: rgba(255, 0, 110, 0.18);
-        box-shadow: 0 0 18px rgba(255, 0, 110, 0.35);
+        border-color: #ff006e; background: rgba(255, 0, 110, 0.14);
+        box-shadow: 0 0 18px rgba(255, 0, 110, 0.3);
       }
-      .vote-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+      /* Joueur ayant validé son vote -> apparaît en VERT */
+      .vote-btn.player-validated {
+        border-color: #22c55e;
+        background: linear-gradient(155deg, rgba(34, 197, 94, 0.2), rgba(10, 22, 18, 0.94));
+        box-shadow: 0 0 20px rgba(34, 197, 94, 0.28);
+      }
+      .vote-btn.player-validated.voted {
+        border-color: #22c55e;
+        box-shadow: 0 0 0 2px rgba(255, 0, 110, 0.75), 0 0 22px rgba(34, 197, 94, 0.35);
+      }
+      .vote-btn:disabled { cursor: default; opacity: 0.92; }
+
+      .vote-state-pill {
+        font-size: 0.7rem; font-weight: 800; padding: 3px 8px; border-radius: 99px; flex-shrink: 0;
+        background: rgba(255, 255, 255, 0.07); color: #94a3b8; border: 1px solid rgba(255, 255, 255, 0.14);
+      }
+      .vote-state-pill.ready {
+        background: rgba(34, 197, 94, 0.22); color: #4ade80; border-color: #22c55e;
+      }
+      .vote-state-pill.picking {
+        background: rgba(250, 204, 21, 0.16); color: #facc15; border-color: rgba(250, 204, 21, 0.5);
+      }
+
+      /* Zone des votes reçus (compteur + avatars des votants) */
+      .voters-tray {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+        padding: 8px 10px; border-radius: 10px;
+        background: rgba(4, 7, 16, 0.72); border: 1px solid rgba(255, 255, 255, 0.1);
+        min-height: 44px;
+      }
+      .voters-tray.has-votes {
+        background: rgba(255, 0, 110, 0.1); border-color: rgba(255, 0, 110, 0.38);
+      }
+      .voters-avatars { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+      .vote-count-badge {
+        font-size: 0.78rem; font-weight: 900; padding: 3px 9px; border-radius: 99px;
+        background: rgba(255, 255, 255, 0.08); color: #94a3b8; white-space: nowrap;
+      }
+      .vote-count-badge.hot {
+        background: #ff006e; color: #ffffff; box-shadow: 0 0 12px rgba(255, 0, 110, 0.55);
+      }
+
+      .voter-av-chip {
+        position: relative; width: 32px; height: 32px; border-radius: 50%;
+        border: 2px solid var(--v-col, #00d4ff); display: inline-flex;
+        align-items: center; justify-content: center; background: #0b0d18;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+      }
+      .voter-av-chip.locked {
+        border-color: #22c55e; box-shadow: 0 0 10px rgba(34, 197, 94, 0.65);
+      }
+      .voter-av-img {
+        width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block;
+      }
+      .voter-av-fallback {
+        width: 100%; height: 100%; border-radius: 50%; display: flex; align-items: center;
+        justify-content: center; font-size: 0.68rem; font-weight: 900; color: #fff;
+      }
+      .voter-av-check {
+        position: absolute; bottom: -3px; right: -3px; width: 14px; height: 14px;
+        border-radius: 50%; background: #22c55e; color: #052e16;
+        font-size: 0.62rem; font-weight: 900; display: flex; align-items: center; justify-content: center;
+        border: 1.5px solid #090b14;
+      }
+
+      .vote-confirm-bar {
+        display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+        padding: 12px 14px; border-radius: 12px;
+        background: rgba(15, 23, 42, 0.85); border: 1.5px solid rgba(255, 255, 255, 0.16);
+      }
+      .vote-confirm-bar.confirmed {
+        background: rgba(34, 197, 94, 0.14); border-color: #22c55e;
+      }
 
       /* Boîte Mr. White */
       .white-guess-box {
@@ -423,6 +517,9 @@ export function mount(container, ctx) {
       }
     }
 
+    autoResolvedKey = null;
+    clearTimeout(autoResolveTimer);
+
     await ctx.setData("", {
       roundId: Date.now(),
       phase: "playing",
@@ -436,6 +533,7 @@ export function mount(container, ctx) {
       completedFullRound: false,
       clues: null,
       votes: null,
+      voteLocked: null,
       lastEliminated: null,
       guessingWhiteId: null,
       lastMrWhiteAttempt: null,
@@ -499,13 +597,15 @@ export function mount(container, ctx) {
   }
 
   async function resolveVotes() {
-    if (!ctx.isHost() || !latestState) return;
+    if (!ctx.isHost() || !latestState || latestState.phase !== "voting") return;
+    clearTimeout(autoResolveTimer);
+
     const roster = latestState.roster || {};
     const votes = latestState.votes || {};
 
     const tally = {};
-    Object.values(votes).forEach((targetId) => {
-      if (roster[targetId]?.alive) {
+    Object.entries(votes).forEach(([voterId, targetId]) => {
+      if (roster[voterId]?.alive && roster[targetId]?.alive) {
         tally[targetId] = (tally[targetId] || 0) + 1;
       }
     });
@@ -524,6 +624,7 @@ export function mount(container, ctx) {
     if (eliminatedId && updatedRoster[eliminatedId]?.role === "white") {
       await ctx.updateData("", {
         roster: updatedRoster,
+        voteLocked: null,
         lastEliminated: eliminatedId,
         guessingWhiteId: eliminatedId,
         lastMrWhiteAttempt: null,
@@ -535,6 +636,7 @@ export function mount(container, ctx) {
     const winner = computeWinner(updatedRoster);
     await ctx.updateData("", {
       roster: updatedRoster,
+      voteLocked: null,
       lastEliminated: eliminatedId,
       guessingWhiteId: null,
       lastMrWhiteAttempt: null,
@@ -849,7 +951,8 @@ export function mount(container, ctx) {
 
       root.querySelector("#imp-skip-turn")?.addEventListener("click", skipCurrentTurn);
       root.querySelector("#imp-go-vote")?.addEventListener("click", () => {
-        ctx.updateData("", { phase: "voting", votes: null });
+        autoResolvedKey = null;
+        ctx.updateData("", { phase: "voting", votes: null, voteLocked: null });
       });
       root.querySelector("#imp-abort")?.addEventListener("click", () => {
         ctx.setData("", { phase: "setup" });
@@ -857,51 +960,124 @@ export function mount(container, ctx) {
       return;
     }
 
-    // PHASE 3 : VOTE SYNCHRONE
+    // PHASE 3 : VOTE LIVE VISUEL (AVATARS + COMPTEUR + VERT VALIDÉ + PASSAGE AUTO)
     if (state.phase === "voting") {
       const votes = state.votes || {};
+      const voteLocked = state.voteLocked || {};
       const myVote = votes[ctx.myId] || null;
-      const canVote = me && me.alive;
-      const totalVotes = Object.keys(votes).filter((vid) => roster[vid]?.alive).length;
-      const allVoted = totalVotes >= alivePlayers.length;
+      const myLocked = Boolean(voteLocked[ctx.myId] && myVote);
+      const canVote = Boolean(me && me.alive);
+
+      // Recense qui vote pour qui (uniquement parmi les joueurs en vie)
+      const votersByTarget = {};
+      alivePlayers.forEach((p) => { votersByTarget[p.id] = []; });
+      alivePlayers.forEach((voter) => {
+        const tgt = votes[voter.id];
+        if (tgt && votersByTarget[tgt]) {
+          votersByTarget[tgt].push(voter);
+        }
+      });
+
+      const validatedCount = alivePlayers.filter((p) => Boolean(voteLocked[p.id] && votes[p.id])).length;
+      const allValidated = alivePlayers.length > 0 && validatedCount >= alivePlayers.length;
+      const myTargetPlayer = myVote ? roster[myVote] : null;
 
       root.innerHTML = `
         <div class="card imp-box">
           <div class="panel-header">
             <h3>🗳️ Qui sort du groupe ?</h3>
-            <span class="role-badge">${totalVotes} / ${alivePlayers.length} ont voté</span>
+            <span class="role-badge" style="${allValidated ? "background:rgba(34,197,94,0.25);color:#4ade80;border-color:#22c55e;" : ""}">
+              ✅ ${validatedCount} / ${alivePlayers.length} validés
+            </span>
           </div>
-          <p class="hint">${canVote ? "Relis les indices de chacun et clique sur ton suspect." : "Tu es éliminé ou spectateur, attends le verdict."}</p>
+
+          <p class="hint">
+            ${canVote
+              ? (myLocked
+                  ? "Ton vote est validé (en vert) ! Passage automatique dès que tout le monde est en vert."
+                  : "Clique sur un suspect (ton logo apparaît dans sa case en direct), puis valide ton vote pour passer en vert.")
+              : "Tu es éliminé ou spectateur, observe les votes en direct."}
+          </p>
 
           <div class="vote-grid">
             ${alivePlayers.map((p) => {
               const isSelected = myVote === p.id;
               const isSelf = p.id === ctx.myId;
-              const hasVotedTag = votes[p.id] ? "✅ a voté" : "⏳ réfléchit...";
+              const isPlayerValidated = Boolean(voteLocked[p.id] && votes[p.id]);
+              const isPlayerPicking = Boolean(votes[p.id] && !voteLocked[p.id]);
+
+              const votersForMe = votersByTarget[p.id] || [];
+              const vCount = votersForMe.length;
               const clues = getCluesList(state, p.id);
               const cluesHTML = clues.length > 0
                 ? clues.map((c) => `<span class="clue-tag"><small>T${c.round}</small>${ctx.esc(c.word)}</span>`).join("")
                 : `<span class="clue-empty">Aucun mot</span>`;
 
+              const statusPill = isPlayerValidated
+                ? `<span class="vote-state-pill ready">✅ Validé</span>`
+                : (isPlayerPicking
+                    ? `<span class="vote-state-pill picking">🎯 Hésite</span>`
+                    : `<span class="vote-state-pill">⏳ En attente</span>`);
+
+              const votersAvatarsHTML = vCount > 0
+                ? votersForMe.map((v) => voterAvatarChip(v, Boolean(voteLocked[v.id]))).join("")
+                : `<span style="font-size:0.74rem;color:#64748b;">Aucun vote</span>`;
+
               return `
-                <button type="button" class="vote-btn ${isSelected ? "voted" : ""}" data-target="${p.id}" ${(!canVote || isSelf) ? "disabled" : ""}>
+                <button
+                  type="button"
+                  class="vote-btn ${isSelected ? "voted" : ""} ${isPlayerValidated ? "player-validated" : ""}"
+                  data-target="${p.id}"
+                  ${(!canVote || isSelf || myLocked) ? "disabled" : ""}
+                >
                   <div class="pb-head" style="width:100%;">
                     <div class="pb-identity">
-                      ${avatarMarkup(p.avatar, p.color, 34)}
-                      <span class="pb-name" style="color:${p.color};">${ctx.esc(p.name)}</span>
+                      ${avatarMarkup(p.avatar, isPlayerValidated ? "#22c55e" : p.color, 34)}
+                      <span class="pb-name" style="color:${isPlayerValidated ? "#4ade80" : p.color};">
+                        ${ctx.esc(p.name)}${isSelf ? " <small style='color:#94a3b8'>(toi)</small>" : ""}
+                      </span>
                     </div>
-                    <small style="color:#94a3b8; font-weight:600;">${isSelf ? "(toi)" : hasVotedTag}</small>
+                    ${statusPill}
                   </div>
+
                   <div class="clues-list">${cluesHTML}</div>
+
+                  <div class="voters-tray ${vCount > 0 ? "has-votes" : ""}">
+                    <div class="voters-avatars">${votersAvatarsHTML}</div>
+                    <span class="vote-count-badge ${vCount > 0 ? "hot" : ""}">
+                      🗳️ ${vCount} vote${vCount > 1 ? "s" : ""}
+                    </span>
+                  </div>
                 </button>
               `;
             }).join("")}
           </div>
 
+          ${canVote ? `
+            <div class="vote-confirm-bar ${myLocked ? "confirmed" : ""}">
+              <div style="font-size:0.88rem; font-weight:700;">
+                ${myLocked
+                  ? `<span style="color:#4ade80;">✅ Vote validé contre <strong style="color:${myTargetPlayer?.color || "#fff"};">${ctx.esc(myTargetPlayer?.name || "")}</strong></span>`
+                  : (myTargetPlayer
+                      ? `Cible sélectionnée : <strong style="color:${myTargetPlayer.color};">${ctx.esc(myTargetPlayer.name)}</strong>`
+                      : `<span style="color:#94a3b8;">Sélectionne un suspect ci-dessus pour pouvoir valider</span>`)}
+              </div>
+              <div class="imp-row" style="gap:8px;">
+                ${myLocked ? `
+                  <button type="button" id="imp-unlock-vote" class="btn-ghost btn-mini" ${allValidated ? "disabled" : ""}>↩ Modifier mon vote</button>
+                ` : `
+                  <button type="button" id="imp-lock-vote" class="btn-primary" style="padding:9px 18px; background:linear-gradient(135deg,#22c55e,#10b981);" ${myVote ? "" : "disabled"}>
+                    ✅ VALIDER MON VOTE
+                  </button>
+                `}
+              </div>
+            </div>
+          ` : ""}
+
           ${isHost ? `
-            <div class="imp-row" style="margin-top:6px;">
-              <button type="button" id="imp-close-vote" class="btn-primary" style="flex:1; ${allVoted ? "background:linear-gradient(135deg,#10b981,#00d4ff);" : ""}">
-                ${allVoted ? "✅ TOUT LE MONDE A VOTÉ — RÉVÉLER" : "CLÔTURER ET RÉVÉLER LES VOTES"}
+            <div class="imp-row" style="margin-top:4px;">
+              <button type="button" id="imp-close-vote" class="btn-ghost" style="flex:1; ${allValidated ? "border-color:#22c55e;color:#4ade80;" : ""}">
+                ${allValidated ? "✅ Tout le monde est en vert — dépouillement..." : "⚡ Forcer le passage à la suite (si AFK)"}
               </button>
               <button type="button" id="imp-back-clues" class="btn-ghost">↩ Faire un tour de plus</button>
             </div>
@@ -911,13 +1087,38 @@ export function mount(container, ctx) {
 
       root.querySelectorAll(".vote-btn[data-target]").forEach((btn) => {
         btn.addEventListener("click", () => {
+          if (!canVote || myLocked) return;
           ctx.setData(`votes/${ctx.myId}`, btn.dataset.target);
         });
       });
+
+      root.querySelector("#imp-lock-vote")?.addEventListener("click", () => {
+        if (!canVote || !myVote) return;
+        ctx.setData(`voteLocked/${ctx.myId}`, true);
+      });
+
+      root.querySelector("#imp-unlock-vote")?.addEventListener("click", () => {
+        if (!canVote || allValidated) return;
+        ctx.setData(`voteLocked/${ctx.myId}`, null);
+      });
+
       root.querySelector("#imp-close-vote")?.addEventListener("click", resolveVotes);
       root.querySelector("#imp-back-clues")?.addEventListener("click", () => {
-        ctx.updateData("", { phase: "playing", votes: null });
+        clearTimeout(autoResolveTimer);
+        ctx.updateData("", { phase: "playing", votes: null, voteLocked: null });
       });
+
+      // Passage automatique dès que tout le monde est en vert !
+      if (isHost && allValidated) {
+        const voteKey = `${state.roundId}_${state.roundNumber}_${alivePlayers.length}`;
+        if (autoResolvedKey !== voteKey) {
+          autoResolvedKey = voteKey;
+          clearTimeout(autoResolveTimer);
+          autoResolveTimer = setTimeout(() => {
+            if (latestState?.phase === "voting") resolveVotes();
+          }, 550);
+        }
+      }
       return;
     }
 
@@ -1070,12 +1271,14 @@ export function mount(container, ctx) {
         ctx.setData("", { phase: "setup" });
       });
       root.querySelector("#imp-continue")?.addEventListener("click", () => {
+        autoResolvedKey = null;
         ctx.updateData("", {
           phase: "playing",
           turnCursor: 0,
           roundNumber: (state.roundNumber || 1) + 1,
           completedFullRound: false,
           votes: null,
+          voteLocked: null,
           lastEliminated: null,
           lastMrWhiteAttempt: null
         });
@@ -1098,11 +1301,25 @@ export function mount(container, ctx) {
       wordRevealed = false;
       draftClue = "";
       draftWhiteGuess = "";
+      autoResolvedKey = null;
+      clearTimeout(autoResolveTimer);
+    }
+    if (data?.phase !== "voting") {
+      clearTimeout(autoResolveTimer);
     }
     render();
   });
 
+  activeCleanup = () => {
+    clearTimeout(autoResolveTimer);
+  };
+
   loadSheetWords();
 }
 
-export function unmount() {}
+export function unmount() {
+  if (activeCleanup) {
+    activeCleanup();
+    activeCleanup = null;
+  }
+}
