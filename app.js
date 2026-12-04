@@ -111,7 +111,7 @@ const GAMES_CATALOG = [
     title: "Échecs (Chess)",
     icon: "♟️",
     desc: "Duels d'échecs en ligne avec pendule, coups légaux et classement Elo de la soirée.",
-    ready: false,
+    ready: true,
     scoreMeta: { unit: "victoires", mode: "high" }
   }
 ];
