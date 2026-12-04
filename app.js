@@ -77,7 +77,7 @@ const GAMES_CATALOG = [
     title: "Géographie Games",
     icon: "🌍",
     desc: "Capitales, drapeaux, cartes & duels géographiques chronométrés.",
-    ready: false,
+    ready: true,
     scoreMeta: { unit: "pts", mode: "high" }
   },
   {
