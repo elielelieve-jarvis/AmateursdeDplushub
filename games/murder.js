@@ -11,8 +11,8 @@ const GRAVITY = 28;
 const JUMP_VEL = 7.6;
 
 const CLUES_FOR_GUN = 5;
-const KNIFE_RANGE = 2.65;
-const KNIFE_SLASH_CD = 1100;
+const KNIFE_RANGE = 2.75;
+const KNIFE_SLASH_CD = 1050;
 const KNIFE_THROW_CD = 6500;
 const GUN_RELOAD_MS = 2200;
 const BLACKOUT_DUR_MS = 8000;
@@ -41,12 +41,12 @@ const MAPS_META = {
     name: "Manoir Maudit",
     desc: "Grand hall, bibliothèque, salle à manger, cuisine & couloirs sombres à la bougie.",
     bounds: { minX: -21.2, maxX: 21.2, minZ: -15.2, maxZ: 15.2 },
-    sky: 0x05060c,
-    fogCol: 0x070912,
-    fogNear: 5,
-    fogFar: 28,
-    ambientCol: 0x3b4468,
-    ambientInt: 0.42
+    sky: 0x070912,
+    fogCol: 0x090c18,
+    fogNear: 7,
+    fogFar: 34,
+    ambientCol: 0x56648f,
+    ambientInt: 0.78
   },
   subway: {
     id: "subway",
@@ -54,16 +54,16 @@ const MAPS_META = {
     name: "Station Fantôme",
     desc: "Quai de métro abandonné, rame traversable, guichets & néons grésillants.",
     bounds: { minX: -22.2, maxX: 22.2, minZ: -13.2, maxZ: 13.2 },
-    sky: 0x03080e,
-    fogCol: 0x050e16,
-    fogNear: 5,
-    fogFar: 30,
-    ambientCol: 0x2d5466,
-    ambientInt: 0.44
+    sky: 0x050c14,
+    fogCol: 0x07131e,
+    fogNear: 7,
+    fogFar: 36,
+    ambientCol: 0x45758a,
+    ambientInt: 0.80
   }
 };
 
-// --- TEXTURES PROCÉDURALES CANVAS (BOIS, DAMIER, CARRELAGE) ---
+// --- TEXTURES PROCÉDURALES CANVAS ---
 function makePatternTexture(type) {
   const c = document.createElement("canvas");
   c.width = 256; c.height = 256;
@@ -72,40 +72,40 @@ function makePatternTexture(type) {
   if (type === "checker") {
     for (let y = 0; y < 4; y++) {
       for (let x = 0; x < 4; x++) {
-        g.fillStyle = (x + y) % 2 === 0 ? "#2a2d3a" : "#151722";
+        g.fillStyle = (x + y) % 2 === 0 ? "#34394a" : "#1a1d2a";
         g.fillRect(x * 64, y * 64, 64, 64);
       }
     }
   } else if (type === "wood") {
-    g.fillStyle = "#3b2316";
+    g.fillStyle = "#4c2e1d";
     g.fillRect(0, 0, 256, 256);
     for (let y = 0; y < 256; y += 32) {
-      g.fillStyle = y % 64 === 0 ? "#472b1c" : "#341e12";
+      g.fillStyle = y % 64 === 0 ? "#5a3723" : "#422718";
       g.fillRect(0, y, 256, 30);
       g.fillStyle = "rgba(0,0,0,0.35)";
       g.fillRect(0, y + 30, 256, 2);
     }
   } else if (type === "wallpaper") {
-    g.fillStyle = "#241928";
-    g.fillRect(0, 0, 256, 256);
     g.fillStyle = "#2f2136";
+    g.fillRect(0, 0, 256, 256);
+    g.fillStyle = "#3c2a45";
     for (let x = 0; x < 256; x += 24) g.fillRect(x, 0, 10, 256);
-    g.fillStyle = "#19111d";
+    g.fillStyle = "#201626";
     g.fillRect(0, 210, 256, 46);
   } else if (type === "tile") {
-    g.fillStyle = "#1d2a34";
+    g.fillStyle = "#243644";
     g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = "#0e1720";
+    g.strokeStyle = "#101b24";
     g.lineWidth = 3;
     for (let i = 0; i <= 256; i += 32) {
       g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke();
       g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke();
     }
   } else {
-    g.fillStyle = "#242b33";
+    g.fillStyle = "#2b343e";
     g.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 600; i++) {
-      g.fillStyle = Math.random() < 0.5 ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.06)";
+      g.fillStyle = Math.random() < 0.5 ? "rgba(255,255,255,0.035)" : "rgba(0,0,0,0.06)";
       g.fillRect(Math.random() * 256, Math.random() * 256, 6, 6);
     }
   }
@@ -117,19 +117,21 @@ function makePatternTexture(type) {
   return tex;
 }
 
-// --- CONSTRUCTION DES 2 MAPS 3D + COLLIDERS + GRAPH BOTS ---
+// --- CONSTRUCTION DES 2 MAPS 3D (ZÉRO MUR INVISIBLE) ---
 function buildMurderMap(scene, mapId) {
   const colliders = [];
   const worldMeshes = [];
   const roomLights = [];
   const flickeringLights = [];
 
-  function addBox(x, y, z, w, h, d, mat, solid = true) {
+  const frameMat = new THREE.MeshLambertMaterial({ color: mapId === "subway" ? 0x64748b : 0x7c4a24 });
+
+  function addBox(x, y, z, w, h, d, mat, solid = true, shootable = solid) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     mesh.position.set(x, y, z);
     scene.add(mesh);
+    if (shootable) worldMeshes.push(mesh);
     if (solid) {
-      worldMeshes.push(mesh);
       colliders.push({
         minX: x - w / 2, maxX: x + w / 2,
         minY: y - h / 2, maxY: y + h / 2,
@@ -139,8 +141,8 @@ function buildMurderMap(scene, mapId) {
     return mesh;
   }
 
-  // Mur avec une ouverture de porte propre
-  function addWallX(z, x1, x2, h, mat, doorCenter = null, doorW = 3.2) {
+  // Mur avec ouverture de porte propre : le linteau du haut N'EST PAS dans les colliders 2D !
+  function addWallX(z, x1, x2, h, mat, doorCenter = null, doorW = 3.6) {
     const thick = 0.5;
     if (doorCenter === null) {
       addBox((x1 + x2) / 2, h / 2, z, x2 - x1, h, thick, mat, true);
@@ -150,10 +152,19 @@ function buildMurderMap(scene, mapId) {
     const d2 = doorCenter + doorW / 2;
     if (d1 > x1 + 0.1) addBox((x1 + d1) / 2, h / 2, z, d1 - x1, h, thick, mat, true);
     if (x2 > d2 + 0.1) addBox((d2 + x2) / 2, h / 2, z, x2 - d2, h, thick, mat, true);
-    addBox(doorCenter, h - 0.55, z, doorW, 1.1, thick, mat, true);
+
+    // Linteau au-dessus de la porte (visuel + arrête les balles hautes, mais jamais de collision joueur !)
+    const doorH = Math.min(2.65, h - 0.35);
+    const lintelH = Math.max(0.25, h - doorH);
+    addBox(doorCenter, doorH + lintelH / 2, z, doorW, lintelH, thick, mat, false, true);
+
+    // Encadrement visuel de porte pour repérer les passages immédiatement
+    addBox(d1 + 0.08, doorH / 2, z, 0.16, doorH, thick + 0.12, frameMat, false, false);
+    addBox(d2 - 0.08, doorH / 2, z, 0.16, doorH, thick + 0.12, frameMat, false, false);
+    addBox(doorCenter, doorH, z, doorW, 0.16, thick + 0.14, frameMat, false, false);
   }
 
-  function addWallZ(x, z1, z2, h, mat, doorCenter = null, doorW = 3.2) {
+  function addWallZ(x, z1, z2, h, mat, doorCenter = null, doorW = 3.6) {
     const thick = 0.5;
     if (doorCenter === null) {
       addBox(x, h / 2, (z1 + z2) / 2, thick, h, z2 - z1, mat, true);
@@ -163,17 +174,24 @@ function buildMurderMap(scene, mapId) {
     const d2 = doorCenter + doorW / 2;
     if (d1 > z1 + 0.1) addBox(x, h / 2, (z1 + d1) / 2, thick, h, d1 - z1, mat, true);
     if (z2 > d2 + 0.1) addBox(x, h / 2, (d2 + z2) / 2, thick, h, z2 - d2, mat, true);
-    addBox(x, h - 0.55, doorCenter, thick, 1.1, doorW, mat, true);
+
+    const doorH = Math.min(2.65, h - 0.35);
+    const lintelH = Math.max(0.25, h - doorH);
+    addBox(x, doorH + lintelH / 2, doorCenter, thick, lintelH, doorW, mat, false, true);
+
+    addBox(x, doorH / 2, d1 + 0.08, thick + 0.12, doorH, 0.16, frameMat, false, false);
+    addBox(x, doorH / 2, d2 - 0.08, thick + 0.12, doorH, 0.16, frameMat, false, false);
+    addBox(x, doorH, doorCenter, thick + 0.14, 0.16, doorW, frameMat, false, false);
   }
 
   function addLamp(x, y, z, color, intensity, dist, flicker = false) {
     const bulb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.18, 8, 8),
+      new THREE.SphereGeometry(0.2, 8, 8),
       new THREE.MeshBasicMaterial({ color })
     );
     bulb.position.set(x, y, z);
     scene.add(bulb);
-    const pt = new THREE.PointLight(color, intensity, dist, 1.6);
+    const pt = new THREE.PointLight(color, intensity, dist, 1.35);
     pt.position.set(x, y - 0.25, z);
     scene.add(pt);
     const entry = { light: pt, bulb, baseInt: intensity, baseCol: color, flicker };
@@ -199,46 +217,45 @@ function buildMurderMap(scene, mapId) {
     scene.add(floor);
 
     const ceilMat = new THREE.MeshLambertMaterial({ color: 0x101822 });
-    addBox(0, H, 0, 46, 0.4, 28, ceilMat, false);
+    addBox(0, H, 0, 46, 0.4, 28, ceilMat, false, false);
 
     const tileTex = makePatternTexture("tile");
     tileTex.repeat.set(10, 2);
     const wallMat = new THREE.MeshLambertMaterial({ map: tileTex });
-    const darkMetal = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-    const trainMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const darkMetal = new THREE.MeshLambertMaterial({ color: 0x283548 });
+    const trainMat = new THREE.MeshLambertMaterial({ color: 0x3b4c63 });
     const yellowLine = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
     const seatMat = new THREE.MeshLambertMaterial({ color: 0x991b1b });
 
-    // Enceinte extérieure (46x28)
+    // Enceinte extérieure
     addWallX(-14, -23, 23, H, wallMat);
     addWallX(14, -23, 23, H, wallMat);
     addWallZ(-23, -14, 14, H, wallMat);
     addWallZ(23, -14, 14, H, wallMat);
 
-    // Couloir nord (guichets / maintenance) avec 3 ouvertures
-    addWallX(-7.5, -23, -8, H, wallMat, -15.5, 3.4);
+    // Couloir nord (guichets / maintenance)
+    addWallX(-7.5, -23, -8, H, wallMat, -15.5, 3.6);
     addWallX(-7.5, -8, 8, H, wallMat, 0, 3.8);
-    addWallX(-7.5, 8, 23, H, wallMat, 15.5, 3.4);
-    addWallZ(-8, -14, -7.5, H, wallMat, -10.8, 2.8);
-    addWallZ(8, -14, -7.5, H, wallMat, -10.8, 2.8);
+    addWallX(-7.5, 8, 23, H, wallMat, 15.5, 3.6);
+    addWallZ(-8, -14, -7.5, H, wallMat, -10.8, 3.0);
+    addWallZ(8, -14, -7.5, H, wallMat, -10.8, 3.0);
 
     // Couloir sud (local technique / vestiaires)
-    addWallX(7.5, -23, -8, H, wallMat, -15.5, 3.4);
+    addWallX(7.5, -23, -8, H, wallMat, -15.5, 3.6);
     addWallX(7.5, -8, 8, H, wallMat, 0, 3.8);
-    addWallX(7.5, 8, 23, H, wallMat, 15.5, 3.4);
-    addWallZ(-8, 7.5, 14, H, wallMat, 10.8, 2.8);
-    addWallZ(8, 7.5, 14, H, wallMat, 10.8, 2.8);
+    addWallX(7.5, 8, 23, H, wallMat, 15.5, 3.6);
+    addWallZ(-8, 7.5, 14, H, wallMat, 10.8, 3.0);
+    addWallZ(8, 7.5, 14, H, wallMat, 10.8, 3.0);
 
-    // Bandes jaunes de sécurité sur le quai
-    addBox(0, 0.02, -3.1, 40, 0.03, 0.22, yellowLine, false);
-    addBox(0, 0.02, 3.1, 40, 0.03, 0.22, yellowLine, false);
+    // Bandes jaunes de sécurité
+    addBox(0, 0.02, -3.1, 40, 0.03, 0.22, yellowLine, false, false);
+    addBox(0, 0.02, 3.1, 40, 0.03, 0.22, yellowLine, false, false);
 
-    // Rame de métro centrale traversable (3 portes de chaque côté !)
+    // Rame de métro centrale traversable (3 portes par côté + 2 bouts ouverts)
     const tZ = 2.0;
-    addBox(0, 2.95, 0, 24, 0.28, 4.2, trainMat, false); // Toit de la rame
-    addWallZ(-12, -tZ, tZ, 2.85, trainMat, 0, 2.2); // Bout gauche ouvert
-    addWallZ(12, -tZ, tZ, 2.85, trainMat, 0, 2.2);  // Bout droit ouvert
-    // Côtés de la rame découpés en segments (3 portes ouvertes à x = -7, 0, +7)
+    addBox(0, 2.95, 0, 24, 0.28, 4.2, trainMat, false, false);
+    addWallZ(-12, -tZ, tZ, 2.85, trainMat, 0, 2.4);
+    addWallZ(12, -tZ, tZ, 2.85, trainMat, 0, 2.4);
     for (const sideZ of [-tZ, tZ]) {
       addBox(-10.2, 1.4, sideZ, 3.2, 2.8, 0.35, trainMat, true);
       addBox(-3.5, 1.4, sideZ, 3.6, 2.8, 0.35, trainMat, true);
@@ -246,58 +263,58 @@ function buildMurderMap(scene, mapId) {
       addBox(10.2, 1.4, sideZ, 3.2, 2.8, 0.35, trainMat, true);
     }
 
-    // Piliers de quai & bancs
+    // Piliers & mobilier (dégagés des waypoints & spawns)
     for (const px of [-16, -6, 6, 16]) {
       addBox(px, H / 2, -5.2, 0.85, H, 0.85, darkMetal, true);
       addBox(px, H / 2, 5.2, 0.85, H, 0.85, darkMetal, true);
     }
-    addBox(0, 0.55, -10.8, 4.2, 1.1, 1.2, darkMetal, true); // Guichet central
-    addBox(-16, 0.5, 11.2, 3.2, 0.9, 1.0, seatMat, true);
-    addBox(16, 0.5, -11.2, 3.2, 0.9, 1.0, seatMat, true);
+    addBox(0, 0.55, -12.2, 4.0, 1.1, 1.0, darkMetal, true);
+    addBox(-16, 0.5, 12.6, 3.0, 0.9, 0.9, seatMat, true);
+    addBox(16, 0.5, -12.6, 3.0, 0.9, 0.9, seatMat, true);
 
-    // Néons froids (certains grésillent)
-    addLamp(0, 2.7, 0, 0x38bdf8, 1.6, 15, true);
-    addLamp(-8, 2.7, 0, 0x7dd3fc, 1.4, 14, false);
-    addLamp(8, 2.7, 0, 0x7dd3fc, 1.4, 14, true);
-    addLamp(-15.5, 4.0, -4.8, 0x94a3b8, 1.5, 16, false);
-    addLamp(15.5, 4.0, 4.8, 0x94a3b8, 1.5, 16, true);
-    addLamp(0, 4.0, -10.8, 0x38bdf8, 1.4, 15, false);
-    addLamp(0, 4.0, 10.8, 0x22c55e, 1.2, 15, true);
-    addLamp(-15.5, 4.0, -10.8, 0xf59e0b, 1.2, 14, false);
-    addLamp(15.5, 4.0, 10.8, 0xef4444, 1.1, 14, true);
+    // Néons froids (intensité calibrée r165)
+    addLamp(0, 2.7, 0, 0x38bdf8, 12, 22, true);
+    addLamp(-8, 2.7, 0, 0x7dd3fc, 10, 20, false);
+    addLamp(8, 2.7, 0, 0x7dd3fc, 10, 20, true);
+    addLamp(-15.5, 4.0, -4.5, 0xbae6fd, 12, 24, false);
+    addLamp(15.5, 4.0, 4.5, 0xbae6fd, 12, 24, true);
+    addLamp(0, 4.0, -10.5, 0x38bdf8, 11, 22, false);
+    addLamp(0, 4.0, 10.5, 0x4ade80, 10, 22, true);
+    addLamp(-15.5, 4.0, -10.5, 0xfbbf24, 10, 20, false);
+    addLamp(15.5, 4.0, 10.5, 0xf87171, 9, 20, true);
 
     spawns.push(
-      { x: -18, z: -10.5 }, { x: 0, z: -12.2 }, { x: 18, z: -10.5 },
-      { x: -18, z: 10.5 },  { x: 0, z: 10.8 },  { x: 18, z: 10.5 },
-      { x: -18, z: 0 },     { x: 18, z: 0 },    { x: -8, z: 4.5 }, { x: 8, z: -4.5 }
+      { x: -19, z: -10.5 }, { x: 0, z: -9.5 },  { x: 19, z: -10.5 },
+      { x: -19, z: 10.0 },  { x: 0, z: 10.8 },  { x: 19, z: 10.5 },
+      { x: -18, z: 0 },     { x: 18, z: 0 },    { x: -8, z: 4.0 }, { x: 8, z: -4.0 }
     );
 
     clueSpots.push(
-      { x: -19, z: -11.5 }, { x: -3, z: -12.3 }, { x: 19, z: -11.5 },
-      { x: -19, z: 11.5 },  { x: 3, z: 12.0 },   { x: 19, z: 11.5 },
+      { x: -19, z: -11.5 }, { x: -3, z: -10.2 }, { x: 19, z: -11.5 },
+      { x: -19, z: 10.5 },  { x: 3, z: 12.0 },   { x: 19, z: 11.5 },
       { x: -7, z: 0 },      { x: 7, z: 0 },      { x: 0, z: 0 },
-      { x: -19, z: 3.5 },   { x: 19, z: -3.5 },  { x: -11, z: -5.2 },
-      { x: 11, z: 5.2 },    { x: -12, z: 11.0 }, { x: 12, z: -11.0 }
+      { x: -19, z: 3.5 },   { x: 19, z: -3.5 },  { x: -11, z: -4.2 },
+      { x: 11, z: 4.2 },    { x: -12, z: 10.5 }, { x: 12, z: -10.5 }
     );
 
     const wDef = [
-      ["nw", -15.5, -10.8, ["nc", "qn_w"]],
-      ["nc", 0, -10.8, ["nw", "ne", "qn_c"]],
-      ["ne", 15.5, -10.8, ["nc", "qn_e"]],
-      ["qn_w", -15.5, -4.6, ["nw", "w_end", "qn_c"]],
-      ["qn_c", 0, -4.6, ["nc", "qn_w", "qn_e", "tr_c"]],
-      ["qn_e", 15.5, -4.6, ["ne", "e_end", "qn_c"]],
+      ["nw", -15.5, -10.2, ["nc", "qn_w"]],
+      ["nc", 0, -9.8, ["nw", "ne", "qn_c"]],
+      ["ne", 15.5, -10.2, ["nc", "qn_e"]],
+      ["qn_w", -14.2, -3.8, ["nw", "w_end", "qn_c"]],
+      ["qn_c", 0, -3.8, ["nc", "qn_w", "qn_e", "tr_c"]],
+      ["qn_e", 14.2, -3.8, ["ne", "e_end", "qn_c"]],
       ["w_end", -17.5, 0, ["qn_w", "qs_w", "tr_w"]],
       ["tr_w", -7, 0, ["w_end", "tr_c", "qn_w", "qs_w"]],
       ["tr_c", 0, 0, ["tr_w", "tr_e", "qn_c", "qs_c"]],
       ["tr_e", 7, 0, ["tr_c", "e_end", "qn_e", "qs_e"]],
       ["e_end", 17.5, 0, ["qn_e", "qs_e", "tr_e"]],
-      ["qs_w", -15.5, 4.6, ["sw", "w_end", "qs_c"]],
-      ["qs_c", 0, 4.6, ["sc", "qs_w", "qs_e", "tr_c"]],
-      ["qs_e", 15.5, 4.6, ["se", "e_end", "qs_c"]],
-      ["sw", -15.5, 10.8, ["sc", "qs_w"]],
-      ["sc", 0, 10.8, ["sw", "se", "qs_c"]],
-      ["se", 15.5, 10.8, ["sc", "qs_e"]]
+      ["qs_w", -14.2, 3.8, ["sw", "w_end", "qs_c"]],
+      ["qs_c", 0, 3.8, ["sc", "qs_w", "qs_e", "tr_c"]],
+      ["qs_e", 14.2, 3.8, ["se", "e_end", "qs_c"]],
+      ["sw", -15.5, 10.2, ["sc", "qs_w"]],
+      ["sc", 0, 10.2, ["sw", "se", "qs_c"]],
+      ["se", 15.5, 10.2, ["sc", "qs_e"]]
     ];
     wDef.forEach(([id, x, z, links]) => waypoints.push({ id, x, z, links }));
   } else {
@@ -312,81 +329,68 @@ function buildMurderMap(scene, mapId) {
     floor.rotation.x = -Math.PI / 2;
     scene.add(floor);
 
-    // Tapis rouge royal dans le Grand Hall
-    const carpetMat = new THREE.MeshLambertMaterial({ color: 0x5c111d });
-    addBox(0, 0.02, 0, 5.2, 0.03, 18, carpetMat, false);
-    addBox(0, 0.02, 0, 14, 0.03, 4.2, carpetMat, false);
+    const carpetMat = new THREE.MeshLambertMaterial({ color: 0x6e1423 });
+    addBox(0, 0.02, 0, 5.2, 0.03, 18, carpetMat, false, false);
+    addBox(0, 0.02, 0, 14, 0.03, 4.2, carpetMat, false, false);
 
-    // Plafond & poutres en bois sombre
     const ceilMat = new THREE.MeshLambertMaterial({ color: 0x16111b });
-    addBox(0, H, 0, 44, 0.4, 32, ceilMat, false);
+    addBox(0, H, 0, 44, 0.4, 32, ceilMat, false, false);
     const woodTex = makePatternTexture("wood");
     const woodMat = new THREE.MeshLambertMaterial({ map: woodTex });
     for (let bx = -16; bx <= 16; bx += 8) {
-      addBox(bx, H - 0.3, 0, 0.45, 0.4, 32, woodMat, false);
+      addBox(bx, H - 0.3, 0, 0.45, 0.4, 32, woodMat, false, false);
     }
 
     const wpTex = makePatternTexture("wallpaper");
     wpTex.repeat.set(8, 2);
     const wallMat = new THREE.MeshLambertMaterial({ map: wpTex });
-    const stoneMat = new THREE.MeshLambertMaterial({ color: 0x2c303a });
-    const bookMat = new THREE.MeshLambertMaterial({ color: 0x4e2716 });
+    const stoneMat = new THREE.MeshLambertMaterial({ color: 0x353a47 });
+    const bookMat = new THREE.MeshLambertMaterial({ color: 0x5c2f1b });
 
-    // Murs extérieurs (44x32 : x -22..22, z -16..16)
+    // Murs extérieurs
     addWallX(-16, -22, 22, H, wallMat);
     addWallX(16, -22, 22, H, wallMat);
     addWallZ(-22, -16, 16, H, wallMat);
     addWallZ(22, -16, 16, H, wallMat);
 
-    // Cloisonnement en 6 grandes pièces interconnectées en boucle (zéro cul-de-sac)
-    // Aile Ouest (x = -8) : Bibliothèque (Nord-Ouest) & Salle à Manger (Sud-Ouest)
-    addWallZ(-8, -16, 0, H, wallMat, -8, 3.4);
-    addWallZ(-8, 0, 16, H, wallMat, 8, 3.4);
-    addWallX(0, -22, -8, H, wallMat, -15, 3.4);
+    // 6 grandes pièces interconnectées en boucle (grandes portes 3,6 m)
+    addWallZ(-8, -16, 0, H, wallMat, -8, 3.6);
+    addWallZ(-8, 0, 16, H, wallMat, 8, 3.6);
+    addWallX(0, -22, -8, H, wallMat, -15, 3.6);
 
-    // Aile Est (x = +8) : Cuisine (Nord-Est) & Salon / Bureau (Sud-Est)
-    addWallZ(8, -16, 0, H, wallMat, -8, 3.4);
-    addWallZ(8, 0, 16, H, wallMat, 8, 3.4);
-    addWallX(0, 8, 22, H, wallMat, 15, 3.4);
+    addWallZ(8, -16, 0, H, wallMat, -8, 3.6);
+    addWallZ(8, 0, 16, H, wallMat, 8, 3.6);
+    addWallX(0, 8, 22, H, wallMat, 15, 3.6);
 
-    // Mobilier & cachettes de chaque pièce
-    // 1. Grand Hall central : 4 colonnes + table centrale fleurie
+    // Mobilier & cachettes
     for (const [px, pz] of [[-4.8, -6.5], [4.8, -6.5], [-4.8, 6.5], [4.8, 6.5]]) {
       addBox(px, H / 2, pz, 0.9, H, 0.9, stoneMat, true);
     }
     addBox(0, 0.65, 0, 2.4, 1.3, 2.4, woodMat, true);
-    // Cheminée nord du Grand Hall
     addBox(0, 1.5, -15.1, 4.2, 3.0, 1.2, stoneMat, true);
-    addLamp(0, 0.7, -14.2, 0xff6b00, 1.8, 12, true);
+    addLamp(0, 0.7, -14.2, 0xff7b00, 12, 18, true);
 
-    // 2. Bibliothèque (Nord-Ouest) : rayonnages pour se cacher / feinter
     addBox(-15, 1.5, -10.5, 6.0, 3.0, 0.9, bookMat, true);
     addBox(-15, 1.5, -5.2, 6.0, 3.0, 0.9, bookMat, true);
-
-    // 3. Salle à Manger (Sud-Ouest) : grande table de banquet
     addBox(-15, 0.6, 8.2, 7.6, 1.2, 2.6, woodMat, true);
-
-    // 4. Cuisine (Nord-Est) : îlot central
     addBox(15, 0.6, -8.2, 5.2, 1.2, 2.4, stoneMat, true);
-
-    // 5. Salon / Bureau (Sud-Est) : canapés + bureau d'angle
     addBox(15, 0.6, 8.5, 4.6, 1.2, 1.6, carpetMat, true);
     addBox(18.5, 0.6, 13.0, 3.2, 1.2, 1.4, woodMat, true);
 
-    // Lustres & appliques chaudes (s'éteignent pendant le Blackout !)
-    addLamp(0, 3.8, 0, 0xffb703, 1.8, 18, false);
-    addLamp(0, 3.7, 10, 0xf59e0b, 1.3, 14, true);
-    addLamp(-15, 3.7, -8, 0xf59e0b, 1.4, 16, true);
-    addLamp(-15, 3.7, 8, 0xfb923c, 1.5, 16, false);
-    addLamp(15, 3.7, -8, 0x93c5fd, 1.4, 16, false);
-    addLamp(15, 3.7, 8, 0xf59e0b, 1.4, 16, true);
+    // Lustres chauds (intensité calibrée r165)
+    addLamp(0, 3.8, 0, 0xffc857, 14, 24, false);
+    addLamp(0, 3.7, 10, 0xfbbf24, 11, 20, true);
+    addLamp(-15, 3.7, -8, 0xfbbf24, 12, 22, true);
+    addLamp(-15, 3.7, 8, 0xfb923c, 12, 22, false);
+    addLamp(15, 3.7, -8, 0x93c5fd, 12, 22, false);
+    addLamp(15, 3.7, 8, 0xfbbf24, 12, 22, true);
 
     spawns.push(
       { x: 0, z: -10.5 },  { x: 0, z: 11.5 },
       { x: -19, z: -13 },  { x: -11, z: -13 },
       { x: -19, z: 13 },   { x: -11, z: 3 },
       { x: 19, z: -13 },   { x: 11, z: -3 },
-      { x: 19, z: 13 },    { x: 11, z: 13 }
+      { x: 14.5, z: 13.5 }, { x: 11, z: 13 }
     );
 
     clueSpots.push(
@@ -398,9 +402,10 @@ function buildMurderMap(scene, mapId) {
     );
 
     const wDef = [
-      ["hall_n", 0, -8, ["hall_c", "hall_w_door", "hall_e_door"]],
-      ["hall_c", 0, 0, ["hall_n", "hall_s"]],
-      ["hall_s", 0, 8, ["hall_c", "hall_sw_door", "hall_se_door"]],
+      ["hall_n", 0, -8, ["hall_w", "hall_e", "hall_w_door", "hall_e_door"]],
+      ["hall_w", -3.2, 0, ["hall_n", "hall_s"]],
+      ["hall_e", 3.2, 0, ["hall_n", "hall_s"]],
+      ["hall_s", 0, 8, ["hall_w", "hall_e", "hall_sw_door", "hall_se_door"]],
       ["hall_w_door", -8, -8, ["hall_n", "lib_e"]],
       ["lib_e", -10.5, -8, ["hall_w_door", "lib_n", "lib_s"]],
       ["lib_n", -15, -13.5, ["lib_e", "lib_w"]],
@@ -499,7 +504,6 @@ function createSuspectMesh(info, anonMode) {
   const armR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.58, 0.18), coatMat);
   armR.position.set(0.38, 1.04, 0);
 
-  // Armes tenues en main droite (visibles par les autres quand dégainées !)
   const heldKnife = new THREE.Group();
   const kBlade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.48), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
   kBlade.position.set(0, -0.22, -0.32);
@@ -518,7 +522,6 @@ function createSuspectMesh(info, anonMode) {
   heldGun.visible = false;
   armR.add(heldGun);
 
-  // Petit point lumineux de lampe torche sur la main gauche
   const torchDot = new THREE.Mesh(
     new THREE.SphereGeometry(0.08, 6, 6),
     new THREE.MeshBasicMaterial({ color: 0xfef08a })
@@ -534,7 +537,6 @@ function createSuspectMesh(info, anonMode) {
   );
   head.position.set(0, 1.62, 0);
 
-  // Halo rouge thermique visible uniquement par le Tueur pendant un Blackout
   const thermalGlow = new THREE.Mesh(
     new THREE.BoxGeometry(0.68, 1.72, 0.44),
     new THREE.MeshBasicMaterial({ color: 0xef4444, wireframe: true, transparent: true, opacity: 0.75 })
@@ -590,7 +592,6 @@ function createCorpseMesh(info, anonMode) {
 function createFirstPersonRig() {
   const rig = new THREE.Group();
 
-  // Lampe torche main gauche
   const torch = new THREE.Group();
   const tBody = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.24, 10), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
   tBody.rotation.x = Math.PI / 2;
@@ -601,7 +602,6 @@ function createFirstPersonRig() {
   torch.position.set(-0.32, -0.24, -0.46);
   rig.add(torch);
 
-  // Couteau main droite
   const knife = new THREE.Group();
   const handle = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.06, 0.14), new THREE.MeshLambertMaterial({ color: 0x18181b }));
   const guard = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.03, 0.025), new THREE.MeshLambertMaterial({ color: 0x94a3b8 }));
@@ -615,7 +615,6 @@ function createFirstPersonRig() {
   knife.visible = false;
   rig.add(knife);
 
-  // Revolver main droite
   const gun = new THREE.Group();
   const grip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.15, 0.075), new THREE.MeshLambertMaterial({ color: 0x78350f }));
   grip.position.set(0, -0.07, 0.05);
@@ -659,7 +658,7 @@ function createFirstPersonRig() {
   return rig;
 }
 
-// --- AUDIO HORREUR / THRILLER (WEB AUDIO) ---
+// --- AUDIO HORREUR / THRILLER ---
 function createMurderAudio() {
   let ac = null;
   const ensure = () => {
@@ -773,11 +772,10 @@ export function mount(container, ctx) {
   let currentMatchId = null;
   let engine = null;
 
-  // Config lobby par défaut
   let cfgMap = "manor";
   let cfgDuration = 240;
   let cfgAnon = false;
-  let cfgBots = null; // null = auto (complète jusqu'à 5 si vous êtes peu nombreux)
+  let cfgBots = null;
 
   container.innerHTML = `
     <style>
@@ -822,7 +820,6 @@ export function mount(container, ctx) {
       .mr-key { padding: 3px 8px; border-radius: 7px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); }
       .mr-key strong { color: #ffb703; }
 
-      /* FENÊTRE 3D */
       .mr-wrap {
         position: relative; width: 100%; height: 68vh; min-height: 460px;
         border-radius: 16px; overflow: hidden; background: #030408;
@@ -831,7 +828,6 @@ export function mount(container, ctx) {
       .mr-canvas-host { width: 100%; height: 100%; }
       .mr-canvas-host canvas { display: block; width: 100%; height: 100%; }
 
-      /* HUD */
       .mr-hud { position: absolute; inset: 0; pointer-events: none; font-family: 'Segoe UI', system-ui, sans-serif; }
       .mr-heart-vig {
         position: absolute; inset: 0; opacity: 0; transition: opacity 0.2s;
@@ -853,9 +849,9 @@ export function mount(container, ctx) {
 
       .mr-top-left {
         position: absolute; top: 12px; left: 12px;
-        background: rgba(8, 10, 18, 0.86); backdrop-filter: blur(5px);
+        background: rgba(8, 10, 18, 0.88); backdrop-filter: blur(5px);
         border: 1.5px solid var(--role-c, rgba(255,255,255,0.2)); border-radius: 12px;
-        padding: 9px 14px; display: flex; flex-direction: column; gap: 3px; min-width: 195px;
+        padding: 9px 14px; display: flex; flex-direction: column; gap: 3px; max-width: 280px;
       }
       .mr-top-center {
         position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
@@ -890,7 +886,7 @@ export function mount(container, ctx) {
       .mr-bottom-left {
         position: absolute; bottom: 14px; left: 14px;
         background: rgba(8, 10, 18, 0.86); border: 1px solid rgba(255,255,255,0.16);
-        border-radius: 12px; padding: 9px 13px; min-width: 190px; display: flex; flex-direction: column; gap: 6px;
+        border-radius: 12px; padding: 9px 13px; min-width: 195px; display: flex; flex-direction: column; gap: 6px;
       }
       .mr-stam-bar { width: 100%; height: 7px; background: rgba(255,255,255,0.14); border-radius: 99px; overflow: hidden; }
       .mr-stam-fill { height: 100%; width: 100%; background: #38bdf8; }
@@ -906,7 +902,6 @@ export function mount(container, ctx) {
         background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
       }
 
-      /* OVERLAYS INTRO / PAUSE / FIN */
       .mr-overlay {
         position: absolute; inset: 0; background: rgba(4, 6, 12, 0.82); backdrop-filter: blur(5px);
         display: flex; align-items: center; justify-content: center; padding: 18px; z-index: 6;
@@ -958,7 +953,6 @@ export function mount(container, ctx) {
     }
 
     const mapCfg = MAPS_META[cfgMap] || MAPS_META.manor;
-    // Prépare un scénario temporaire pour récupérer les spawns/indices propres de la map
     const tempScene = new THREE.Scene();
     const builtPreview = buildMurderMap(tempScene, mapCfg.id);
     const spawnPool = shuffle(builtPreview.spawns);
@@ -977,12 +971,10 @@ export function mount(container, ctx) {
       });
     }
 
-    // Attribution des rôles : 1 Tueur + 1 Shérif + Innocents
-    // (Si 1 seul humain joue avec des bots, il a 50% de chances d'avoir un rôle spécial pour s'amuser direct !)
     const ids = shuffle(allEntries.map((p) => p.id));
     let killerId = ids[0];
     let sheriffId = ids[1];
-    if (humans.length === 1 && Math.random() < 0.65) {
+    if (humans.length === 1 && Math.random() < 0.7) {
       const meId = humans[0].id;
       if (Math.random() < 0.5) {
         killerId = meId;
@@ -1065,12 +1057,28 @@ export function mount(container, ctx) {
     const myRole = myRosterInit?.role || "spectator";
 
     const roleMeta = myRole === "murderer"
-      ? { icon: "🔪", label: "TUEUR", color: "#ef4444", sub: "Élimine tout le monde ! [Clic G] Coup • [Clic D] Lancer • [X] Sabotage Blackout • [A] Cacher le couteau" }
+      ? {
+          icon: "🔪", label: "TUEUR", color: "#ef4444",
+          goal: "Élimine tous les survivants (Clic G / D + [X] Blackout)",
+          sub: "Explore les 6 pièces, élimine tout le monde discrètement ! [Clic G] Coup • [Clic D] Lancer • [X] Blackout total • [A] Cacher le couteau."
+        }
       : (myRole === "sheriff"
-          ? { icon: "🔫", label: "SHÉRIF", color: "#38bdf8", sub: "Démasque et abats le Tueur ! Attention : tirer sur un innocent provoque une bavure." }
+          ? {
+              icon: "🔫", label: "SHÉRIF", color: "#38bdf8",
+              goal: "Repère le Tueur (couteau/traces) et abats-le [Clic G]",
+              sub: "Tu as le Revolver ! Explore les pièces, observe qui sort un couteau ou rôde près des cadavres. Attention : tirer sur un innocent = bavure !"
+            }
           : (myRole === "innocent"
-              ? { icon: "🔍", label: "INNOCENT", color: "#22c55e", sub: "Survis, collecte 5 indices lumineux pour obtenir un revolver, ou ramasse l'arme du Shérif !" }
-              : { icon: "👻", label: "SPECTATEUR", color: "#94a3b8", sub: "Tu observes la partie en caméra libre." }));
+              ? {
+                  icon: "🔍", label: "INNOCENT", color: "#22c55e",
+                  goal: "Collecte 5 cristaux bleus pour crafter un Revolver & survis",
+                  sub: "Explore les pièces pour ramasser 5 cristaux bleus (indices) et obtenir ton propre revolver, ou ramasse celui du Shérif s'il tombe !"
+                }
+              : {
+                  icon: "👻", label: "SPECTATEUR", color: "#94a3b8",
+                  goal: "Caméra libre (ZQSD + Espace / C)",
+                  sub: "Tu observes la partie en caméra libre."
+                }));
 
     root.innerHTML = `
       <div class="mr-toolbar">
@@ -1104,7 +1112,8 @@ export function mount(container, ctx) {
 
           <div class="mr-top-left" style="--role-c:${roleMeta.color};">
             <div style="font-size:1.05rem;font-weight:900;color:${roleMeta.color};">${roleMeta.icon} ${roleMeta.label}</div>
-            <div id="mr-identity-sub" style="font-size:0.76rem;color:#cbd5e1;font-weight:700;">
+            <div style="font-size:0.75rem;color:#f8fafc;font-weight:700;line-height:1.25;">🎯 ${roleMeta.goal}</div>
+            <div style="font-size:0.72rem;color:#94a3b8;font-weight:600;">
               ${amInRoster && anonMode ? `Identité : ${ctx.esc(myRosterInit.alias)}` : `${mapCfg.icon} ${ctx.esc(mapCfg.name)}`}
             </div>
           </div>
@@ -1143,7 +1152,7 @@ export function mount(container, ctx) {
               Sensibilité souris :
               <input id="mr-sens" type="range" min="0.5" max="3.0" step="0.1" value="${localStorage.getItem("dplus_fps_sens") || "1.3"}" style="width:160px;padding:0;" />
             </label>
-            <button type="button" id="mr-play-btn" class="btn-primary">CLIQUE POUR ENTRER DANS LE NOIR</button>
+            <button type="button" id="mr-play-btn" class="btn-primary">CLIQUE POUR ENTRER DANS LA MAP</button>
             <button type="button" id="mr-ov-replay" class="btn-primary hidden">🔄 REJOUER UNE MANCHE</button>
             <button type="button" id="mr-ov-setup" class="btn-ghost hidden">⚙️ Changer de carte / bots</button>
           </div>
@@ -1180,7 +1189,7 @@ export function mount(container, ctx) {
     scene.background = new THREE.Color(mapCfg.sky);
     scene.fog = new THREE.Fog(mapCfg.fogCol, mapCfg.fogNear, mapCfg.fogFar);
 
-    const camera = new THREE.PerspectiveCamera(76, hostEl.clientWidth / hostEl.clientHeight, 0.1, 90);
+    const camera = new THREE.PerspectiveCamera(76, hostEl.clientWidth / hostEl.clientHeight, 0.1, 95);
     camera.rotation.order = "YXZ";
     scene.add(camera);
 
@@ -1189,42 +1198,41 @@ export function mount(container, ctx) {
     renderer.setSize(hostEl.clientWidth, hostEl.clientHeight);
     hostEl.appendChild(renderer.domElement);
 
-    const ambLight = new THREE.HemisphereLight(mapCfg.ambientCol, 0x090b12, mapCfg.ambientInt);
+    const ambLight = new THREE.HemisphereLight(mapCfg.ambientCol, 0x111524, mapCfg.ambientInt);
     scene.add(ambLight);
 
-    // Lampe torche dynamique fixée sur la caméra !
-    const flashlight = new THREE.SpotLight(0xfff6d6, 3.8, 22, Math.PI / 5.2, 0.45, 1.3);
+    // Lampe torche puissante (calibrée Three.js r165)
+    const flashlight = new THREE.SpotLight(0xfff6d6, 26, 28, Math.PI / 4.8, 0.45, 1.2);
     flashlight.position.set(-0.18, -0.1, 0);
     flashlight.target.position.set(0, -0.05, -10);
     camera.add(flashlight);
     camera.add(flashlight.target);
 
-    // Lumière douce proche pour voir ses propres mains
-    const localGlow = new THREE.PointLight(0x94a3b8, 0.45, 4.5);
+    const localGlow = new THREE.PointLight(0x94a3b8, 1.8, 5.5, 1.4);
     camera.add(localGlow);
 
     const fpRig = createFirstPersonRig();
     camera.add(fpRig);
 
-    const { colliders, worldMeshes, roomLights, flickeringLights, waypoints } = buildMurderMap(scene, mapCfg.id);
+    const { colliders, worldMeshes, roomLights, waypoints } = buildMurderMap(scene, mapCfg.id);
     const wpById = new Map(waypoints.map((w) => [w.id, w]));
 
     // --- ÉTAT LOCAL JOUEUR ---
-    const initP = initialState.playersPos?.[ctx.myId] || { x: 0, y: 0, z: 0, yaw: 0 };
+    const initP = initialState.playersPos?.[ctx.myId] || { x: 0, y: 0, z: -10.5, yaw: 0 };
     const pos = new THREE.Vector3(initP.x || 0, 0, initP.z || 0);
     let vy = 0, yaw = initP.yaw || 0, pitch = 0, onGround = true;
     let isCrouching = false, curEye = EYE_STAND, stamina = 100;
     let myAlive = amInRoster;
     let myHasGun = myRole === "sheriff";
     let myClues = 0;
-    let weaponDrawn = "none"; // "none" | "knife" | "gun"
+    let weaponDrawn = "none";
     let flashlightOn = true;
     let sensitivity = parseFloat(sensSlider.value) || 1.3;
     let isLocked = false, matchEnded = false;
 
     let lastSlashAt = 0, lastThrowAt = 0, lastGunShotAt = 0;
     let swingProg = 0, gunRecoil = 0, gunFlashUntil = 0;
-    let blindUntil = 0, lastHeartbeatAt = 0, lastNetSync = 0;
+    let blindUntil = 0, lastHeartbeatAt = 0, lastNetSync = 0, lastAutoClueAt = 0;
     let publishedScore = false;
     let lastBlackoutPlayed = 0;
 
@@ -1232,13 +1240,12 @@ export function mount(container, ctx) {
     const suspectMeshes = new Map();
     const clueMeshes = new Map();
     const corpseMeshes = new Map();
-    const footprints = []; // traces de pas rouges (visibles par le Tueur)
-    const activeFX = [];   // tracers revolver, couteaux lancés, particules sang
+    const footprints = [];
+    const activeFX = [];
     const seenActions = new Set();
     const seenFx = new Set();
     const raycaster = new THREE.Raycaster();
 
-    // Mesh du revolver tombé au sol
     const droppedGunGroup = new THREE.Group();
     const dgMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.48), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
     const dgBeacon = new THREE.Mesh(
@@ -1246,7 +1253,7 @@ export function mount(container, ctx) {
       new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
     );
     dgBeacon.position.y = 1.1;
-    const dgLight = new THREE.PointLight(0xfacc15, 2.0, 8);
+    const dgLight = new THREE.PointLight(0xfacc15, 8, 10, 1.4);
     dgLight.position.y = 0.6;
     const dgTag = createNameSprite("🔫 REVOLVER — [E] RAMASSER", "#facc15");
     dgTag.position.y = 1.15;
@@ -1267,11 +1274,10 @@ export function mount(container, ctx) {
           yaw: Math.random() * Math.PI * 2,
           wpId: null,
           targetWpId: null,
-          waitUntil: performance.now() + 800 + Math.random() * 1400,
+          waitUntil: performance.now() + 600 + Math.random() * 1200,
           lastActionAt: 0,
           weaponDrawn: "none",
-          flashlightOn: true,
-          seenKillerAt: 0
+          flashlightOn: true
         });
       });
     }
@@ -1287,11 +1293,11 @@ export function mount(container, ctx) {
       toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
     }
 
-    // --- COLLISIONS & PHYSIQUE ---
+    // --- COLLISIONS CORRIGÉES (IGNORE LES LINTEAUX AU-DESSUS DE LA TÊTE !) ---
     function pointHitsWall(x, z, r = PLAYER_RADIUS) {
       if (x < mapCfg.bounds.minX || x > mapCfg.bounds.maxX || z < mapCfg.bounds.minZ || z > mapCfg.bounds.maxZ) return true;
       for (const b of colliders) {
-        if (b.maxY < 0.25) continue;
+        if (b.minY >= PLAYER_HEIGHT || b.maxY < 0.25) continue;
         if (x + r > b.minX && x - r < b.maxX && z + r > b.minZ && z - r < b.maxZ) return true;
       }
       return false;
@@ -1309,7 +1315,6 @@ export function mount(container, ctx) {
 
     function moveLocalPlayer(dx, dz, dt) {
       if (!myAlive) {
-        // Spectateur : vol libre dans la map !
         pos.x = Math.max(mapCfg.bounds.minX, Math.min(mapCfg.bounds.maxX, pos.x + dx));
         pos.z = Math.max(mapCfg.bounds.minZ, Math.min(mapCfg.bounds.maxZ, pos.z + dz));
         const up = (keys.Space ? 1 : 0) - (keys.KeyC || keys.ControlLeft ? 1 : 0);
@@ -1323,7 +1328,7 @@ export function mount(container, ctx) {
       if (pos.y <= 0) { pos.y = 0; vy = 0; onGround = true; }
     }
 
-    // --- FX VISUELS (TRACER, COUTEAU LANCÉ, SANG) ---
+    // --- FX VISUELS ---
     function spawnTracer(p1, p2, col = 0xfacc15) {
       const dir = p2.clone().sub(p1);
       const len = dir.length();
@@ -1362,12 +1367,8 @@ export function mount(container, ctx) {
       m.lookAt(origin.clone().add(dir));
       scene.add(m);
       activeFX.push({
-        mesh: m,
-        life: 1.5,
-        maxLife: 1.5,
-        type: "knife",
-        vel: dir.clone().multiplyScalar(22),
-        isMine
+        mesh: m, life: 1.5, maxLife: 1.5, type: "knife",
+        vel: dir.clone().multiplyScalar(22), isMine
       });
     }
 
@@ -1377,7 +1378,7 @@ export function mount(container, ctx) {
       ctx.setData(`fxEvents/${fid}`, { ...payload, id: fid, fromId: ctx.myId, ts: Date.now() });
     }
 
-    // --- ACTIONS RÉSEAU (CLIENT -> HÔTE AUTORITAIRE) ---
+    // --- ACTIONS RÉSEAU ---
     function dispatchAction(act) {
       if (ctx.isHost()) {
         processActionOnHost({ ...act, fromId: act.fromId || ctx.myId });
@@ -1415,12 +1416,8 @@ export function mount(container, ctx) {
         const won = (winner === "murderer" && p.role === "murderer") ||
                     (winner !== "murderer" && p.role !== "murderer");
         return {
-          name: p.name,
-          color: p.color,
-          pts: won ? 1 : 0,
-          wins: won ? 1 : 0,
-          kills: p.kills || 0,
-          games: 1
+          name: p.name, color: p.color,
+          pts: won ? 1 : 0, wins: won ? 1 : 0, kills: p.kills || 0, games: 1
         };
       });
 
@@ -1432,8 +1429,7 @@ export function mount(container, ctx) {
           const k = p.name.toLowerCase().replace(/[^a-z0-9]/g, "_").slice(0, 24) || p.id;
           const prev = allRecords[k] || { wins: 0, kills: 0 };
           ctx.saveRecord("murder", k, {
-            name: p.name,
-            color: p.color,
+            name: p.name, color: p.color,
             wins: (prev.wins || 0) + 1,
             kills: (prev.kills || 0) + (p.kills || 0),
             scoreLabel: `${(prev.wins || 0) + 1} victoire${(prev.wins || 0) + 1 > 1 ? "s" : ""}`,
@@ -1463,17 +1459,17 @@ export function mount(container, ctx) {
         if (!target || !target.alive || target.id === actor.id) return;
         const pPos = (target.id === ctx.myId)
           ? { x: pos.x, z: pos.z }
-          : (latestState.playersPos?.[target.id] || { x: target.spawnX || 0, z: target.spawnZ || 0 });
+          : (botBrains.has(target.id)
+              ? { x: botBrains.get(target.id).x, z: botBrains.get(target.id).z }
+              : (latestState.playersPos?.[target.id] || { x: target.spawnX || 0, z: target.spawnZ || 0 }));
 
         target.alive = false;
         const patch = {
           [`roster/${target.id}/alive`]: false,
           [`corpses/${target.id}`]: {
             id: target.id,
-            name: target.name,
-            alias: target.alias,
-            color: target.color,
-            aliasColor: target.aliasColor,
+            name: target.name, alias: target.alias,
+            color: target.color, aliasColor: target.aliasColor,
             x: Math.round(pPos.x * 100) / 100,
             z: Math.round(pPos.z * 100) / 100,
             diedAt: serverNow()
@@ -1483,7 +1479,6 @@ export function mount(container, ctx) {
         if (act.by === "knife" && actor.role === "murderer") {
           actor.kills = (actor.kills || 0) + 1;
           patch[`roster/${actor.id}/kills`] = actor.kills;
-          // Si le Shérif (ou un innocent armé) meurt, son revolver tombe au sol !
           if (target.hasGun) {
             target.hasGun = false;
             patch[`roster/${target.id}/hasGun`] = false;
@@ -1491,8 +1486,7 @@ export function mount(container, ctx) {
               x: Math.round(pPos.x * 100) / 100,
               z: Math.round(pPos.z * 100) / 100,
               droppedAt: serverNow(),
-              forbiddenId: null,
-              forbiddenUntil: 0
+              forbiddenId: null, forbiddenUntil: 0
             };
           }
         } else if (act.by === "gun" && actor.hasGun) {
@@ -1500,7 +1494,6 @@ export function mount(container, ctx) {
             actor.kills = (actor.kills || 0) + 1;
             patch[`roster/${actor.id}/kills`] = actor.kills;
           } else {
-            // BAVURE ! Le tireur lâche son revolver et est aveuglé 4.5s
             actor.hasGun = false;
             patch[`roster/${actor.id}/hasGun`] = false;
             const aPos = (actor.id === ctx.myId)
@@ -1556,13 +1549,9 @@ export function mount(container, ctx) {
     // --- ATTAQUES DU JOUEUR LOCAL ---
     function toggleWeaponDraw() {
       if (!myAlive || matchEnded) return;
-      if (myRole === "murderer") {
-        weaponDrawn = weaponDrawn === "knife" ? "none" : "knife";
-      } else if (myHasGun) {
-        weaponDrawn = weaponDrawn === "gun" ? "none" : "gun";
-      } else {
-        weaponDrawn = "none";
-      }
+      if (myRole === "murderer") weaponDrawn = weaponDrawn === "knife" ? "none" : "knife";
+      else if (myHasGun) weaponDrawn = weaponDrawn === "gun" ? "none" : "gun";
+      else weaponDrawn = "none";
       fxAudio.click();
       updateBottomHUD();
       syncPose(true);
@@ -1588,7 +1577,7 @@ export function mount(container, ctx) {
           const targetPt = sm.position.clone().add(new THREE.Vector3(0, 1.1, 0));
           const toT = targetPt.sub(camera.position);
           const d = toT.length();
-          if (d < bestDist && fwd.dot(toT.normalize()) > 0.58) {
+          if (d < bestDist && fwd.dot(toT.normalize()) > 0.55) {
             if (!segmentBlocked(pos.x, pos.z, sm.position.x, sm.position.z)) {
               bestDist = d; bestId = pid;
             }
@@ -1630,7 +1619,7 @@ export function mount(container, ctx) {
           const t = bodyC.clone().sub(origin).dot(dir);
           if (t < 0.2 || t > bestD) continue;
           const closest = origin.clone().addScaledVector(dir, t);
-          if (closest.distanceTo(bodyC) <= 0.56 || closest.distanceTo(headC) <= 0.42) {
+          if (closest.distanceTo(bodyC) <= 0.58 || closest.distanceTo(headC) <= 0.44) {
             bestD = t; hitPid = pid; hitPt = closest;
           }
         }
@@ -1678,7 +1667,6 @@ export function mount(container, ctx) {
     function findNearInteractable() {
       if (!myAlive || matchEnded) return null;
 
-      // Revolver au sol
       if (myRole !== "murderer" && !myHasGun && latestState?.droppedGun) {
         const dg = latestState.droppedGun;
         if (Math.hypot(pos.x - dg.x, pos.z - dg.z) < 2.2) {
@@ -1687,16 +1675,14 @@ export function mount(container, ctx) {
         }
       }
 
-      // Indice proche
       if (myRole !== "murderer") {
         for (const [cid, cm] of clueMeshes.entries()) {
-          if (cm.visible && Math.hypot(pos.x - cm.position.x, pos.z - cm.position.z) < 2.1) {
+          if (cm.visible && Math.hypot(pos.x - cm.position.x, pos.z - cm.position.z) < 2.2) {
             return { kind: "clue", id: cid };
           }
         }
       }
 
-      // Cadavre proche
       for (const [cid, cp] of corpseMeshes.entries()) {
         if (Math.hypot(pos.x - cp.position.x, pos.z - cp.position.z) < 2.4) {
           return { kind: "corpse", data: cp.userData.corpse };
@@ -1729,7 +1715,7 @@ export function mount(container, ctx) {
       torchLbl.textContent = flashlightOn ? "🔦 Lampe : ON [F]" : "🌑 Lampe : OFF [F]";
       clueLbl.textContent = myRole === "murderer"
         ? "🩸 Piste : active"
-        : (myHasGun ? "🔫 Arme secrète prête" : `🔍 Indices : ${myClues} / ${CLUES_FOR_GUN}`);
+        : (myHasGun ? "🔫 Revolver prêt" : `🔍 Indices : ${myClues} / ${CLUES_FOR_GUN}`);
 
       crosshair.classList.toggle("armed", weaponDrawn !== "none");
       if (!myAlive) {
@@ -1787,7 +1773,6 @@ export function mount(container, ctx) {
       const roster = latestState.roster || {};
       const pPos = latestState.playersPos || {};
 
-      // Liste des positions vivantes
       const aliveList = Object.values(roster).filter((p) => p.alive).map((p) => {
         if (p.id === ctx.myId) return { ...p, x: pos.x, z: pos.z, weaponDrawn };
         const b = botBrains.get(p.id);
@@ -1803,10 +1788,9 @@ export function mount(container, ctx) {
         if (!rInfo || !rInfo.alive) continue;
 
         let desiredX = null, desiredZ = null;
-        let speed = 4.2;
+        let speed = 4.3;
 
         if (rInfo.role === "murderer") {
-          // Bot Tueur : traque la victime la plus proche, sort le couteau à < 4.5m, déclenche Blackout !
           let prey = null, preyD = Infinity;
           for (const other of aliveList) {
             if (other.id === bot.id) continue;
@@ -1814,15 +1798,15 @@ export function mount(container, ctx) {
             if (d < preyD) { preyD = d; prey = other; }
           }
 
-          if (prey && preyD < 10 && nowPerf > (latestState.blackoutCdUntil || 0) && Math.random() < 0.008) {
+          if (prey && preyD < 11 && serverNow() > (latestState.blackoutCdUntil || 0) && Math.random() < 0.008) {
             processActionOnHost({ type: "blackout", fromId: bot.id });
           }
 
-          if (prey && preyD < 7.5 && !segmentBlocked(bot.x, bot.z, prey.x, prey.z)) {
+          if (prey && preyD < 8.5 && !segmentBlocked(bot.x, bot.z, prey.x, prey.z)) {
             desiredX = prey.x; desiredZ = prey.z;
             speed = 5.4;
-            bot.weaponDrawn = preyD < 4.2 ? "knife" : "none";
-            if (preyD < 2.15 && nowPerf - bot.lastActionAt > 1800) {
+            bot.weaponDrawn = preyD < 4.5 ? "knife" : "none";
+            if (preyD < 2.2 && nowPerf - bot.lastActionAt > 1800) {
               bot.lastActionAt = nowPerf;
               processActionOnHost({ type: "kill", fromId: bot.id, targetId: prey.id, by: "knife" });
               emitVisualFX({ type: "blood", x: prey.x, z: prey.z });
@@ -1831,17 +1815,13 @@ export function mount(container, ctx) {
             bot.weaponDrawn = "none";
           }
         } else {
-          // Bot Innocent ou Shérif
-          // Si le bot voit le Tueur avec son couteau en main : le Shérif tire, l'innocent fuit !
           if (killerObj && killerObj.weaponDrawn === "knife") {
             const dK = Math.hypot(killerObj.x - bot.x, killerObj.z - bot.z);
-            if (dK < 11 && !segmentBlocked(bot.x, bot.z, killerObj.x, killerObj.z)) {
-              bot.seenKillerAt = nowPerf;
+            if (dK < 11.5 && !segmentBlocked(bot.x, bot.z, killerObj.x, killerObj.z)) {
               if (rInfo.hasGun && nowPerf - bot.lastActionAt > 2400) {
                 bot.weaponDrawn = "gun";
                 bot.yaw = Math.atan2(-(killerObj.x - bot.x), -(killerObj.z - bot.z));
                 bot.lastActionAt = nowPerf;
-                // 65% de précision pour rester jouable et tendu
                 emitVisualFX({
                   type: "shot",
                   x1: bot.x, y1: 1.4, z1: bot.z,
@@ -1857,7 +1837,6 @@ export function mount(container, ctx) {
             bot.weaponDrawn = "none";
           }
 
-          // Ramasse un indice s'il passe juste à côté
           for (const [cid, cm] of clueMeshes.entries()) {
             if (cm.visible && Math.hypot(bot.x - cm.position.x, bot.z - cm.position.z) < 1.6) {
               processActionOnHost({ type: "clue", fromId: bot.id, clueId: cid });
@@ -1866,7 +1845,6 @@ export function mount(container, ctx) {
           }
         }
 
-        // Navigation fluide par waypoints quand pas en poursuite directe
         if (desiredX === null) {
           if (nowPerf < bot.waitUntil) continue;
           if (!bot.targetWpId) {
@@ -1878,10 +1856,10 @@ export function mount(container, ctx) {
           const tgt = wpById.get(bot.targetWpId);
           if (tgt) {
             desiredX = tgt.x; desiredZ = tgt.z;
-            if (Math.hypot(tgt.x - bot.x, tgt.z - bot.z) < 0.6) {
+            if (Math.hypot(tgt.x - bot.x, tgt.z - bot.z) < 0.65) {
               bot.wpId = tgt.id;
               bot.targetWpId = null;
-              if (Math.random() < 0.35) bot.waitUntil = nowPerf + 500 + Math.random() * 1400;
+              if (Math.random() < 0.3) bot.waitUntil = nowPerf + 400 + Math.random() * 1200;
             }
           }
         }
@@ -1898,7 +1876,6 @@ export function mount(container, ctx) {
           bot.yaw = Math.atan2(-dx, -dz);
         }
 
-        // Met à jour directement le mesh du bot côté hôte
         const sm = suspectMeshes.get(bot.id);
         if (sm) {
           sm.userData.targetPos.set(bot.x, 0, bot.z);
@@ -1934,7 +1911,6 @@ export function mount(container, ctx) {
       const roster = st.roster || {};
       const pPos = st.playersPos || {};
 
-      // Mise à jour de mon propre statut
       const me = roster[ctx.myId];
       if (me) {
         if (myAlive && !me.alive) {
@@ -1958,14 +1934,12 @@ export function mount(container, ctx) {
         }
       }
 
-      // Effet sonore blackout
       if (st.blackoutUntil && st.blackoutUntil > lastBlackoutPlayed && st.blackoutUntil > serverNow()) {
         lastBlackoutPlayed = st.blackoutUntil;
         fxAudio.blackout();
         showToast("⚡ SABOTAGE ! TOUTES LES LUMIÈRES SONT COUPÉES !", "#ef4444");
       }
 
-      // Meshes des autres suspects (joueurs + bots)
       let aliveCount = 0;
       Object.values(roster).forEach((p) => {
         if (p.alive) aliveCount++;
@@ -1991,17 +1965,16 @@ export function mount(container, ctx) {
       });
       aliveEl.textContent = `👥 ${aliveCount} en vie`;
 
-      // Indices 3D
       Object.values(st.clues || {}).forEach((cl) => {
         let cm = clueMeshes.get(cl.id);
         if (!cm) {
           const g = new THREE.Group();
           const orb = new THREE.Mesh(
-            new THREE.OctahedronGeometry(0.24, 0),
+            new THREE.OctahedronGeometry(0.28, 0),
             new THREE.MeshBasicMaterial({ color: 0x00d4ff })
           );
           const ring = new THREE.Mesh(
-            new THREE.TorusGeometry(0.32, 0.03, 6, 16),
+            new THREE.TorusGeometry(0.36, 0.035, 6, 16),
             new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
           );
           g.add(orb, ring);
@@ -2013,7 +1986,6 @@ export function mount(container, ctx) {
         cm.visible = !cl.taken && myRole !== "murderer";
       });
 
-      // Cadavres
       Object.values(st.corpses || {}).forEach((cp) => {
         if (!corpseMeshes.has(cp.id)) {
           const cm = createCorpseMesh(cp, anonMode);
@@ -2024,7 +1996,6 @@ export function mount(container, ctx) {
         }
       });
 
-      // Revolver au sol
       if (st.droppedGun) {
         droppedGunGroup.visible = true;
         droppedGunGroup.position.set(st.droppedGun.x, 0.22, st.droppedGun.z);
@@ -2032,7 +2003,6 @@ export function mount(container, ctx) {
         droppedGunGroup.visible = false;
       }
 
-      // Traitement des actions clients côté Hôte
       if (ctx.isHost() && st.phase === "playing" && st.actions) {
         const clean = {};
         let dirty = false;
@@ -2047,7 +2017,6 @@ export function mount(container, ctx) {
         if (dirty) ctx.updateData("", clean);
       }
 
-      // FX distants (coups de feu, lancers de couteau, sang, bavure)
       Object.values(st.fxEvents || {}).forEach((ev) => {
         if (!ev || seenFx.has(ev.id)) return;
         seenFx.add(ev.id);
@@ -2072,7 +2041,6 @@ export function mount(container, ctx) {
         }
       });
 
-      // Fin de manche
       if (st.phase === "ended" && !matchEnded) {
         matchEnded = true;
         if (document.pointerLockElement) { try { document.exitPointerLock(); } catch {} }
@@ -2104,7 +2072,7 @@ export function mount(container, ctx) {
       updateBottomHUD();
     }
 
-    // --- ÉVÉNEMENTS CLAVIER / SOURIS ---
+    // --- ÉVÉNEMENTS ---
     function requestLock() {
       if (matchEnded) return;
       try { const p = renderer.domElement.requestPointerLock(); if (p?.catch) p.catch(() => {}); } catch {}
@@ -2138,7 +2106,6 @@ export function mount(container, ctx) {
         syncPose(true);
       }
       if ((e.code === "KeyQ" || e.code === "Digit1" || e.code === "Digit2") && !e.repeat) {
-        // Note : sur AZERTY, KeyQ correspond à la touche physique A !
         toggleWeaponDraw();
       }
       if (e.code === "KeyE" && !e.repeat) handleInteract();
@@ -2186,7 +2153,6 @@ export function mount(container, ctx) {
       prevT = now;
       const sNow = serverNow();
 
-      // Chronomètre manche
       if (latestState?.endsAt && !matchEnded) {
         const rem = Math.max(0, Math.ceil((latestState.endsAt - sNow) / 1000));
         const m = Math.floor(rem / 60), s = rem % 60;
@@ -2197,19 +2163,18 @@ export function mount(container, ctx) {
         }
       }
 
-      // Ambiance Blackout & lumières grésillantes
       const isBlackout = (latestState?.blackoutUntil || 0) > sNow;
       blackoutPill.classList.toggle("show", isBlackout);
       if (isBlackout) {
         roomLights.forEach((rl) => { rl.light.intensity = 0; rl.bulb.visible = false; });
-        ambLight.intensity = myRole === "murderer" ? 0.55 : 0.05;
-        ambLight.color.setHex(myRole === "murderer" ? 0x7f1d1d : 0x05070e);
-        scene.fog.far = myRole === "murderer" ? 26 : 13;
+        ambLight.intensity = myRole === "murderer" ? 0.65 : 0.05;
+        ambLight.color.setHex(myRole === "murderer" ? 0x991b1b : 0x05070e);
+        scene.fog.far = myRole === "murderer" ? 28 : 13;
       } else {
         roomLights.forEach((rl) => {
           rl.bulb.visible = true;
           rl.light.intensity = rl.flicker
-            ? rl.baseInt * (0.72 + Math.sin(now * 0.02 + rl.light.position.x) * 0.25 + (Math.random() < 0.03 ? -0.5 : 0))
+            ? rl.baseInt * (0.78 + Math.sin(now * 0.02 + rl.light.position.x) * 0.2 + (Math.random() < 0.02 ? -0.45 : 0))
             : rl.baseInt;
         });
         ambLight.intensity = mapCfg.ambientInt;
@@ -2217,10 +2182,8 @@ export function mount(container, ctx) {
         scene.fog.far = mapCfg.fogFar;
       }
 
-      // Aveuglement bavure
       blindOv.classList.toggle("show", Date.now() < blindUntil);
 
-      // Déplacement joueur local
       const fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
       const str = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
       let mx = -Math.sin(yaw) * fwd + Math.cos(yaw) * str;
@@ -2244,8 +2207,7 @@ export function mount(container, ctx) {
       camera.rotation.y = yaw;
       camera.rotation.x = pitch;
 
-      // Lampe torche & mains 1re personne
-      flashlight.intensity = (flashlightOn && myAlive) ? 4.0 : 0;
+      flashlight.intensity = (flashlightOn && myAlive) ? 26 : 0;
       if (swingProg > 0) swingProg = Math.max(0, swingProg - dt * 3.8);
       if (gunRecoil > 0) gunRecoil = Math.max(0, gunRecoil - dt * 6);
       const relProg = myHasGun && weaponDrawn === "gun" && now < lastGunShotAt + GUN_RELOAD_MS
@@ -2254,7 +2216,18 @@ export function mount(container, ctx) {
       const walkBob = (myAlive && onGround && mLen > 0) ? Math.sin(now * 0.011) * 0.014 : 0;
       fpRig.userData.update(myAlive ? weaponDrawn : "none", flashlightOn && myAlive, swingProg, gunRecoil, relProg, walkBob);
 
-      // Interaction [E] + auto-ramassage des indices si on marche dessus
+      // Auto-collecte des cristaux bleus quand on passe juste dessus
+      if (myAlive && myRole !== "murderer" && !matchEnded && now - lastAutoClueAt > 400) {
+        for (const [cid, cm] of clueMeshes.entries()) {
+          if (cm.visible && Math.hypot(pos.x - cm.position.x, pos.z - cm.position.z) < 1.35) {
+            lastAutoClueAt = now;
+            fxAudio.clue();
+            dispatchAction({ type: "clue", clueId: cid });
+            break;
+          }
+        }
+      }
+
       const near = findNearInteractable();
       if (near && isLocked && !matchEnded) {
         promptEl.classList.add("show");
@@ -2265,7 +2238,6 @@ export function mount(container, ctx) {
         promptEl.classList.remove("show");
       }
 
-      // Animation des indices & revolver tombé
       for (const cm of clueMeshes.values()) {
         if (!cm.visible) continue;
         cm.rotation.y += dt * 2.2;
@@ -2273,7 +2245,6 @@ export function mount(container, ctx) {
       }
       if (droppedGunGroup.visible) dgMesh.rotation.y += dt * 2.6;
 
-      // Simulation Bots + animation des suspects
       tickBotsOnHost(now, dt);
 
       let killerDist = Infinity;
@@ -2312,7 +2283,6 @@ export function mount(container, ctx) {
           killerDist = Math.min(killerDist, distToMe);
         }
 
-        // Empreintes rouges visibles par le Tueur
         if (myRole === "murderer" && moved > 0.03 && now - lastFootprintAt > 420 && footprints.length < 36) {
           lastFootprintAt = now;
           const fp = new THREE.Mesh(
@@ -2335,7 +2305,6 @@ export function mount(container, ctx) {
         }
       }
 
-      // Battement de cœur progressif quand le Tueur approche (Innocents & Shérif)
       if (myAlive && myRole !== "murderer" && killerDist < 12.5 && !matchEnded) {
         const prox = Math.max(0, Math.min(1, 1 - killerDist / 12.5));
         heartVig.style.opacity = String((prox * 0.78).toFixed(2));
@@ -2348,7 +2317,6 @@ export function mount(container, ctx) {
         heartVig.style.opacity = "0";
       }
 
-      // Mise à jour FX & couteaux lancés
       for (let i = activeFX.length - 1; i >= 0; i--) {
         const f = activeFX[i];
         f.life -= dt;
@@ -2367,7 +2335,7 @@ export function mount(container, ctx) {
             for (const [pid, sm] of suspectMeshes.entries()) {
               if (!sm.visible) continue;
               const bodyC = new THREE.Vector3(sm.position.x, 1.05, sm.position.z);
-              if (f.mesh.position.distanceTo(bodyC) < 0.72) {
+              if (f.mesh.position.distanceTo(bodyC) < 0.75) {
                 f.life = 0;
                 spawnBloodBurst(bodyC);
                 fxAudio.killSting();
@@ -2446,7 +2414,7 @@ export function mount(container, ctx) {
           </div>
           <div class="mr-role-box" style="--rc:#22c55e;">
             <strong>🔍 Les Innocents</strong>
-            Écoute les battements de cœur, collecte 5 indices pour crafter un revolver & survis.
+            Écoute les battements de cœur, collecte 5 cristaux bleus pour crafter un revolver & survis.
           </div>
         </div>
 
