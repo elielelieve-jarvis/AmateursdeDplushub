@@ -85,7 +85,7 @@ const GAMES_CATALOG = [
     title: "Smash / Street Fighter",
     icon: "🥊",
     desc: "Arène de baston 2D en temps réel : combos, éjections, coups spéciaux & KO.",
-    ready: false,
+    ready: true,
     scoreMeta: { unit: "KO", mode: "high" }
   },
   {
