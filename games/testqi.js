@@ -4,7 +4,7 @@
 
 // Colle ici l'URL CSV publiée de ton onglet "TEST QI" (Fichier > Partager > Publier sur le web > TEST QI > CSV)
 // Même vide, la cartouche tourne déjà avec les épreuves visuelles infinies + une banque texte de secours !
-const SHEET_CSV_URL = "";
+const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vT4LWHM3O6ZfApnqkWHXrUUUo1po4Ex-tN4pBRuh78ii8zl7pcvUiaNooxLeqPJ_V0uGE-QAER22PuY/pub?gid=254097727&single=true&output=csv";
 
 const DIFF_WEIGHT = { Facile: 1.0, Moyen: 1.5, Difficile: 2.2, "Génie": 3.0 };
 const DIFF_COLOR  = { Facile: "#22c55e", Moyen: "#facc15", Difficile: "#f97316", "Génie": "#c084fc" };
