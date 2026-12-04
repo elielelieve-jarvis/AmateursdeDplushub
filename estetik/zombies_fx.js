@@ -1,7 +1,7 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
 
 // =========================================================
-// 1. MOTEUR AUDIO PROCÉDAL HAUTE PUISSANCE (33 ARMES)
+// 1. MOTEUR AUDIO PROCÉDAL HAUTE PUISSANCE (33 ARMES + FX)
 // =========================================================
 export function createZombieAudioFX() {
   let ac = null;
@@ -21,13 +21,12 @@ export function createZombieAudioFX() {
         comp.release.setValueAtTime(0.16, ac.currentTime);
 
         const gain = ac.createGain();
-        gain.gain.setValueAtTime(0.9, ac.currentTime);
+        gain.gain.setValueAtTime(0.92, ac.currentTime);
         comp.connect(gain);
         gain.connect(ac.destination);
         masterOut = comp;
 
-        // Buffer de bruit blanc partagé (1.5s, zéro lag en rafale)
-        const len = Math.floor(ac.sampleRate * 1.5);
+        const len = Math.floor(ac.sampleRate * 2.0);
         noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
         const ch = noiseBuf.getChannelData(0);
         for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
@@ -52,7 +51,7 @@ export function createZombieAudioFX() {
   function playNoise(a, now, { dur = 0.14, filter = "lowpass", fStart = 2000, fEnd = 400, q = 1, gain = 0.3, dist = 0, delay = 0 }) {
     const src = a.createBufferSource();
     src.buffer = noiseBuf;
-    const startOff = Math.random() * 0.8;
+    const startOff = Math.random() * 0.4;
 
     const flt = a.createBiquadFilter();
     flt.type = filter;
@@ -62,7 +61,7 @@ export function createZombieAudioFX() {
 
     const g = a.createGain();
     g.gain.setValueAtTime(0.0001, now + delay);
-    g.gain.linearRampToValueAtTime(gain, now + delay + 0.005);
+    g.gain.linearRampToValueAtTime(gain, now + delay + 0.006);
     g.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
 
     if (dist > 0) {
@@ -73,7 +72,7 @@ export function createZombieAudioFX() {
       src.connect(flt); flt.connect(g);
     }
     g.connect(masterOut);
-    src.start(now + delay, startOff, dur + 0.02);
+    src.start(now + delay, startOff, Math.min(1.9, dur + 0.03));
   }
 
   function playTone(a, now, { type = "sine", fStart = 180, fEnd = 40, dur = 0.18, gain = 0.35, dist = 0, delay = 0 }) {
@@ -84,7 +83,7 @@ export function createZombieAudioFX() {
 
     const g = a.createGain();
     g.gain.setValueAtTime(0.0001, now + delay);
-    g.gain.linearRampToValueAtTime(gain, now + delay + 0.004);
+    g.gain.linearRampToValueAtTime(gain, now + delay + 0.005);
     g.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
 
     if (dist > 0) {
@@ -96,21 +95,20 @@ export function createZombieAudioFX() {
     }
     g.connect(masterOut);
     osc.start(now + delay);
-    osc.stop(now + delay + dur + 0.02);
+    osc.stop(now + delay + dur + 0.03);
   }
 
   return {
+    // --- ARMES (33 MODÈLES) ---
     shoot(w, isPap = false) {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
       const shape = w.shape || "pistol";
 
-      // Shimmer laser Pack-a-Punch sur toutes les armes améliorées
       if (isPap) {
         playTone(a, now, { type: "triangle", fStart: 1650, fEnd: 420, dur: 0.14, gain: 0.18 });
       }
 
-      // --- 13 ARMES SPÉCIALES & MIRACLES ---
       if (shape === "raygun" || shape === "raygun2") {
         const mk2 = shape === "raygun2";
         const osc = a.createOscillator();
@@ -133,7 +131,6 @@ export function createZombieAudioFX() {
       }
 
       if (shape === "wunderwaffe") {
-        // Éclair Tesla survolté + crépitement
         playTone(a, now, { type: "sawtooth", fStart: 2400, fEnd: 280, dur: 0.34, gain: 0.34, dist: 90 });
         playTone(a, now, { type: "square", fStart: 920, fEnd: 110, dur: 0.28, gain: 0.24, dist: 60, delay: 0.03 });
         playNoise(a, now, { dur: 0.32, filter: "bandpass", fStart: 4200, fEnd: 1100, q: 3, gain: 0.42, dist: 50 });
@@ -141,7 +138,6 @@ export function createZombieAudioFX() {
       }
 
       if (shape === "zeus") {
-        // Canon Zeus : méga-onde de choc sub-basse qui fait vibrer le bureau
         playTone(a, now, { type: "sine", fStart: 135, fEnd: 20, dur: 0.52, gain: 0.85, dist: 35 });
         playNoise(a, now, { dur: 0.46, filter: "lowpass", fStart: 1600, fEnd: 140, gain: 0.65, dist: 45 });
         playTone(a, now, { type: "sawtooth", fStart: 420, fEnd: 38, dur: 0.36, gain: 0.35, dist: 70 });
@@ -162,7 +158,6 @@ export function createZombieAudioFX() {
       }
 
       if (shape === "railgun") {
-        // Railgun TRON : claquement magnétique + laser sub-basse
         playTone(a, now, { type: "sawtooth", fStart: 2600, fEnd: 55, dur: 0.34, gain: 0.42, dist: 85 });
         playTone(a, now, { type: "sine", fStart: 200, fEnd: 26, dur: 0.40, gain: 0.72, dist: 25 });
         playNoise(a, now, { dur: 0.24, filter: "highpass", fStart: 3600, fEnd: 900, gain: 0.36 });
@@ -170,7 +165,6 @@ export function createZombieAudioFX() {
       }
 
       if (shape === "fecal") {
-        // Bazooka Fécal 3000 : gros prout humide bass-boosted !
         const osc = a.createOscillator();
         const lfo = a.createOscillator();
         const lfoG = a.createGain();
@@ -191,21 +185,18 @@ export function createZombieAudioFX() {
       }
 
       if (shape === "banana") {
-        // Pistolet Banane : glissando cartoon glissant + pop !
         playTone(a, now, { type: "sine", fStart: 380, fEnd: 1380, dur: 0.11, gain: 0.28 });
         playTone(a, now, { type: "triangle", fStart: 1380, fEnd: 290, dur: 0.12, gain: 0.24, delay: 0.09 });
         return;
       }
 
       if (shape === "trailpole") {
-        // Bâtons de trail carbone : fouet + twang métallique
         playNoise(a, now, { dur: 0.10, filter: "bandpass", fStart: 3200, fEnd: 900, q: 2, gain: 0.32 });
         playTone(a, now, { type: "triangle", fStart: 680, fEnd: 220, dur: 0.18, gain: 0.34, dist: 20 });
         return;
       }
 
       if (shape === "blackhole") {
-        // Trou Noir de l'Ohio : implosion gravitationnelle alien !
         const osc = a.createOscillator();
         const lfo = a.createOscillator();
         const lfoG = a.createGain();
@@ -223,15 +214,12 @@ export function createZombieAudioFX() {
         return;
       }
 
-      // --- 20 ARMES CLASSIQUES (PUISSANCE PROPORTIONNELLE AUX DÉGÂTS) ---
       if (shape === "doublebarrel" || shape === "shotgun" || shape === "aa12") {
-        // ÉNORME BOOOM FUSIL À POMPE !
         const heavy = shape !== "aa12";
         playTone(a, now, { type: "sine", fStart: heavy ? 155 : 135, fEnd: 26, dur: heavy ? 0.30 : 0.20, gain: heavy ? 0.85 : 0.65, dist: 45 });
         playNoise(a, now, { dur: heavy ? 0.28 : 0.19, filter: "lowpass", fStart: 2800, fEnd: 220, gain: heavy ? 0.72 : 0.55, dist: 65 });
         playNoise(a, now, { dur: 0.06, filter: "highpass", fStart: 2600, fEnd: 1200, gain: 0.35 });
         if (shape === "shotgun") {
-          // Clac-clac mécanique de la pompe
           playNoise(a, now, { dur: 0.06, filter: "bandpass", fStart: 2400, fEnd: 1600, q: 4, gain: 0.18, delay: 0.18 });
           playNoise(a, now, { dur: 0.06, filter: "bandpass", fStart: 3100, fEnd: 2100, q: 4, gain: 0.18, delay: 0.26 });
         }
@@ -239,12 +227,10 @@ export function createZombieAudioFX() {
       }
 
       if (shape === "sniper" || shape === "barrett") {
-        // BARRETT .50 / KAR98K : CANON SUPERSONIQUE !
         const is50 = shape === "barrett";
         playTone(a, now, { type: "sine", fStart: is50 ? 180 : 160, fEnd: is50 ? 22 : 32, dur: is50 ? 0.42 : 0.30, gain: is50 ? 0.92 : 0.78, dist: 55 });
         playNoise(a, now, { dur: is50 ? 0.38 : 0.26, filter: "lowpass", fStart: 4200, fEnd: 260, gain: is50 ? 0.78 : 0.62, dist: 75 });
         playNoise(a, now, { dur: 0.09, filter: "bandpass", fStart: 3400, fEnd: 1500, q: 2, gain: 0.48 });
-        // Réverbération lointaine
         playNoise(a, now, { dur: 0.35, filter: "lowpass", fStart: 900, fEnd: 180, gain: 0.22, delay: 0.08 });
         return;
       }
@@ -256,7 +242,6 @@ export function createZombieAudioFX() {
       }
 
       if (shape === "deagle" || shape === "revolver") {
-        // Gros calibre de poing bien claqué
         playTone(a, now, { type: "sine", fStart: 175, fEnd: 38, dur: 0.22, gain: 0.68, dist: 40 });
         playNoise(a, now, { dur: 0.19, filter: "lowpass", fStart: 3200, fEnd: 350, gain: 0.56, dist: 55 });
         playTone(a, now, { type: "triangle", fStart: 1200, fEnd: 450, dur: 0.06, gain: 0.2 });
@@ -276,9 +261,136 @@ export function createZombieAudioFX() {
         return;
       }
 
-      // Pistolets & PM standards
       playTone(a, now, { type: "triangle", fStart: 220, fEnd: 58, dur: 0.09, gain: 0.36, dist: 25 });
       playNoise(a, now, { dur: 0.09, filter: "lowpass", fStart: 3400, fEnd: 650, gain: 0.34, dist: 30 });
+    },
+
+    // --- ACHATS & INTERACTIONS STYLÉS ---
+    mysteryBox(isWonder = false) {
+      const a = ensure(); if (!a) return;
+      const now = a.currentTime;
+      // Grincement du coffre + petit clac du loquet
+      playNoise(a, now, { dur: 0.18, filter: "bandpass", fStart: 420, fEnd: 170, q: 4, gain: 0.3 });
+      playTone(a, now, { type: "triangle", fStart: 190, fEnd: 95, dur: 0.12, gain: 0.25 });
+      // Jingle mystique façon boîte à musique qui monte vers la révélation !
+      const notes = isWonder
+        ? [523, 622, 740, 880, 1046, 1244, 1568]
+        : [440, 523, 659, 587, 784, 988];
+      notes.forEach((f, i) => {
+        const d = 0.09 + i * 0.085;
+        playTone(a, now, { type: "sine", fStart: f, fEnd: f * 1.01, dur: 0.32, gain: 0.22, delay: d });
+        playTone(a, now, { type: "triangle", fStart: f * 2, fEnd: f * 2, dur: 0.22, gain: 0.1, delay: d });
+      });
+      // Accord final brillant si arme Miracle / Spéciale !
+      if (isWonder) {
+        [523, 784, 1046, 1568].forEach((f) => {
+          playTone(a, now, { type: "triangle", fStart: f, fEnd: f, dur: 0.65, gain: 0.2, delay: 0.68 });
+        });
+      }
+    },
+
+    doorOpen() {
+      const a = ensure(); if (!a) return;
+      const now = a.currentTime;
+      // Verrou qui saute + déblaiement lourd + souffle d'ouverture
+      playTone(a, now, { type: "square", fStart: 280, fEnd: 70, dur: 0.11, gain: 0.36, dist: 35 });
+      playTone(a, now, { type: "triangle", fStart: 1150, fEnd: 520, dur: 0.10, gain: 0.22, delay: 0.04 });
+      playTone(a, now, { type: "sine", fStart: 120, fEnd: 28, dur: 0.45, gain: 0.62, dist: 30, delay: 0.08 });
+      playNoise(a, now, { dur: 0.55, filter: "lowpass", fStart: 1250, fEnd: 110, gain: 0.52, dist: 25, delay: 0.08 });
+      playTone(a, now, { type: "sine", fStart: 330, fEnd: 660, dur: 0.28, gain: 0.18, delay: 0.24 });
+    },
+
+    perkDrink(perk = "jugg") {
+      const a = ensure(); if (!a) return;
+      const now = a.currentTime;
+      // 1. Décapsulage gazeux "PSSHT !"
+      playNoise(a, now, { dur: 0.14, filter: "highpass", fStart: 4200, fEnd: 1800, gain: 0.32 });
+      playTone(a, now, { type: "triangle", fStart: 920, fEnd: 1650, dur: 0.05, gain: 0.22 });
+      // 2. Double glou-glou
+      playTone(a, now, { type: "sine", fStart: 240, fEnd: 460, dur: 0.09, gain: 0.26, delay: 0.14 });
+      playTone(a, now, { type: "sine", fStart: 270, fEnd: 520, dur: 0.09, gain: 0.26, delay: 0.26 });
+      // 3. Jingle héroïque personnalisé par atout !
+      const jingles = {
+        jugg:    [262, 330, 392, 523],
+        speed:   [440, 554, 659, 880],
+        stamina: [392, 494, 587, 784],
+        double:  [294, 370, 440, 587],
+        revive:  [349, 440, 523, 698]
+      };
+      const seq = jingles[perk] || jingles.jugg;
+      seq.forEach((f, i) => {
+        const d = 0.38 + i * 0.085;
+        playTone(a, now, { type: "sawtooth", fStart: f, fEnd: f, dur: i === 3 ? 0.42 : 0.14, gain: 0.16, dist: 15, delay: d });
+        playTone(a, now, { type: "triangle", fStart: f * 2, fEnd: f * 2, dur: i === 3 ? 0.45 : 0.14, gain: 0.14, delay: d });
+      });
+    },
+
+    ammoRefill() {
+      const a = ensure(); if (!a) return;
+      const now = a.currentTime;
+      // Caisse claquée + "CHIK-CHAK" de culasse bien gras
+      playTone(a, now, { type: "sine", fStart: 150, fEnd: 42, dur: 0.14, gain: 0.48, dist: 20 });
+      playNoise(a, now, { dur: 0.07, filter: "bandpass", fStart: 2600, fEnd: 1600, q: 4, gain: 0.34, delay: 0.09 });
+      playNoise(a, now, { dur: 0.08, filter: "bandpass", fStart: 3600, fEnd: 2200, q: 4, gain: 0.38, delay: 0.19 });
+      playTone(a, now, { type: "triangle", fStart: 660, fEnd: 880, dur: 0.16, gain: 0.22, delay: 0.24 });
+    },
+
+    packAPunch() {
+      const a = ensure(); if (!a) return;
+      const now = a.currentTime;
+      // Turbine sci-fi qui monte + coup de forge + fanfare cosmique !
+      playTone(a, now, { type: "sawtooth", fStart: 160, fEnd: 1180, dur: 0.42, gain: 0.28, dist: 50 });
+      playTone(a, now, { type: "sine", fStart: 165, fEnd: 26, dur: 0.36, gain: 0.72, dist: 40, delay: 0.38 });
+      playNoise(a, now, { dur: 0.25, filter: "bandpass", fStart: 2200, fEnd: 500, q: 2, gain: 0.42, delay: 0.38 });
+      [523, 659, 784, 1046, 1318].forEach((f, i) => {
+        playTone(a, now, { type: "triangle", fStart: f, fEnd: f * 1.005, dur: 0.65, gain: 0.2, delay: 0.44 + i * 0.04 });
+      });
+    },
+
+    // --- BONUS AU SOL (LA BOOOOOMBE, MORT INSTANTANÉE, DOUBLE POINTS, MAX AMMO) ---
+    powerup(type) {
+      const a = ensure(); if (!a) return;
+      const now = a.currentTime;
+
+      if (type === "nuke") {
+        // Sifflement de bombe qui tombe -> MÉGA KABOOOOOOOOM THERMONUCLÉAIRE !
+        playTone(a, now, { type: "sine", fStart: 1250, fEnd: 240, dur: 0.22, gain: 0.28 });
+        // Impact sub-basse titanesque
+        playTone(a, now, { type: "sine", fStart: 125, fEnd: 15, dur: 1.35, gain: 1.0, dist: 60, delay: 0.20 });
+        playTone(a, now, { type: "sawtooth", fStart: 75, fEnd: 18, dur: 1.05, gain: 0.55, dist: 80, delay: 0.20 });
+        // Grondement apocalyptique + déflagration large bande
+        playNoise(a, now, { dur: 1.45, filter: "lowpass", fStart: 2600, fEnd: 75, gain: 0.92, dist: 70, delay: 0.20 });
+        playNoise(a, now, { dur: 0.85, filter: "bandpass", fStart: 900, fEnd: 140, q: 1.2, gain: 0.58, dist: 45, delay: 0.28 });
+        // Petit sifflement d'acouphène cinématique léger
+        playTone(a, now, { type: "sine", fStart: 2450, fEnd: 2300, dur: 0.95, gain: 0.08, delay: 0.24 });
+        return;
+      }
+
+      if (type === "insta") {
+        // Gong funèbre grave + lame qui tranche l'air "SHING !"
+        playTone(a, now, { type: "sawtooth", fStart: 110, fEnd: 52, dur: 0.72, gain: 0.45, dist: 50 });
+        playTone(a, now, { type: "triangle", fStart: 116, fEnd: 55, dur: 0.72, gain: 0.35, dist: 30 });
+        playNoise(a, now, { dur: 0.22, filter: "highpass", fStart: 3200, fEnd: 1800, gain: 0.38, delay: 0.06 });
+        playTone(a, now, { type: "sine", fStart: 2600, fEnd: 1900, dur: 0.35, gain: 0.22, delay: 0.06 });
+        return;
+      }
+
+      if (type === "double") {
+        // Cascade de pièces d'or arcade ultra-satisfaisante !
+        const notes = [880, 1175, 1318, 1760, 2093, 2637];
+        notes.forEach((f, i) => {
+          playTone(a, now, { type: "sine", fStart: f, fEnd: f * 1.02, dur: 0.28, gain: 0.24, delay: i * 0.06 });
+          playTone(a, now, { type: "triangle", fStart: f * 1.5, fEnd: f * 1.5, dur: 0.18, gain: 0.1, delay: i * 0.06 });
+        });
+        return;
+      }
+
+      // maxammo : double rechargement mécanique + accord héroïque
+      playNoise(a, now, { dur: 0.08, filter: "bandpass", fStart: 2500, fEnd: 1500, q: 3.5, gain: 0.35 });
+      playNoise(a, now, { dur: 0.09, filter: "bandpass", fStart: 3500, fEnd: 2100, q: 3.5, gain: 0.38, delay: 0.10 });
+      [440, 554, 659, 880].forEach((f, i) => {
+        playTone(a, now, { type: "triangle", fStart: f, fEnd: f, dur: 0.45, gain: 0.22, delay: 0.18 + i * 0.04 });
+      });
     },
 
     explode(style = "fire") {
@@ -358,7 +470,6 @@ export function createZombieVFX(scene, camera) {
   const spheres = [];
   const particles = [];
 
-  // Lumière dynamique au bout du canon (éclaire les murs proches au tir !)
   const muzzleLight = new THREE.PointLight(0xff7b00, 0, 14, 1.8);
   muzzleLight.position.set(0.25, -0.1, -1.0);
   camera.add(muzzleLight);
@@ -460,7 +571,6 @@ export function createZombieVFX(scene, camera) {
       const nDir = dir.clone().normalize();
       const shape = w?.shape || "pistol";
 
-      // Couleur principale : rouge/orange traçant pétard par défaut pour les armes à feu !
       const papCol = 0xe879f9;
       const fireOuter = isPap ? papCol : 0xff3b00;
       const fireCore = isPap ? 0xfef08a : 0xffb703;
@@ -553,7 +663,6 @@ export function createZombieVFX(scene, camera) {
         return;
       }
 
-      // --- ARMES À FEU CLASSIQUES : TRAÇANTES ROUGE/ORANGE QUI CLAQUENT ! ---
       const isSniper = shape === "sniper" || shape === "barrett";
       const isShotgun = shape === "doublebarrel" || shape === "shotgun" || shape === "aa12";
       const isHeavy = isSniper || shape === "lmg" || shape === "minigun" || shape === "deagle" || shape === "revolver" || shape === "rpg";
@@ -587,6 +696,22 @@ export function createZombieVFX(scene, camera) {
         addSphereBurst(pt, 0.2, radius * 0.45, 0xfef08a, 220, 0.4, true);
         spawnParticles(pt, 10, colorHex || 0xf97316, 7.5, 420, 14);
       }
+    },
+
+    // Particules festives & onde circulaire pour Boîte Mystère / Atout / Porte / Pack-a-Punch
+    spawnSparkleBurst(pt, colorHex = 0xfacc15, count = 18) {
+      addRing(pt.clone().add(new THREE.Vector3(0, 0.3, 0)), new THREE.Vector3(0, 1, 0), 0.25, 2.4, colorHex, 460, 0);
+      addSphereBurst(pt.clone().add(new THREE.Vector3(0, 0.6, 0)), 0.15, 1.3, colorHex, 340, 1.5, true);
+      spawnParticles(pt.clone().add(new THREE.Vector3(0, 0.7, 0)), count, colorHex, 5.5, 650, 4);
+    },
+
+    // Grosse onde de choc 3D quand la bombe nucléaire pète !
+    spawnNukeShockwave(pt) {
+      addSphereBurst(pt, 0.6, 16, 0xffffff, 700, 3.0, true);
+      addSphereBurst(pt, 0.4, 12, 0x4ade80, 950, 2.2, true);
+      addRing(pt.clone().add(new THREE.Vector3(0, 0.6, 0)), new THREE.Vector3(0, 1, 0), 0.8, 22, 0x86efac, 900, 0);
+      addRing(pt.clone().add(new THREE.Vector3(0, 1.4, 0)), new THREE.Vector3(0, 1, 0), 0.4, 15, 0xfef08a, 780, 0);
+      spawnParticles(pt.clone().add(new THREE.Vector3(0, 1.0, 0)), 26, 0x4ade80, 11, 950, 8);
     },
 
     spawnImpact(pt, isZombie = false, colorHex = null) {
