@@ -19,9 +19,113 @@ const STEP_HEIGHT = 0.52;
 const GRAVITY = 32;
 const JUMP_VEL = 9.4;
 const JUMP_VEL_STAMINA = 10.4;
-const MAX_ACTIVE_ZOMBIES = 16;
 const BLEEDOUT_MS = 25000;
 const MAX_REPAIR_PTS_PER_WAVE = 120;
+
+// --- 4 MODES DE DIFFICULTÉ ---
+const DIFFICULTIES = {
+  facile: {
+    id: "facile",
+    label: "Facile",
+    icon: "🟢",
+    color: "#22c55e",
+    desc: "Idéal pour explorer & tester les 33 armes : zombies affaiblis, 750 pts au départ, 1 Boss tous les 5 niveaux.",
+    startPoints: 750,
+    hpMult: 0.72,
+    spdMult: 0.86,
+    dmg: 22,
+    bossDmg: 36,
+    biteCd: 1050,
+    waveMult: 0.80,
+    maxActive: 14,
+    bossHpMult: 3.2,
+    bossCount: () => 1,
+    maxSprinters: (w) => (w < 4 ? 0 : 1),
+    maxSlows: () => 2,
+    dropChance: 0.17,
+    ripMult: 0.80,
+    regenDelay: 3200,
+    spawnDelayMult: 1.15
+  },
+  moyen: {
+    id: "moyen",
+    label: "Moyen",
+    icon: "🟡",
+    color: "#facc15",
+    desc: "Équilibrage classique : vagues progressives, Sprinteurs rares dès la manche 2, 1 Boss tous les 5 niveaux.",
+    startPoints: 500,
+    hpMult: 1.0,
+    spdMult: 1.0,
+    dmg: 34,
+    bossDmg: 55,
+    biteCd: 850,
+    waveMult: 1.0,
+    maxActive: 16,
+    bossHpMult: 4.5,
+    bossCount: () => 1,
+    maxSprinters: (w) => (w < 2 ? 0 : (w < 5 ? 1 : 2)),
+    maxSlows: (w) => (w < 2 ? 1 : 2),
+    dropChance: 0.13,
+    ripMult: 1.0,
+    regenDelay: 4000,
+    spawnDelayMult: 1.0
+  },
+  difficile: {
+    id: "difficile",
+    label: "Difficile",
+    icon: "🔴",
+    color: "#f97316",
+    desc: "Horde dense, zombies plus solides & rapides, dégâts accrus, 2 Boss dès la manche 10.",
+    startPoints: 500,
+    hpMult: 1.38,
+    spdMult: 1.14,
+    dmg: 46,
+    bossDmg: 75,
+    biteCd: 720,
+    waveMult: 1.30,
+    maxActive: 20,
+    bossHpMult: 5.8,
+    bossCount: (w) => (w >= 10 ? 2 : 1),
+    maxSprinters: (w) => (w < 2 ? 0 : Math.min(4, Math.floor(w / 2) + 1)),
+    maxSlows: () => 1,
+    dropChance: 0.10,
+    ripMult: 1.25,
+    regenDelay: 4800,
+    spawnDelayMult: 0.85
+  },
+  impossible: {
+    id: "impossible",
+    label: "Impossible",
+    icon: "💀",
+    color: "#ef4444",
+    desc: "Cauchemar : 2 coups = à terre, Sprinteurs dès la manche 1, hordes massives & escouades de Boss tous les 5 niveaux.",
+    startPoints: 500,
+    hpMult: 1.80,
+    spdMult: 1.26,
+    dmg: 55,
+    bossDmg: 95,
+    biteCd: 600,
+    waveMult: 1.60,
+    maxActive: 24,
+    bossHpMult: 7.5,
+    bossCount: (w) => Math.min(4, Math.floor(w / 5) + 1),
+    maxSprinters: (w) => Math.min(6, Math.ceil(w * 0.8) + 1),
+    maxSlows: () => 0,
+    dropChance: 0.08,
+    ripMult: 1.55,
+    regenDelay: 5800,
+    spawnDelayMult: 0.70
+  }
+};
+
+const DIFF_ORDER = ["facile", "moyen", "difficile", "impossible"];
+
+function computeWaveTotal(wave, nbPlayers, diffCfg) {
+  const base = 3 + wave * 4 + Math.max(0, nbPlayers - 1) * 3;
+  const total = Math.max(5, Math.round(base * diffCfg.waveMult));
+  const minBosses = (wave % 5 === 0) ? diffCfg.bossCount(wave) : 0;
+  return Math.max(total, minBosses + 2);
+}
 
 const DROP_META = {
   maxammo: { label: "📦 MUNITIONS MAX",   color: "#facc15", hex: 0xfacc15 },
@@ -92,7 +196,7 @@ function createStyledZombieMesh({ isBoss, mapId, variant, kind }) {
   const zm = createArticulatedZombie({ isBoss, mapId, variant });
   zm.userData.kind = kind || "normal";
   if (isBoss) {
-    zm.userData.animSpeed = 1.05;
+    zm.userData.animSpeed = 1.08;
   } else if (kind === "sprinter") {
     zm.scale.set(0.92, 1.04, 0.92);
     zm.userData.animSpeed = 1.85;
@@ -117,6 +221,7 @@ export function mount(container, ctx) {
   const serverNow = () => (typeof ctx.now === "function" ? ctx.now() : Date.now());
   let latestState = null;
   let allRecords = {};
+  let recordTabDiff = null;
   let currentMatchId = null;
   let engine = null;
 
@@ -140,9 +245,34 @@ export function mount(container, ctx) {
       .zm-map-btn strong { display: block; font-size: 1rem; margin-bottom: 4px; }
       .zm-map-btn small { color: #94a3b8; font-size: 0.8rem; }
 
+      .zm-diff-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; }
+      .zm-diff-btn {
+        padding: 12px; border-radius: 12px; text-align: left;
+        background: rgba(10, 14, 26, 0.92); border: 1.5px solid rgba(255,255,255,0.14);
+        color: #f8fafc; transition: 0.15s;
+      }
+      .zm-diff-btn.active {
+        border-color: var(--dc);
+        background: color-mix(in srgb, var(--dc) 18%, rgba(10, 14, 26, 0.95));
+        box-shadow: 0 0 16px color-mix(in srgb, var(--dc) 35%, transparent);
+      }
+      .zm-diff-btn strong { display: block; font-size: 0.96rem; margin-bottom: 4px; color: var(--dc); }
+      .zm-diff-btn small { color: #cbd5e1; font-size: 0.76rem; line-height: 1.3; display: block; }
+
       .zm-records-box {
-        background: rgba(8, 12, 24, 0.85); border: 1px solid rgba(255, 183, 3, 0.35);
-        border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+        background: rgba(8, 12, 24, 0.88); border: 1px solid rgba(255, 183, 3, 0.35);
+        border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
+      }
+      .zm-rec-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+      .zm-rec-tab {
+        padding: 5px 11px; border-radius: 99px; font-size: 0.78rem; font-weight: 800;
+        background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.16);
+        color: #cbd5e1; transition: 0.15s;
+      }
+      .zm-rec-tab.active {
+        border-color: var(--dc); color: #ffffff;
+        background: color-mix(in srgb, var(--dc) 25%, rgba(10, 14, 26, 0.9));
+        box-shadow: 0 0 12px color-mix(in srgb, var(--dc) 30%, transparent);
       }
       .zm-rec-row {
         display: flex; justify-content: space-between; align-items: center; gap: 10px;
@@ -178,7 +308,6 @@ export function mount(container, ctx) {
       }
       .zm-hurt-vig.show { opacity: 1; }
 
-      /* Flash plein écran Bombe Nucléaire & Power-ups */
       .zm-screen-flash {
         position: absolute; inset: 0; opacity: 0; pointer-events: none;
         transition: opacity 0.9s ease-out;
@@ -217,15 +346,20 @@ export function mount(container, ctx) {
 
       .zm-sb {
         position: absolute; top: 12px; left: 12px;
-        background: rgba(10, 14, 24, 0.84); backdrop-filter: blur(5px);
+        background: rgba(10, 14, 24, 0.86); backdrop-filter: blur(5px);
         border: 1px solid rgba(255,255,255,0.2); border-radius: 12px;
-        padding: 9px 12px; min-width: 225px; display: flex; flex-direction: column; gap: 6px;
+        padding: 9px 12px; min-width: 235px; display: flex; flex-direction: column; gap: 6px;
       }
       .zm-wave-row {
-        display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+        display: flex; justify-content: space-between; align-items: center; gap: 8px;
         border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 5px;
       }
-      .zm-wave-num { font-size: 1.35rem; font-weight: 900; color: #ef4444; text-shadow: 0 0 10px rgba(239,68,68,0.6); }
+      .zm-wave-num { font-size: 1.32rem; font-weight: 900; color: #ef4444; text-shadow: 0 0 10px rgba(239,68,68,0.6); }
+      .zm-diff-tag {
+        font-size: 0.68rem; font-weight: 900; padding: 2px 7px; border-radius: 99px;
+        border: 1px solid var(--dc); color: var(--dc); background: rgba(0,0,0,0.45);
+        letter-spacing: 0.4px; text-transform: uppercase;
+      }
       .zm-sb-row {
         display: flex; justify-content: space-between; align-items: center; gap: 8px;
         font-size: 0.78rem; font-weight: 700; padding: 2px 5px; border-radius: 5px;
@@ -295,7 +429,7 @@ export function mount(container, ctx) {
       .zm-overlay.hidden { display: none; }
       .zm-ov-box {
         background: rgba(14, 19, 34, 0.96); border: 1.5px solid rgba(255,255,255,0.22);
-        border-radius: 16px; padding: 22px 26px; max-width: 490px; width: 100%;
+        border-radius: 16px; padding: 22px 26px; max-width: 500px; width: 100%;
         display: flex; flex-direction: column; gap: 12px; text-align: center;
       }
 
@@ -335,13 +469,20 @@ export function mount(container, ctx) {
     return MAPS[id] ? id : "urbain";
   }
 
+  function getSelectedDiffId() {
+    const id = latestState?.lobbyDiff;
+    return DIFFICULTIES[id] ? id : "moyen";
+  }
+
   function destroyEngine() {
     if (engine) { engine.destroy(); engine = null; }
   }
 
-  async function startMatch(overrideMapId = null) {
+  async function startMatch(overrideMapId = null, overrideDiffId = null) {
     if (!ctx.isHost()) return;
     const mapId = overrideMapId && MAPS[overrideMapId] ? overrideMapId : getSelectedMapId();
+    const diffId = overrideDiffId && DIFFICULTIES[overrideDiffId] ? overrideDiffId : getSelectedDiffId();
+    const diffCfg = DIFFICULTIES[diffId];
     const currentPlayers = Object.values(ctx.getPlayers());
     if (currentPlayers.length < 1) return;
 
@@ -364,17 +505,20 @@ export function mount(container, ctx) {
         x: sp.x, y: sp.y, z: sp.z, yaw: sp.yaw,
         hp: 100, maxHp: 100, status: "alive", downAt: 0, ts: Date.now()
       };
-      stats[p.id] = { points: 500, kills: 0, downs: 0, revives: 0 };
+      stats[p.id] = { points: diffCfg.startPoints, kills: 0, downs: 0, revives: 0 };
     });
 
-    const waveTotal = 6 + (currentPlayers.length - 1) * 3;
+    const waveTotal = computeWaveTotal(1, currentPlayers.length, diffCfg);
     await ctx.setData("", {
       matchId: Date.now(),
       phase: "playing",
       mapId,
+      difficulty: diffId,
       lobbyMap: mapId,
+      lobbyDiff: diffId,
       rematchAt: 0,
       rematchMapId: null,
+      rematchDiffId: null,
       wave: 1,
       waveTotal,
       waveSpawned: 0,
@@ -403,7 +547,9 @@ export function mount(container, ctx) {
     destroyEngine();
     const fx = createZombieAudioFX();
     const mapId = MAPS[initialState.mapId] ? initialState.mapId : "urbain";
+    const diffId = DIFFICULTIES[initialState.difficulty] ? initialState.difficulty : "moyen";
     const mapCfg = MAPS[mapId];
+    const diffCfg = DIFFICULTIES[diffId];
     const amInRoster = Boolean(initialState.roster?.[ctx.myId]);
     const myInit = initialState.playersState?.[ctx.myId] || { x: 4.5, y: 0, z: 12 };
 
@@ -421,7 +567,7 @@ export function mount(container, ctx) {
         <div style="display:flex; gap:8px;">
           <button type="button" id="zm-fullscreen" class="btn-ghost btn-mini">⛶ Plein écran</button>
           <button type="button" id="zm-tb-rematch" class="btn-ghost btn-mini ${ctx.isHost() ? "" : "hidden"}">🔄 Relancer (3-2-1)</button>
-          <button type="button" id="zm-tb-setup" class="btn-ghost btn-mini ${ctx.isHost() ? "" : "hidden"}">🗺️ Cartes</button>
+          <button type="button" id="zm-tb-setup" class="btn-ghost btn-mini ${ctx.isHost() ? "" : "hidden"}">🗺️ Cartes & Mode</button>
         </div>
       </div>
 
@@ -470,8 +616,11 @@ export function mount(container, ctx) {
         <div id="zm-overlay" class="zm-overlay">
           <div class="zm-ov-box">
             <h2 id="zm-ov-title" style="color:#ffb703;">🧟 ${ctx.esc(mapCfg.icon + " " + mapCfg.name)}</h2>
-            <p id="zm-ov-sub" style="color:#cbd5e1; font-size:0.88rem;">
-              Débloque les passages naturels, surveille les <strong>🪵 barricades</strong> et profite des <strong>33 armes</strong> 3D & effets spéciaux !
+            <div style="display:inline-flex;align-self:center;padding:3px 12px;border-radius:99px;font-weight:900;font-size:0.82rem;border:1.5px solid ${diffCfg.color};color:${diffCfg.color};background:rgba(0,0,0,0.4);">
+              ${diffCfg.icon} MODE ${diffCfg.label.toUpperCase()} • BOSS TOUTES LES 5 MANCHES
+            </div>
+            <p id="zm-ov-sub" style="color:#cbd5e1; font-size:0.86rem;">
+              ${ctx.esc(diffCfg.desc)}
             </p>
             <div id="zm-ov-recap" class="hidden" style="background:rgba(255,255,255,0.05);border-radius:10px;padding:10px;text-align:left;font-size:0.84rem;"></div>
             <label id="zm-sens-row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;color:#f8fafc;font-size:0.84rem;">
@@ -480,7 +629,7 @@ export function mount(container, ctx) {
             </label>
             <button type="button" id="zm-play-btn" class="btn-primary">CLIQUE POUR SURVIVRE</button>
             <button type="button" id="zm-ov-rematch" class="btn-primary hidden">🔄 REJOUER (3-2-1)</button>
-            <button type="button" id="zm-ov-setup" class="btn-ghost hidden">🗺️ Changer de carte</button>
+            <button type="button" id="zm-ov-setup" class="btn-ghost hidden">🗺️ Changer de carte / difficulté</button>
           </div>
         </div>
 
@@ -574,7 +723,8 @@ export function mount(container, ctx) {
     let isCrouching = false, curEye = EYE_STAND;
     let myHp = 100, myMaxHp = 100, myStatus = amInRoster ? "alive" : "dead";
     let downAt = 0, lastHitAt = 0, invulnUntil = 0;
-    let myPoints = 500, myKills = 0, myDowns = 0, myRevives = 0;
+    let myPoints = initialState.stats?.[ctx.myId]?.points ?? diffCfg.startPoints;
+    let myKills = 0, myDowns = 0, myRevives = 0;
     let repairPtsThisWave = 0;
     let perks = { revive: false, jugg: false, double: false, speed: false, stamina: false };
     let soloRevivesUsed = 0;
@@ -593,7 +743,7 @@ export function mount(container, ctx) {
     let repairHoldTime = 0, repairTargetId = null, isRepairingNow = false;
     let recordSaved = false;
 
-    let rematchAt = 0, rematchMapId = null, rematchFired = false, lastCdShown = null;
+    let rematchAt = 0, rematchMapId = null, rematchDiffId = null, rematchFired = false, lastCdShown = null;
     const barricadeCounts = { bar_1: 5, bar_2: 5, bar_3: 5, bar_4: 5, bar_5: 5, bar_6: 5 };
     const seenOpenedDoors = new Set(Object.keys(initialState.unlockedDoors || {}));
 
@@ -608,15 +758,17 @@ export function mount(container, ctx) {
 
     // Simulation horde (Hôte uniquement)
     const hostZombies = new Map();
-    let hostWave = 1, hostWaveTotal = initialState.waveTotal || 6, hostWaveSpawned = 0, hostWaveKilled = 0;
-    let hostSprintersThisWave = 0, hostSlowsThisWave = 0;
+    let hostWave = 1;
+    let hostWaveTotal = initialState.waveTotal || computeWaveTotal(1, 1, diffCfg);
+    let hostWaveSpawned = 0, hostWaveKilled = 0;
+    let hostSprintersThisWave = 0, hostSlowsThisWave = 0, hostBossesThisWave = 0;
     let hostNextSpawnAt = performance.now() + 1800, hostNextWaveAt = 0;
 
     let toastTimer = null, hitmTimer = null, hurtTimer = null, flashTimer = null;
     function showToast(msg, col = "#facc15") {
       hudToast.textContent = msg; hudToast.style.color = col;
       hudToast.classList.add("show");
-      clearTimeout(toastTimer); toastTimer = setTimeout(() => hudToast.classList.remove("show"), 2000);
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => hudToast.classList.remove("show"), 2200);
     }
     function triggerHitm(crit) {
       hudHitm.classList.toggle("crit", crit); hudHitm.classList.add("show");
@@ -735,7 +887,7 @@ export function mount(container, ctx) {
 
     // --- GESTION UNIFIÉE DES DÉGÂTS ZOMBIES ---
     function maybeSpawnDrop(x, y, z, force = false) {
-      if (!force && Math.random() > 0.13) return;
+      if (!force && Math.random() > diffCfg.dropChance) return;
       const types = ["maxammo", "insta", "double", "nuke"];
       const type = types[Math.floor(Math.random() * types.length)];
       const did = `dr_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
@@ -770,7 +922,7 @@ export function mount(container, ctx) {
         if (fromId === ctx.myId) {
           myKills++; myPoints += Math.round(bonus); syncMyStats();
         } else {
-          const curSt = latestState?.stats?.[fromId] || { points: 500, kills: 0, downs: 0, revives: 0 };
+          const curSt = latestState?.stats?.[fromId] || { points: diffCfg.startPoints, kills: 0, downs: 0, revives: 0 };
           ctx.updateData(`stats/${fromId}`, {
             points: Math.round((curSt.points || 0) + bonus),
             kills: (curSt.kills || 0) + 1
@@ -957,7 +1109,7 @@ export function mount(container, ctx) {
       }
     }
 
-    // --- INTERACTIONS [E] (ZONE ÉLARGIE SUR LES PASSAGES DE 6m + GROS FX AUDIO/3D) ---
+    // --- INTERACTIONS [E] ---
     function distToBoxXZ(px, pz, col) {
       const cx = Math.max(col.minX, Math.min(col.maxX, px));
       const cz = Math.max(col.minZ, Math.min(col.maxZ, pz));
@@ -986,7 +1138,6 @@ export function mount(container, ctx) {
         }
       }
 
-      // Portes & obstacles naturels de 6m : distance au bord le plus proche <= 2.6m !
       let bestDoor = null, bestDist = 2.6;
       for (const [did, obj] of doorObjects.entries()) {
         if (unlocked[did]) continue;
@@ -1257,7 +1408,8 @@ export function mount(container, ctx) {
           hostWaveKilled = 0;
           hostSprintersThisWave = 0;
           hostSlowsThisWave = 0;
-          hostWaveTotal = 5 + hostWave * 4 + Math.max(0, activePlayers.length - 1) * 3;
+          hostBossesThisWave = 0;
+          hostWaveTotal = computeWaveTotal(hostWave, activePlayers.length, diffCfg);
           hostNextWaveAt = 0;
           hostZombies.clear();
           for (const zm of zombieMeshes.values()) scene.remove(zm);
@@ -1270,15 +1422,28 @@ export function mount(container, ctx) {
         return;
       }
 
-      if (hostZombies.size < MAX_ACTIVE_ZOMBIES && hostWaveSpawned < hostWaveTotal && nowPerf >= hostNextSpawnAt) {
-        const isBoss = (hostWave % 5 === 0) && (hostWaveSpawned === hostWaveTotal - 1);
-        const maxSprinters = hostWave < 2 ? 0 : (hostWave < 5 ? 1 : 2);
-        const maxSlows = hostWave < 2 ? 1 : 2;
+      // Spawn progressif adapté à la difficulté & aux manches de Boss (tous les 5 niveaux)
+      if (hostZombies.size < diffCfg.maxActive && hostWaveSpawned < hostWaveTotal && nowPerf >= hostNextSpawnAt) {
+        const bossesNeeded = (hostWave % 5 === 0) ? diffCfg.bossCount(hostWave) : 0;
+        const bossesLeft = bossesNeeded - hostBossesThisWave;
         const remainingSpawns = hostWaveTotal - hostWaveSpawned;
+        const bossStride = bossesNeeded > 0 ? Math.max(2, Math.floor(hostWaveTotal / (bossesNeeded + 1))) : 999;
+
+        const isBoss = bossesLeft > 0 && (
+          remainingSpawns <= bossesLeft ||
+          (hostWaveSpawned > 0 && hostWaveSpawned % bossStride === 0)
+        );
 
         let kind = "normal";
-        if (!isBoss) {
-          if (hostSprintersThisWave < maxSprinters && (Math.random() < 0.16 || remainingSpawns <= maxSprinters - hostSprintersThisWave)) {
+        if (isBoss) {
+          hostBossesThisWave++;
+          fx.sprintScream();
+          showToast(`👹 BOSS ZOMBIE EN APPROCHE (${hostBossesThisWave}/${bossesNeeded}) !`, "#ef4444");
+        } else {
+          const maxSprinters = diffCfg.maxSprinters(hostWave);
+          const maxSlows = diffCfg.maxSlows(hostWave);
+          const sprintersLeft = maxSprinters - hostSprintersThisWave;
+          if (sprintersLeft > 0 && (Math.random() < 0.22 || remainingSpawns - bossesLeft <= sprintersLeft)) {
             kind = "sprinter";
             hostSprintersThisWave++;
             fx.sprintScream();
@@ -1290,14 +1455,14 @@ export function mount(container, ctx) {
         }
 
         const barDef = pickActiveBarricadeDef(unlockedDoors);
-        const baseHp = 65 + (hostWave - 1) * 38;
-        const baseSpd = 3.3 + Math.min(3.4, (hostWave - 1) * 0.25);
+        const baseHp = Math.round((65 + (hostWave - 1) * 38) * diffCfg.hpMult);
+        const baseSpd = (3.3 + Math.min(3.4, (hostWave - 1) * 0.25)) * diffCfg.spdMult;
 
         let hp = baseHp;
         let speed = baseSpd * (0.92 + Math.random() * 0.16);
-        if (isBoss) { hp = Math.round(baseHp * 4.5); speed = baseSpd * 1.10; }
-        else if (kind === "sprinter") { hp = Math.round(baseHp * 0.78); speed = Math.min(7.8, baseSpd * 1.72); }
-        else if (kind === "slow") { hp = Math.round(baseHp * 1.45); speed = Math.max(1.15, baseSpd * 0.38); }
+        if (isBoss) { hp = Math.round(baseHp * diffCfg.bossHpMult); speed = Math.min(7.2, baseSpd * 1.10); }
+        else if (kind === "sprinter") { hp = Math.round(baseHp * 0.78); speed = Math.min(8.6, baseSpd * 1.68); }
+        else if (kind === "slow") { hp = Math.round(baseHp * 1.45); speed = Math.max(1.1, baseSpd * 0.38); }
 
         const zid = `z_${hostWave}_${hostWaveSpawned}`;
         hostZombies.set(zid, {
@@ -1328,7 +1493,8 @@ export function mount(container, ctx) {
           lastCheckZ: barDef.spawnPos.z
         });
         hostWaveSpawned++;
-        hostNextSpawnAt = nowPerf + Math.max(480, 1400 - hostWave * 60);
+        const rawDelay = Math.max(420, 1400 - hostWave * 60) * diffCfg.spawnDelayMult;
+        hostNextSpawnAt = nowPerf + Math.max(320, rawDelay);
       }
 
       for (const z of hostZombies.values()) {
@@ -1361,8 +1527,8 @@ export function mount(container, ctx) {
             z.phase = "climb"; z.climbT = 0; z.animState = "climb";
           } else {
             z.animState = "rip";
-            z.ripAccum += dt * (nowDate < (z.slowUntil || 0) ? 0.35 : 1.0);
-            const ripTime = z.isBoss ? 0.7 : (z.kind === "sprinter" ? 0.85 : (z.kind === "slow" ? 2.1 : 1.35));
+            z.ripAccum += dt * diffCfg.ripMult * (nowDate < (z.slowUntil || 0) ? 0.35 : 1.0);
+            const ripTime = z.isBoss ? 0.65 : (z.kind === "sprinter" ? 0.85 : (z.kind === "slow" ? 2.1 : 1.35));
             if (z.ripAccum >= ripTime) {
               z.ripAccum = 0;
               const nextP = Math.max(0, planks - 1);
@@ -1574,26 +1740,34 @@ export function mount(container, ctx) {
         const wave = latestState?.wave || hostWave;
 
         const recPayload = {
+          difficulty: diffCfg.id,
+          difficultyLabel: diffCfg.label,
+          difficultyIcon: diffCfg.icon,
           mapId: mapCfg.id,
           mapName: mapCfg.name,
           wave,
           totalKills,
           title: `${mapCfg.icon} ${mapCfg.name} — ${names.join(", ")}`,
           scoreLabel: `Manche ${wave} (${totalKills} kills)`,
-          detail: Object.entries(roster).map(([pid, p]) => `${p.name}: ${getKills(pid)} kills`).join(" • "),
+          detail: `${diffCfg.icon} ${diffCfg.label} • ` + Object.entries(roster).map(([pid, p]) => `${p.name}: ${getKills(pid)} kills`).join(" • "),
           sortValue: wave * 100000 + totalKills,
           ts: Date.now()
         };
 
+        // Enregistrement dans le tableau Zombies (filtré par difficulté dans le jeu)
         if (ctx.saveRecord) {
-          const recId = `zm_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+          const recId = `zm_${diffCfg.id}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
           ctx.saveRecord("zombies", recId, recPayload);
         }
 
+        // Enregistrement dans le Grand Tableau global du Hub
         if (ctx.recordMatch) {
           ctx.recordMatch("zombies", {
             matchKey: `zm_${latestState?.matchId || Date.now()}`,
-            record: recPayload,
+            record: {
+              ...recPayload,
+              title: `${diffCfg.icon} [${diffCfg.label}] ${mapCfg.icon} ${mapCfg.name} — ${names.join(", ")}`
+            },
             players: Object.values(roster).map((p) => ({
               name: p.name,
               color: p.color,
@@ -1608,12 +1782,13 @@ export function mount(container, ctx) {
       }
     }
 
-    // --- SYNCHRO FIREBASE (AVEC FX GLOBAUX SYNCHRONISÉS POUR TOUTE L'ÉQUIPE) ---
+    // --- SYNCHRO FIREBASE ---
     function handleStateUpdate(st) {
       if (!st) return;
 
       rematchAt = st.rematchAt || 0;
       rematchMapId = st.rematchMapId || mapCfg.id;
+      rematchDiffId = st.rematchDiffId || diffCfg.id;
       if (!rematchAt) {
         rematchCdEl.classList.add("hidden");
         lastCdShown = null;
@@ -1623,18 +1798,24 @@ export function mount(container, ctx) {
         lastSeenWave = st.wave;
         repairPtsThisWave = 0;
         fx.wave();
-        showToast(`🧟 MANCHE ${st.wave}${st.wave % 5 === 0 ? " — ATTENTION BOSS !" : ""}`, "#ef4444");
+        const isBossWave = st.wave % 5 === 0;
+        const nbBoss = isBossWave ? diffCfg.bossCount(st.wave) : 0;
+        showToast(
+          isBossWave
+            ? `👹 MANCHE ${st.wave} — ALERTE ${nbBoss > 1 ? nbBoss + " BOSS" : "BOSS"} !`
+            : `🧟 MANCHE ${st.wave}`,
+          isBossWave ? "#ef4444" : "#facc15"
+        );
         if (amInRoster && myStatus === "dead") {
           myStatus = "alive"; myHp = 100; myMaxHp = 100;
           perks = { revive: false, jugg: false, double: false, speed: false, stamina: false };
           weaponSlots = [makeWeaponSlot("m1911", false)]; activeSlot = 0;
           const sp = playerSpawns?.[0] || { x: 4.5, y: 0, z: 12 };
-          pos.set(sp.x, sp.y, sp.z); myPoints = Math.max(myPoints, 500);
+          pos.set(sp.x, sp.y, sp.z); myPoints = Math.max(myPoints, diffCfg.startPoints);
           updateWeaponUI(); updateHpPerksUI(); syncMyPose(true); syncMyStats();
         }
       }
 
-      // Bonus globaux synchronisés pour TOUS les joueurs (son + flash écran + onde 3D)
       if (st.maxAmmoPulse && st.maxAmmoPulse > lastMaxAmmoPulse) {
         lastMaxAmmoPulse = st.maxAmmoPulse;
         weaponSlots.forEach((sl) => { sl.ammo = sl.magMax; sl.reserve = sl.resMax; });
@@ -1669,7 +1850,6 @@ export function mount(container, ctx) {
         showToast("✨ DOUBLE POINTS (20s) !", "#38bdf8");
       }
 
-      // Portes & obstacles naturels : effets sonores + particules si un allié en ouvre un
       const unlocked = st.unlockedDoors || {};
       for (const [did, obj] of doorObjects.entries()) {
         const isOpen = Boolean(unlocked[did]);
@@ -1819,7 +1999,11 @@ export function mount(container, ctx) {
       hudSb.innerHTML = `
         <div class="zm-wave-row">
           <span class="zm-wave-num">MANCHE ${st.wave || 1}</span>
-          <span style="font-size:0.78rem;color:#cbd5e1;font-weight:700;">🧟 ${remZ} restants</span>
+          <span class="zm-diff-tag" style="--dc:${diffCfg.color};">${diffCfg.icon} ${diffCfg.label}</span>
+        </div>
+        <div style="font-size:0.74rem;color:#cbd5e1;font-weight:700;display:flex;justify-content:space-between;">
+          <span>${mapCfg.icon} ${ctx.esc(mapCfg.name)}</span>
+          <span>🧟 ${remZ} restants</span>
         </div>
         ${rows}
       `;
@@ -1836,7 +2020,7 @@ export function mount(container, ctx) {
         isAiming = false; isLeftDown = false;
         if (document.pointerLockElement) { try { document.exitPointerLock(); } catch {} }
         ovTitle.textContent = `💀 GAME OVER — MANCHE ${st.wave || 1}`;
-        ovSub.innerHTML = `Score enregistré dans le <strong>🏆 Grand Tableau & Records All-Time</strong> !`;
+        ovSub.innerHTML = `Score enregistré dans le classement <strong>${diffCfg.icon} ${diffCfg.label}</strong> & le <strong>🏆 Grand Tableau</strong> !`;
         ovRecap.innerHTML = rosterArr.map((p) => {
           const stP = st.stats?.[p.id] || {};
           return `<div style="display:flex;justify-content:space-between;padding:3px 0;">
@@ -1906,7 +2090,11 @@ export function mount(container, ctx) {
 
     const triggerCountdownRematch = () => {
       if (!ctx.isHost() || rematchAt > 0) return;
-      ctx.updateData("", { rematchAt: serverNow() + 3100, rematchMapId: mapCfg.id });
+      ctx.updateData("", {
+        rematchAt: serverNow() + 3100,
+        rematchMapId: mapCfg.id,
+        rematchDiffId: diffCfg.id
+      });
     };
     const goSetup = () => {
       if (!ctx.isHost()) return;
@@ -1963,7 +2151,7 @@ export function mount(container, ctx) {
         }
         if (remMs <= 0 && ctx.isHost() && !rematchFired) {
           rematchFired = true;
-          startMatch(rematchMapId || mapCfg.id);
+          startMatch(rematchMapId || mapCfg.id, rematchDiffId || diffCfg.id);
           return;
         }
       }
@@ -1981,7 +2169,7 @@ export function mount(container, ctx) {
         fireWeapon();
       }
 
-      if (myStatus === "alive" && myHp < myMaxHp && nowDate - lastHitAt > 4000) {
+      if (myStatus === "alive" && myHp < myMaxHp && nowDate - lastHitAt > diffCfg.regenDelay) {
         myHp = Math.min(myMaxHp, myHp + 28 * dt);
         updateHpPerksUI();
       }
@@ -2031,7 +2219,6 @@ export function mount(container, ctx) {
         camera.position.set(pos.x, 9.5, pos.z);
       }
 
-      // Recul + tremblement caméra (bombe nucléaire / Pack-a-Punch)
       kickPitch = Math.max(0, kickPitch - dt * 0.24);
       let shakeX = 0, shakeY = 0;
       if (now < camShakeUntil) {
@@ -2124,7 +2311,6 @@ export function mount(container, ctx) {
       if (dblS > 0) buffsHtml.push(`<span class="zm-buff-pill" style="--bc:#38bdf8;">✨ DOUBLE POINTS ${dblS}s</span>`);
       hudBuffs.innerHTML = buffsHtml.join("");
 
-      // Ramassage des bonus au sol (déclenche les gros FX synchronisés pour toute l'équipe !)
       for (const [did, dm] of dropMeshes.entries()) {
         dm.userData.orb.rotation.y += dt * 2.5;
         if (myStatus === "alive" && Math.hypot(pos.x - dm.position.x, pos.z - dm.position.z) <= 1.75 && Math.abs(pos.y - (dm.position.y - 0.85)) < 1.8) {
@@ -2166,11 +2352,11 @@ export function mount(container, ctx) {
 
         animateZombieMesh(zm, dt * (zm.userData.animSpeed || 1.0));
 
-        if (myStatus === "alive" && now - lastZombieBiteAt > 850) {
+        if (myStatus === "alive" && now - lastZombieBiteAt > diffCfg.biteCd) {
           const reach = zm.userData.isBoss ? 2.0 : 1.45;
           if (Math.hypot(zm.position.x - pos.x, zm.position.z - pos.z) <= reach && Math.abs(zm.position.y - pos.y) < 1.55) {
             lastZombieBiteAt = now;
-            takeZombieHit(zm.userData.isBoss ? 55 : 34);
+            takeZombieHit(zm.userData.isBoss ? diffCfg.bossDmg : diffCfg.dmg);
           }
         }
       }
@@ -2216,13 +2402,28 @@ export function mount(container, ctx) {
     };
   }
 
-  // --- ÉCRAN DE SÉLECTION DE CARTE ---
+  // --- ÉCRAN DE SÉLECTION DE CARTE, DIFFICULTÉ & CLASSEMENTS PAR MODE ---
   function renderSetup() {
     destroyEngine();
     const isHost = ctx.isHost();
     const selMap = getSelectedMapId();
+    const selDiff = getSelectedDiffId();
+    const activeRecTab = DIFFICULTIES[recordTabDiff] ? recordTabDiff : selDiff;
     const nbPlayers = Object.keys(ctx.getPlayers()).length;
-    const recList = Object.values(allRecords || {}).sort((a, b) => (b.sortValue || 0) - (a.sortValue || 0));
+
+    // Filtre les records par difficulté (anciens records sans champ difficulty => classés en "moyen")
+    const recordsByDiff = { facile: [], moyen: [], difficile: [], impossible: [] };
+    Object.values(allRecords || {}).forEach((r) => {
+      const dKey = DIFFICULTIES[r?.difficulty] ? r.difficulty : "moyen";
+      recordsByDiff[dKey].push(r);
+    });
+    DIFF_ORDER.forEach((k) => {
+      recordsByDiff[k].sort((a, b) => (b.sortValue || 0) - (a.sortValue || 0));
+    });
+
+    const activeRecList = recordsByDiff[activeRecTab] || [];
+    const tabDiffCfg = DIFFICULTIES[activeRecTab];
+    const selDiffCfg = DIFFICULTIES[selDiff];
 
     root.innerHTML = `
       <div class="card zm-card">
@@ -2230,14 +2431,14 @@ export function mount(container, ctx) {
           <div class="zm-keys">
             <span class="zm-key"><strong>33 armes</strong> 3D + FX</span>
             <span class="zm-key"><strong>🪵 Barricades</strong> 5 planches</span>
-            <span class="zm-key"><strong>⚡ Sprinteurs</strong> & 🐢 Traînards</span>
+            <span class="zm-key"><strong>👹 Boss</strong> tous les 5 niveaux</span>
             <span class="zm-key"><strong>🪜 Échelles</strong> & Toits</span>
             <span class="zm-key"><strong>E</strong> Acheter / Réparer</span>
           </div>
           <button type="button" id="zm-setup-fs" class="btn-ghost btn-mini">⛶ Plein écran</button>
         </div>
 
-        <h3 style="color:#ffb703;">🗺️ Choisis la carte Zombies (${nbPlayers} survivant${nbPlayers > 1 ? "s" : ""})</h3>
+        <h3 style="color:#ffb703;">🗺️ 1. Choisis la carte (${nbPlayers} survivant${nbPlayers > 1 ? "s" : ""})</h3>
 
         <div class="zm-map-grid">
           ${Object.values(MAPS).map((m) => `
@@ -2248,30 +2449,77 @@ export function mount(container, ctx) {
           `).join("")}
         </div>
 
+        <h3 style="color:#ffb703;">🔥 2. Choisis la difficulté</h3>
+
+        <div class="zm-diff-grid">
+          ${DIFF_ORDER.map((id) => {
+            const d = DIFFICULTIES[id];
+            return `
+              <button type="button" class="zm-diff-btn ${selDiff === d.id ? "active" : ""}" style="--dc:${d.color};" data-diff="${d.id}" ${isHost ? "" : "disabled"}>
+                <strong>${d.icon} ${d.label}</strong>
+                <small>${d.desc}</small>
+              </button>
+            `;
+          }).join("")}
+        </div>
+
         <div class="zm-records-box">
-          <strong style="color:#ffb703;font-size:0.9rem;">🏆 Records All-Time Zombies 3D</strong>
-          ${recList.length > 0 ? recList.slice(0, 6).map((r, i) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <strong style="color:#ffb703;font-size:0.92rem;">🏆 Records All-Time par difficulté</strong>
+            <div class="zm-rec-tabs">
+              ${DIFF_ORDER.map((id) => {
+                const d = DIFFICULTIES[id];
+                const cnt = recordsByDiff[id].length;
+                return `
+                  <button type="button" class="zm-rec-tab ${activeRecTab === id ? "active" : ""}" style="--dc:${d.color};" data-rectab="${id}">
+                    ${d.icon} ${d.label} (${cnt})
+                  </button>
+                `;
+              }).join("")}
+            </div>
+          </div>
+
+          ${activeRecList.length > 0 ? activeRecList.slice(0, 6).map((r, i) => `
             <div class="zm-rec-row">
               <span>${i === 0 ? "🥇" : (i === 1 ? "🥈" : (i === 2 ? "🥉" : `#${i + 1}`))} <strong>${ctx.esc(r.title || "Partie")}</strong></span>
-              <span style="color:#00d4ff;font-weight:900;">${ctx.esc(r.scoreLabel || "")}</span>
+              <span style="color:${tabDiffCfg.color};font-weight:900;">${ctx.esc(r.scoreLabel || "")}</span>
             </div>
-          `).join("") : `<div style="font-size:0.82rem;color:#94a3b8;">Aucun record enregistré pour l'instant — sois le premier à survivre !</div>`}
+          `).join("") : `
+            <div style="font-size:0.82rem;color:#94a3b8;">
+              Aucun record en mode <strong style="color:${tabDiffCfg.color};">${tabDiffCfg.icon} ${tabDiffCfg.label}</strong> pour l'instant — à toi d'inaugurer le classement !
+            </div>
+          `}
         </div>
 
         ${isHost ? `
           <button type="button" id="zm-launch" class="btn-primary">
-            🧟 LANCER SUR ${MAPS[selMap].name.toUpperCase()}
+            🧟 LANCER : ${MAPS[selMap].name.toUpperCase()} (${selDiffCfg.icon} ${selDiffCfg.label.toUpperCase()})
           </button>
-        ` : `<p class="hint" style="text-align:center;">En attente que l'hôte (👑) choisisse la carte et lance la survie...</p>`}
+        ` : `<p class="hint" style="text-align:center;">En attente que l'hôte (👑) lance la survie (${MAPS[selMap].name} — ${selDiffCfg.icon} ${selDiffCfg.label})...</p>`}
       </div>
     `;
 
     root.querySelector("#zm-setup-fs")?.addEventListener("click", toggleFullscreen);
+
+    // Tous les joueurs peuvent consulter librement les 4 onglets de records
+    root.querySelectorAll("[data-rectab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        recordTabDiff = btn.dataset.rectab;
+        renderSetup();
+      });
+    });
+
     if (isHost) {
       root.querySelectorAll("[data-map]").forEach((btn) => {
         btn.addEventListener("click", () => ctx.updateData("", { lobbyMap: btn.dataset.map }));
       });
-      root.querySelector("#zm-launch")?.addEventListener("click", () => startMatch(selMap));
+      root.querySelectorAll("[data-diff]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          recordTabDiff = btn.dataset.diff;
+          ctx.updateData("", { lobbyDiff: btn.dataset.diff });
+        });
+      });
+      root.querySelector("#zm-launch")?.addEventListener("click", () => startMatch(selMap, selDiff));
     }
   }
 
