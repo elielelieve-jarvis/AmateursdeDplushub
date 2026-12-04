@@ -26,6 +26,9 @@ const db = getDatabase(app);
 
 // --- CATALOGUE DES CARTOUCHES ---
 const GAMES_CATALOG = [
+ // --- CATALOGUE DES CARTOUCHES ---
+const GAMES_CATALOG = [
+  // === JOUABLES ===
   {
     id: "zombies",
     title: "Zombies 3D",
@@ -60,8 +63,59 @@ const GAMES_CATALOG = [
     icon: "⚡",
     desc: "Clique dès le flash néon. Le plus rapide rafle la mise.",
     ready: true
+  },
+
+  // === À VENIR (PASSERELLE SCORES PRÉ-CONFIGURÉE) ===
+  {
+    id: "geographie",
+    title: "Géographie Games",
+    icon: "🌍",
+    desc: "Capitales, drapeaux, cartes & duels géographiques chronométrés.",
+    ready: false,
+    scoreMeta: { unit: "pts", mode: "high" }
+  },
+  {
+    id: "smash",
+    title: "Smash / Street Fighter",
+    icon: "🥊",
+    desc: "Arène de baston 2D en temps réel : combos, éjections, coups spéciaux & KO.",
+    ready: false,
+    scoreMeta: { unit: "KO", mode: "high" }
+  },
+  {
+    id: "murder",
+    title: "Murder",
+    icon: "🔪",
+    desc: "Un tueur, un shérif, des innocents : collecte les indices et survis dans le noir.",
+    ready: false,
+    scoreMeta: { unit: "victoires", mode: "high" }
+  },
+  {
+    id: "loupgarou",
+    title: "Loup-Garou",
+    icon: "🐺",
+    desc: "Village, Loups, Voyante & Sorcière : mensonges en vocal et votes sous tension.",
+    ready: false,
+    scoreMeta: { unit: "victoires", mode: "high" }
+  },
+  {
+    id: "hideandseek",
+    title: "Hide & Seek",
+    icon: "🙈",
+    desc: "Cache-cache 3D survolté : planque-toi dans le décor avant la fin du chrono.",
+    ready: false,
+    scoreMeta: { unit: "victoires", mode: "high" }
+  },
+  {
+    id: "chess",
+    title: "Échecs (Chess)",
+    icon: "♟️",
+    desc: "Duels d'échecs en ligne avec pendule, coups légaux et classement Elo de la soirée.",
+    ready: false,
+    scoreMeta: { unit: "victoires", mode: "high" }
   }
 ];
+
 
 // --- PANOPLIE BRAINROT / CRINGE ---
 const MASCOT_PARTS = {
@@ -846,6 +900,15 @@ async function syncActiveGame(targetGameId) {
       // API Scores V2 (Soirée, All-Time & Anciennes soirées)
       recordMatch: (gameId, payload) => scoreManager.recordMatch(gameId, payload),
       openScoresModal: (tab) => scoreManager.openModal(tab),
+      // Passerelle générique pour brancher chaque future cartouche au Tableau des scores en 1 ligne
+      publishScore: (roundId, playersPayload, record = null) => {
+        if (hostId !== myId || !roundId) return;
+        scoreManager.recordMatch(targetGameId, {
+          matchKey: `${targetGameId}_${roundId}`,
+          players: playersPayload,
+          ...(record ? { record } : {})
+        });
+      },
       // Compatibilité descendante
       saveRecord: (gameId, recordId, payload) => set(ref(db, `leaderboards/${gameId}/${recordId}`), payload),
       listenRecords: (gameId, callback) => {
