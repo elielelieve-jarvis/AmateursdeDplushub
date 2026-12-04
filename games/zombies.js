@@ -7,15 +7,18 @@ import {
   createFirstPersonWeaponRig
 } from "../estetik/zombies_models.js";
 import { MAPS, buildZombieMap } from "../estetik/zombies_maps.js";
+import { createZombieAudioFX, createZombieVFX } from "../estetik/zombies_fx.js";
 
-// --- PARAMÈTRES GÉNÉRAUX ---
-const PLAYER_RADIUS = 0.50;
+// --- PARAMÈTRES PHYSIQUES (SAUT & GRAVITÉ FAÇON MINECRAFT) ---
+const PLAYER_RADIUS = 0.48;
 const PLAYER_HEIGHT = 1.78;
 const EYE_STAND = 1.54;
 const EYE_CROUCH = 1.02;
 const EYE_DOWN = 0.52;
-const STEP_HEIGHT = 0.55;
-const GRAVITY = 22;
+const STEP_HEIGHT = 0.52;
+const GRAVITY = 32;            // Gravité sèche (zéro effet flottant)
+const JUMP_VEL = 9.4;          // Hauteur ~1.38m, temps en l'air ~0.58s
+const JUMP_VEL_STAMINA = 10.4;
 const MAX_ACTIVE_ZOMBIES = 16;
 const BLEEDOUT_MS = 25000;
 const MAX_REPAIR_PTS_PER_WAVE = 120;
@@ -27,7 +30,7 @@ const DROP_META = {
   nuke:    { label: "☢️ BOMBE NUCLÉAIRE",  color: "#22c55e", hex: 0x22c55e }
 };
 
-function createLabelSprite(text, borderCol, bg = "rgba(10,14,26,0.92)") {
+function createLabelSprite(text, borderCol, bg = "rgba(10,14,26,0.92)", scaleX = 2.5) {
   const c = document.createElement("canvas");
   c.width = 320; c.height = 66;
   const g = c.getContext("2d");
@@ -40,7 +43,7 @@ function createLabelSprite(text, borderCol, bg = "rgba(10,14,26,0.92)") {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
-  sp.scale.set(2.5, 0.52, 1);
+  sp.scale.set(scaleX, 0.52, 1);
   return sp;
 }
 
@@ -85,119 +88,27 @@ function createRemotePlayerMesh(info) {
   return g;
 }
 
-// --- BRUITAGES WEB AUDIO ---
-function createAudioFX() {
-  let ac = null;
-  const ensure = () => {
-    try {
-      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
-      if (ac.state === "suspended") ac.resume();
-    } catch {}
-    return ac;
-  };
-  return {
-    countdownBeep(isGo = false) {
-      const a = ensure(); if (!a) return;
-      const now = a.currentTime;
-      const o = a.createOscillator(), g = a.createGain();
-      o.type = "sine"; o.frequency.setValueAtTime(isGo ? 880 : 520, now);
-      g.gain.setValueAtTime(0.22, now); g.gain.exponentialRampToValueAtTime(0.001, now + (isGo ? 0.25 : 0.14));
-      o.connect(g); g.connect(a.destination); o.start(now); o.stop(now + (isGo ? 0.27 : 0.15));
-    },
-    shoot(w) {
-      const a = ensure(); if (!a) return;
-      const now = a.currentTime;
-      if (w.special === "ray" || w.special === "chain" || w.special === "vortex") {
-        const osc = a.createOscillator(), g = a.createGain();
-        osc.type = "sawtooth";
-        osc.frequency.setValueAtTime(w.special === "vortex" ? 240 : 880, now);
-        osc.frequency.exponentialRampToValueAtTime(110, now + 0.16);
-        g.gain.setValueAtTime(0.18, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
-        osc.connect(g); g.connect(a.destination); osc.start(now); osc.stop(now + 0.18);
-      } else {
-        const dur = w.pel > 1 || w.splash ? 0.16 : 0.08;
-        const buf = a.createBuffer(1, Math.floor(a.sampleRate * dur), a.sampleRate);
-        const d = buf.getChannelData(0);
-        for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-        const src = a.createBufferSource(); src.buffer = buf;
-        const flt = a.createBiquadFilter(); flt.type = "lowpass";
-        flt.frequency.setValueAtTime(w.dmg > 120 ? 1100 : 2200, now);
-        const g = a.createGain();
-        g.gain.setValueAtTime(w.dmg > 120 ? 0.28 : 0.18, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-        src.connect(flt); flt.connect(g); g.connect(a.destination);
-        src.start(now); src.stop(now + dur + 0.01);
-      }
-    },
-    hit(head) {
-      const a = ensure(); if (!a) return;
-      const now = a.currentTime;
-      const osc = a.createOscillator(), g = a.createGain();
-      osc.type = head ? "sine" : "triangle";
-      osc.frequency.setValueAtTime(head ? 1250 : 620, now);
-      osc.frequency.exponentialRampToValueAtTime(head ? 1750 : 340, now + 0.07);
-      g.gain.setValueAtTime(0.14, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-      osc.connect(g); g.connect(a.destination); osc.start(now); osc.stop(now + 0.09);
-    },
-    buy() {
-      const a = ensure(); if (!a) return;
-      const now = a.currentTime;
-      [523, 659, 784].forEach((f, i) => {
-        const o = a.createOscillator(), g = a.createGain();
-        o.type = "triangle"; o.frequency.setValueAtTime(f, now + i * 0.06);
-        g.gain.setValueAtTime(0.18, now + i * 0.06); g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.15);
-        o.connect(g); g.connect(a.destination); o.start(now + i * 0.06); o.stop(now + i * 0.06 + 0.16);
-      });
-    },
-    repairPlank() {
-      const a = ensure(); if (!a) return;
-      const now = a.currentTime;
-      const o = a.createOscillator(), g = a.createGain();
-      o.type = "square"; o.frequency.setValueAtTime(210, now); o.frequency.exponentialRampToValueAtTime(85, now + 0.09);
-      g.gain.setValueAtTime(0.2, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-      o.connect(g); g.connect(a.destination); o.start(now); o.stop(now + 0.11);
-    },
-    woodBreak() {
-      const a = ensure(); if (!a) return;
-      const now = a.currentTime;
-      const buf = a.createBuffer(1, Math.floor(a.sampleRate * 0.12), a.sampleRate);
-      const d = buf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-      const src = a.createBufferSource(); src.buffer = buf;
-      const flt = a.createBiquadFilter(); flt.type = "bandpass"; flt.frequency.setValueAtTime(750, now);
-      const g = a.createGain(); g.gain.setValueAtTime(0.22, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-      src.connect(flt); flt.connect(g); g.connect(a.destination); src.start(now); src.stop(now + 0.13);
-    },
-    wave() {
-      const a = ensure(); if (!a) return;
-      const now = a.currentTime;
-      [140, 175, 130].forEach((f, i) => {
-        const o = a.createOscillator(), g = a.createGain();
-        o.type = "sawtooth"; o.frequency.setValueAtTime(f, now + i * 0.22);
-        g.gain.setValueAtTime(0.14, now + i * 0.22); g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.22 + 0.35);
-        o.connect(g); g.connect(a.destination); o.start(now + i * 0.22); o.stop(now + i * 0.22 + 0.36);
-      });
-    },
-    hurt() {
-      const a = ensure(); if (!a) return;
-      const now = a.currentTime;
-      const o = a.createOscillator(), g = a.createGain();
-      o.type = "sawtooth"; o.frequency.setValueAtTime(135, now); o.frequency.exponentialRampToValueAtTime(45, now + 0.2);
-      g.gain.setValueAtTime(0.22, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
-      o.connect(g); g.connect(a.destination); o.start(now); o.stop(now + 0.22);
-    },
-    knife() {
-      const a = ensure(); if (!a) return;
-      const now = a.currentTime;
-      const buf = a.createBuffer(1, Math.floor(a.sampleRate * 0.12), a.sampleRate);
-      const d = buf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-      const src = a.createBufferSource(); src.buffer = buf;
-      const flt = a.createBiquadFilter(); flt.type = "bandpass"; flt.frequency.setValueAtTime(2400, now);
-      const g = a.createGain(); g.gain.setValueAtTime(0.24, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-      src.connect(flt); flt.connect(g); g.connect(a.destination); src.start(now); src.stop(now + 0.13);
-    }
-  };
+function createStyledZombieMesh({ isBoss, mapId, variant, kind }) {
+  const zm = createArticulatedZombie({ isBoss, mapId, variant });
+  zm.userData.kind = kind || "normal";
+  if (isBoss) {
+    zm.userData.animSpeed = 1.05;
+  } else if (kind === "sprinter") {
+    zm.scale.set(0.92, 1.04, 0.92);
+    zm.userData.animSpeed = 1.85;
+    const tag = createLabelSprite("⚡ SPRINTEUR", "#ff006e", "rgba(50,6,22,0.9)", 1.7);
+    tag.position.y = 2.15;
+    zm.add(tag);
+  } else if (kind === "slow") {
+    zm.scale.set(1.12, 0.90, 1.12);
+    zm.userData.animSpeed = 0.42;
+    const tag = createLabelSprite("🐢 TRAÎNARD", "#84cc16", "rgba(18,32,12,0.88)", 1.65);
+    tag.position.y = 2.1;
+    zm.add(tag);
+  } else {
+    zm.userData.animSpeed = 1.0;
+  }
+  return zm;
 }
 
 let activeCleanup = null;
@@ -374,7 +285,6 @@ export function mount(container, ctx) {
         display: flex; flex-direction: column; gap: 12px; text-align: center;
       }
 
-      /* Compte à rebours 3, 2, 1 avant relance */
       .zm-rematch-cd {
         position: absolute; inset: 0; z-index: 15; pointer-events: none;
         background: rgba(5, 7, 15, 0.65); backdrop-filter: blur(4px);
@@ -475,7 +385,7 @@ export function mount(container, ctx) {
   // --- MOTEUR ZOMBIES 3D ---
   function startZombieEngine(initialState) {
     destroyEngine();
-    const fx = createAudioFX();
+    const fx = createZombieAudioFX();
     const mapId = MAPS[initialState.mapId] ? initialState.mapId : "urbain";
     const mapCfg = MAPS[mapId];
     const amInRoster = Boolean(initialState.roster?.[ctx.myId]);
@@ -485,6 +395,7 @@ export function mount(container, ctx) {
       <div class="zm-toolbar">
         <div class="zm-keys">
           <span class="zm-key"><strong>ZQSD</strong> Bouger / Échelle</span>
+          <span class="zm-key"><strong>Espace</strong> Sauter</span>
           <span class="zm-key"><strong>Clic G / D</strong> Tirer / Viser</span>
           <span class="zm-key"><strong>Molette / 1-2</strong> Armes</span>
           <span class="zm-key"><strong>R</strong> Recharger</span>
@@ -543,7 +454,7 @@ export function mount(container, ctx) {
           <div class="zm-ov-box">
             <h2 id="zm-ov-title" style="color:#ffb703;">🧟 ${ctx.esc(mapCfg.icon + " " + mapCfg.name)}</h2>
             <p id="zm-ov-sub" style="color:#cbd5e1; font-size:0.88rem;">
-              Surveille les <strong>🪵 barricades (5 planches)</strong>, répare-les avec <strong>E</strong>, grimpe sur les toits via les <strong>🪜 échelles</strong> et tire tes <strong>33 armes</strong> dans la Boîte Mystère !
+              Surveille les <strong>🪵 barricades</strong>, méfie-toi des <strong>⚡ Sprinteurs</strong> rares et profite des <strong>33 armes</strong> 3D & effets spéciaux !
             </p>
             <div id="zm-ov-recap" class="hidden" style="background:rgba(255,255,255,0.05);border-radius:10px;padding:10px;text-align:left;font-size:0.84rem;"></div>
             <label id="zm-sens-row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;color:#f8fafc;font-size:0.84rem;">
@@ -597,7 +508,7 @@ export function mount(container, ctx) {
     const hudAmmo = root.querySelector("#zm-ammo");
     const hudSlots = root.querySelector("#zm-slots");
 
-    // --- SCÈNE THREE.JS + MAP ESTETIK ---
+    // --- SCÈNE THREE.JS + MAP + VFX ---
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(mapCfg.sky);
     scene.fog = new THREE.Fog(mapCfg.fog, mapCfg.fogNear || 16, mapCfg.fogFar || 66);
@@ -621,10 +532,9 @@ export function mount(container, ctx) {
       mapBounds, colliders, worldMeshes, doorObjects,
       barricadeObjects, stations, ladders, navNodes, animatedProps
     } = builtMap;
-
     const navNodeById = new Map(navNodes.map((n) => [n.id, n]));
+    const vfx = createZombieVFX(scene, camera);
 
-    // Armes 1re personne (33 modèles 3D uniques)
     const fpGun = createFirstPersonWeaponRig();
     camera.add(fpGun);
 
@@ -642,7 +552,8 @@ export function mount(container, ctx) {
 
     // --- ÉTAT DU JOUEUR LOCAL ---
     const pos = new THREE.Vector3(myInit.x ?? 5, myInit.y ?? 0, myInit.z ?? 12);
-    let vy = 0, yaw = myInit.yaw || 0, pitch = 0, onGround = true, isCrouching = false, curEye = EYE_STAND;
+    let vy = 0, yaw = myInit.yaw || 0, pitch = 0, onGround = true, lastOnGroundAt = 0;
+    let isCrouching = false, curEye = EYE_STAND;
     let myHp = 100, myMaxHp = 100, myStatus = amInRoster ? "alive" : "dead";
     let downAt = 0, lastHitAt = 0, invulnUntil = 0;
     let myPoints = 500, myKills = 0, myDowns = 0, myRevives = 0;
@@ -653,24 +564,20 @@ export function mount(container, ctx) {
     let sensitivity = parseFloat(sensSlider.value) || 1.3;
     let isLocked = false, isAiming = false, isLeftDown = false, matchEnded = false;
     let lastFireAt = 0, reloadUntil = 0, reloadDur = 1000, gunRecoil = 0, flashUntil = 0;
+    let kickPitch = 0; // Recul caméra proportionnel à la puissance de l'arme
     let knifeProg = 0, lastKnifeAt = 0;
-    let lastMaxAmmoPulse = 0, lastSeenWave = 1, lastNetSync = 0, lastHostSimSync = 0;
+    let lastMaxAmmoPulse = 0, lastSeenWave = 1, lastNetSync = 0, lastHostSimSync = 0, lastGcAt = 0;
     let reviveHoldTime = 0, reviveTargetId = null;
     let repairHoldTime = 0, repairTargetId = null, isRepairingNow = false;
     let recordSaved = false;
 
-    // Compte à rebours 3-2-1 de relance
     let rematchAt = 0, rematchMapId = null, rematchFired = false, lastCdShown = null;
-
-    // État barricades local (miroir de Firebase)
     const barricadeCounts = { bar_1: 5, bar_2: 5, bar_3: 5, bar_4: 5, bar_5: 5, bar_6: 5 };
 
     const keys = {};
     const remoteMeshes = new Map();
     const zombieMeshes = new Map();
     const dropMeshes = new Map();
-    const tracersFX = [];
-    const explosionsFX = [];
     const seenTracers = new Set();
     const seenZHits = new Set();
     const seenRevives = new Set();
@@ -679,7 +586,8 @@ export function mount(container, ctx) {
     // Simulation horde (Hôte uniquement)
     const hostZombies = new Map();
     let hostWave = 1, hostWaveTotal = initialState.waveTotal || 6, hostWaveSpawned = 0, hostWaveKilled = 0;
-    let hostNextSpawnAt = performance.now() + 2000, hostNextWaveAt = 0;
+    let hostSprintersThisWave = 0, hostSlowsThisWave = 0;
+    let hostNextSpawnAt = performance.now() + 1800, hostNextWaveAt = 0;
 
     let toastTimer = null, hitmTimer = null, hurtTimer = null;
     function showToast(msg, col = "#facc15") {
@@ -760,7 +668,7 @@ export function mount(container, ctx) {
     function syncMyPose(force = false) {
       if (!amInRoster || matchEnded) return;
       const now = performance.now();
-      if (!force && now - lastNetSync < 75) return;
+      if (!force && now - lastNetSync < 85) return;
       lastNetSync = now;
       ctx.updateData(`playersState/${ctx.myId}`, {
         x: Math.round(pos.x * 100) / 100,
@@ -788,26 +696,58 @@ export function mount(container, ctx) {
       updateWeaponUI();
     }
 
-    function spawnTracer(from, to, color) {
-      const geo = new THREE.BufferGeometry().setFromPoints([from.clone(), to.clone()]);
-      const mat = new THREE.LineBasicMaterial({ color: color || "#facc15", transparent: true, opacity: 0.95 });
-      const line = new THREE.Line(geo, mat);
-      scene.add(line);
-      tracersFX.push({ line, bornAt: performance.now(), dur: 110 });
+    // --- GESTION UNIFIÉE DES DÉGÂTS SUR UN ZOMBIE (ZÉRO LAG SUR L'HÔTE !) ---
+    function maybeSpawnDrop(x, y, z, force = false) {
+      if (!force && Math.random() > 0.13) return;
+      const types = ["maxammo", "insta", "double", "nuke"];
+      const type = types[Math.floor(Math.random() * types.length)];
+      const did = `dr_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+      ctx.setData(`drops/${did}`, {
+        id: did, type,
+        x: Math.round(x * 10) / 10,
+        y: Math.round(y * 10) / 10,
+        z: Math.round(z * 10) / 10,
+        exp: Date.now() + 20000
+      });
     }
 
-    function spawnExplosion(pt, radius, color) {
-      const m = new THREE.Mesh(
-        new THREE.SphereGeometry(1, 12, 10),
-        new THREE.MeshBasicMaterial({ color: color || "#f97316", transparent: true, opacity: 0.72 })
-      );
-      m.position.copy(pt); m.scale.set(0.3, 0.3, 0.3);
-      scene.add(m);
-      explosionsFX.push({ mesh: m, radius, bornAt: performance.now(), dur: 320 });
+    function applyZombieDamageOnHost(zId, fromId, dmg, headshot, special, px = null, pz = null) {
+      const z = hostZombies.get(zId);
+      if (!z) return;
+      if (special === "freeze" || special === "toxic") z.slowUntil = Date.now() + 4000;
+      if (special === "vortex" && typeof px === "number" && z.phase === "walk") {
+        z.x = Math.max(mapBounds.minX, Math.min(mapBounds.maxX, z.x + (px - z.x) * 0.65));
+        z.z = Math.max(mapBounds.minZ, Math.min(mapBounds.maxZ, z.z + (pz - z.z) * 0.65));
+        z.toNodeId = null;
+      }
+      z.hp -= (dmg || 30);
+      if (z.hp <= 0) {
+        hostZombies.delete(zId);
+        const zm = zombieMeshes.get(zId);
+        if (zm) { scene.remove(zm); zombieMeshes.delete(zId); }
+        hostWaveKilled++;
+        if (z.phase === "walk") maybeSpawnDrop(z.x, z.y, z.z, z.isBoss);
+        const mult = (latestState?.doubleUntil || 0) > Date.now() ? 2 : 1;
+        const baseKillPts = special === "knife" ? 130 : (headshot ? 100 : 60);
+        const bonus = baseKillPts * (z.isBoss ? 5 : (z.kind === "sprinter" ? 1.5 : 1)) * mult;
+        if (fromId === ctx.myId) {
+          myKills++; myPoints += Math.round(bonus); syncMyStats();
+        } else {
+          const curSt = latestState?.stats?.[fromId] || { points: 500, kills: 0, downs: 0, revives: 0 };
+          ctx.updateData(`stats/${fromId}`, {
+            points: Math.round((curSt.points || 0) + bonus),
+            kills: (curSt.kills || 0) + 1
+          });
+        }
+      }
     }
 
-    // --- TIR HITSCAN ---
     function sendZombieDamage(zId, dmg, headshot, special, pullPos = null) {
+      // Sur l'hôte : application immédiate 0ms sans saturer Firebase !
+      if (ctx.isHost()) {
+        applyZombieDamageOnHost(zId, ctx.myId, Math.round(dmg), headshot, special, pullPos?.x ?? null, pullPos?.z ?? null);
+        return;
+      }
       const hid = `zh_${ctx.myId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       ctx.setData(`zHits/${hid}`, {
         id: hid, zId, fromId: ctx.myId, dmg: Math.round(dmg),
@@ -818,6 +758,7 @@ export function mount(container, ctx) {
       });
     }
 
+    // --- TIR HITSCAN + EFFETS VISUELS & AUDIO HAUTE PUISSANCE ---
     function fireWeapon() {
       const nowPerf = performance.now();
       if (!isLocked || matchEnded || myStatus === "dead" || nowPerf < reloadUntil || isRepairingNow) return;
@@ -836,10 +777,14 @@ export function mount(container, ctx) {
       }
 
       lastFireAt = nowPerf;
-      gunRecoil = 1.0;
-      flashUntil = nowPerf + 55;
+      const powerFactor = Math.min(2.2, Math.max(0.7, d.dmg / 90));
+      gunRecoil = Math.min(1.6, 0.75 + powerFactor * 0.45);
+      kickPitch = Math.min(0.065, 0.008 + powerFactor * 0.018);
+      flashUntil = nowPerf + 60;
       fpGun.userData.triggerShotFlip();
-      fx.shoot(d);
+
+      fx.shoot(d, s.pap && !isDowned);
+      vfx.flashMuzzle(s.pap && !isDowned ? "#e879f9" : (d.special ? d.tr : "#ff5500"), 12 + powerFactor * 10);
 
       const insta = (latestState?.instaUntil || 0) > Date.now();
       const baseDmg = insta ? 9999 : d.dmg * (s.pap && !isDowned ? 2.2 : 1.0) * (perks.double ? 2.0 : 1.0);
@@ -848,6 +793,14 @@ export function mount(container, ctx) {
       const origin = camera.position.clone();
       const baseDir = new THREE.Vector3();
       camera.getWorldDirection(baseDir);
+
+      // Origine visuelle alignée sur le canon (côté droit sauf visée)
+      const rightVec = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+      const upVec = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+      const gunMuzzleStart = origin.clone()
+        .addScaledVector(baseDir, 0.72)
+        .addScaledVector(rightVec, isAiming ? 0.0 : 0.24)
+        .addScaledVector(upVec, isAiming ? -0.10 : -0.16);
 
       let firstEnd = null;
       const damagedThisShot = new Set();
@@ -884,11 +837,15 @@ export function mount(container, ctx) {
 
         const maxTargets = d.pierce || 1;
         let hitPt = endPt;
+        let hitZombie = false;
+
         for (let hIdx = 0; hIdx < Math.min(maxTargets, hits.length); hIdx++) {
           const h = hits[hIdx];
           hitPt = h.pt;
+          hitZombie = true;
           const dmg = h.head ? baseDmg * 1.85 : baseDmg;
           triggerHitm(h.head || Boolean(d.special));
+          vfx.spawnImpact(h.pt, true, h.head ? 0xff0033 : 0xb91c1c);
           if (!damagedThisShot.has(h.zid)) {
             damagedThisShot.add(h.zid);
             addPoints(10);
@@ -901,7 +858,7 @@ export function mount(container, ctx) {
               if (!ozm.visible || ozId === h.zid || chainCount >= 5) continue;
               const op = ozm.position.clone().add(new THREE.Vector3(0, 1.1, 0));
               if (op.distanceTo(h.pt) <= 8.5) {
-                spawnTracer(h.pt, op, "#38bdf8");
+                vfx.spawnChainLightning(h.pt, op);
                 sendZombieDamage(ozId, baseDmg * 0.9, false, "chain");
                 chainCount++;
               }
@@ -909,8 +866,13 @@ export function mount(container, ctx) {
           }
         }
 
+        if (!hitZombie && wHits.length > 0 && p === 0) {
+          vfx.spawnImpact(hitPt, false, d.special ? d.tr : "#ff8c00");
+        }
+
         if (d.splash) {
-          spawnExplosion(hitPt, d.splash * 0.55, d.tr);
+          vfx.spawnExplosion(hitPt, d.splash * 0.6, s.pap ? "#e879f9" : d.tr, d.special);
+          if (p === 0) fx.explode(d.special === "vortex" ? "vortex" : "fire");
           for (const [ozId, ozm] of zombieMeshes.entries()) {
             if (!ozm.visible) continue;
             const op = ozm.position.clone().add(new THREE.Vector3(0, 1.0, 0));
@@ -923,17 +885,20 @@ export function mount(container, ctx) {
           }
         }
 
-        const gunOrigin = origin.clone().addScaledVector(dir, 0.7).add(new THREE.Vector3(0, -0.15, 0));
-        spawnTracer(gunOrigin, hitPt, s.pap ? "#e879f9" : d.tr);
+        vfx.spawnShotFX(gunMuzzleStart, hitPt, d, s.pap && !isDowned);
       }
 
-      if (firstEnd && Math.random() < (d.rpm > 700 ? 0.35 : 0.9)) {
+      // Envoie le tracer aux alliés uniquement s'il y a d'autres joueurs connectés
+      const nbOnline = Object.keys(ctx.getPlayers()).length;
+      if (nbOnline > 1 && firstEnd && Math.random() < (d.rpm > 700 ? 0.3 : 0.85)) {
         const tid = `t_${ctx.myId}_${Date.now()}_${Math.random().toString(36).slice(2, 4)}`;
         ctx.setData(`tracers/${tid}`, {
           id: tid, fromId: ctx.myId,
-          x1: Math.round(origin.x * 10) / 10, y1: Math.round((origin.y - 0.15) * 10) / 10, z1: Math.round(origin.z * 10) / 10,
+          x1: Math.round(gunMuzzleStart.x * 10) / 10, y1: Math.round(gunMuzzleStart.y * 10) / 10, z1: Math.round(gunMuzzleStart.z * 10) / 10,
           x2: Math.round(firstEnd.x * 10) / 10, y2: Math.round(firstEnd.y * 10) / 10, z2: Math.round(firstEnd.z * 10) / 10,
-          col: s.pap ? "#e879f9" : d.tr, ts: Date.now()
+          col: s.pap ? "#e879f9" : (d.special ? d.tr : "#ff4500"),
+          rad: d.dmg >= 180 ? 0.05 : 0.028,
+          ts: Date.now()
         });
       }
     }
@@ -947,9 +912,10 @@ export function mount(container, ctx) {
       for (const [zid, zm] of zombieMeshes.entries()) {
         if (!zm.visible) continue;
         const zc = zm.position.clone().add(new THREE.Vector3(0, 1.0, 0));
-        const toZ = zc.sub(camera.position);
+        const toZ = zc.clone().sub(camera.position);
         if (toZ.length() <= 3.3 && fwd.dot(toZ.normalize()) > 0.45) {
           triggerHitm(true);
+          vfx.spawnImpact(zc, true, 0xdc2626);
           addPoints(15);
           sendZombieDamage(zid, insta ? 9999 : 145, true, "knife");
           break;
@@ -957,12 +923,11 @@ export function mount(container, ctx) {
       }
     }
 
-    // --- INTERACTIONS [E] : RÉANIMER, RÉPARER BARRICADE, PORTES, STATIONS ---
+    // --- INTERACTIONS [E] ---
     function findNearestInteractable() {
       if (myStatus !== "alive") return null;
       const unlocked = latestState?.unlockedDoors || {};
 
-      // 1. Allié à terre
       for (const [pid, rm] of remoteMeshes.entries()) {
         if (rm.visible && rm.userData.status === "down") {
           if (rm.position.distanceTo(pos) <= 3.2) {
@@ -972,7 +937,6 @@ export function mount(container, ctx) {
         }
       }
 
-      // 2. Barricade à réparer (< 5 planches)
       for (const [bid, obj] of barricadeObjects.entries()) {
         const planks = barricadeCounts[bid] ?? 5;
         if (planks >= 5) continue;
@@ -982,7 +946,6 @@ export function mount(container, ctx) {
         }
       }
 
-      // 3. Portes verrouillées
       let bestDoor = null, bestDist = 3.6;
       for (const [did, obj] of doorObjects.entries()) {
         if (unlocked[did]) continue;
@@ -991,7 +954,6 @@ export function mount(container, ctx) {
       }
       if (bestDoor) return bestDoor;
 
-      // 4. Stations (vérifie aussi l'altitude Y pour les machines en hauteur !)
       for (const st of stations) {
         const distXZ = Math.hypot(pos.x - st.x, pos.z - st.z);
         const distY = Math.abs(pos.y - (st.y || 0));
@@ -1021,12 +983,8 @@ export function mount(container, ctx) {
         const pool = WEAPONS.filter((w) => w.id !== "m1911" && !heldIds.has(w.id));
         const picked = pool[Math.floor(Math.random() * pool.length)] || WEAPONS[1];
         const newSlot = makeWeaponSlot(picked.id, false);
-        if (weaponSlots.length < 2) {
-          weaponSlots.push(newSlot);
-          activeSlot = 1;
-        } else {
-          weaponSlots[activeSlot] = newSlot;
-        }
+        if (weaponSlots.length < 2) { weaponSlots.push(newSlot); activeSlot = 1; }
+        else { weaponSlots[activeSlot] = newSlot; }
         reloadUntil = 0;
         updateWeaponUI();
         showToast(`🎁 BOÎTE MYSTÈRE : ${picked.name} (${picked.cat}) !`, picked.tr || "#facc15");
@@ -1060,7 +1018,7 @@ export function mount(container, ctx) {
       }
     }
 
-    // --- PHYSIQUE JOUEUR 3D (ESCALIERS, BALCONS, TOITS & ÉCHELLES) ---
+    // --- PHYSIQUE JOUEUR 3D FAÇON MINECRAFT ---
     function overlapsPlayerXZ(px, pz, py, box) {
       const h = isCrouching ? 1.25 : PLAYER_HEIGHT;
       if (!box.active) return false;
@@ -1076,74 +1034,52 @@ export function mount(container, ctx) {
       if (myStatus !== "alive") return null;
       for (const lad of ladders) {
         const dist = Math.hypot(pos.x - lad.x, pos.z - lad.z);
-        if (dist <= 1.05 && pos.y >= lad.minY - 0.35 && pos.y <= lad.maxY + 0.15) {
-          return lad;
-        }
+        if (dist <= 1.1 && pos.y >= lad.minY - 0.35 && pos.y <= lad.maxY + 0.15) return lad;
       }
       return null;
     }
 
-    function movePlayer(dx, dz, dt, fwdInput) {
-      // 1. Grimpe sur échelle interactive !
+    function movePlayer(dx, dz, dt, fwdInput, nowPerf) {
       const lad = findActiveLadder();
       if (lad && (fwdInput !== 0 || keys.Space)) {
         const climbDir = (fwdInput > 0 || keys.Space) ? 1 : -1;
         if (climbDir > 0 || pos.y > lad.minY + 0.15) {
-          vy = 0;
-          onGround = false;
-          pos.y += climbDir * 5.2 * dt;
-          // Centre légèrement sur l'échelle
-          pos.x += (lad.x + lad.faceX * 0.55 - pos.x) * Math.min(1, dt * 8);
-          pos.z += (lad.z + lad.faceZ * 0.55 - pos.z) * Math.min(1, dt * 8);
-
+          vy = 0; onGround = false;
+          pos.y += climbDir * 5.4 * dt;
+          pos.x += (lad.x + lad.faceX * 0.58 - pos.x) * Math.min(1, dt * 10);
+          pos.z += (lad.z + lad.faceZ * 0.58 - pos.z) * Math.min(1, dt * 10);
           if (pos.y >= lad.maxY - 0.08 && climbDir > 0) {
-            // Sortie propre sur le toit / balcon !
-            pos.x = lad.topX;
-            pos.y = lad.maxY + 0.04;
-            pos.z = lad.topZ;
-            onGround = true;
+            pos.x = lad.topX; pos.y = lad.maxY + 0.04; pos.z = lad.topZ; onGround = true; lastOnGroundAt = nowPerf;
           } else if (pos.y <= lad.minY) {
-            pos.y = lad.minY;
-            onGround = true;
+            pos.y = lad.minY; onGround = true; lastOnGroundAt = nowPerf;
           }
           return true;
         }
       }
 
-      // 2. Déplacement X avec franchissement automatique des marches d'escalier
       let nx = pos.x + dx;
       let stepUpY = pos.y;
       for (const b of colliders) {
         if (overlapsPlayerXZ(nx, pos.z, pos.y, b)) {
-          if (b.maxY - pos.y <= STEP_HEIGHT && (onGround || b.isStep)) {
-            stepUpY = Math.max(stepUpY, b.maxY);
-          } else {
-            nx = pos.x;
-            break;
-          }
+          if (b.maxY - pos.y <= STEP_HEIGHT && (onGround || b.isStep)) stepUpY = Math.max(stepUpY, b.maxY);
+          else { nx = pos.x; break; }
         }
       }
       pos.x = Math.max(mapBounds.minX, Math.min(mapBounds.maxX, nx));
 
-      // 3. Déplacement Z avec franchissement marches
       let nz = pos.z + dz;
       for (const b of colliders) {
         if (overlapsPlayerXZ(pos.x, nz, stepUpY, b)) {
-          if (b.maxY - stepUpY <= STEP_HEIGHT && (onGround || b.isStep)) {
-            stepUpY = Math.max(stepUpY, b.maxY);
-          } else {
-            nz = pos.z;
-            break;
-          }
+          if (b.maxY - stepUpY <= STEP_HEIGHT && (onGround || b.isStep)) stepUpY = Math.max(stepUpY, b.maxY);
+          else { nz = pos.z; break; }
         }
       }
       pos.z = Math.max(mapBounds.minZ, Math.min(mapBounds.maxZ, nz));
       pos.y = stepUpY;
 
-      // 4. Gravité + atterrissage sur toits / balcons / marches
       const prevY = pos.y;
       const curH = isCrouching ? 1.25 : PLAYER_HEIGHT;
-      vy -= GRAVITY * dt;
+      vy = Math.max(-28, vy - GRAVITY * dt);
       let ny = pos.y + vy * dt;
       onGround = false;
 
@@ -1155,13 +1091,14 @@ export function mount(container, ctx) {
                      pos.z + PLAYER_RADIUS > b.minZ && pos.z - PLAYER_RADIUS < b.maxZ;
         if (!inXZ) continue;
 
-        if (vy <= 0 && prevY >= b.maxY - 0.24 && ny <= b.maxY) {
+        if (vy <= 0 && prevY >= b.maxY - 0.28 && ny <= b.maxY) {
           ny = b.maxY; vy = 0; onGround = true;
         } else if (vy > 0 && prevY + curH <= b.minY + 0.16 && ny + curH >= b.minY) {
           ny = b.minY - curH; vy = 0;
         }
       }
       pos.y = ny;
+      if (onGround) lastOnGroundAt = nowPerf;
       return false;
     }
 
@@ -1172,27 +1109,23 @@ export function mount(container, ctx) {
       myHp = Math.max(0, myHp - dmg);
       flashHurt(); fx.hurt();
       if (myHp <= 0) {
-        myStatus = "down";
-        downAt = now;
-        myDowns++;
-        isAiming = false;
+        myStatus = "down"; downAt = now; myDowns++; isAiming = false;
         syncMyStats();
         const solo = Object.keys(latestState?.roster || {}).length <= 1;
-        if (solo && perks.revive) {
-          showToast("💙 QUICK REVIVE — Auto-réanimation en cours (4s) !", "#38bdf8");
-        } else {
-          showToast("🆘 TU ES À TERRE ! Un allié peut te réanimer avec [E] !", "#ef4444");
-        }
+        showToast(solo && perks.revive
+          ? "💙 QUICK REVIVE — Auto-réanimation en cours (4s) !"
+          : "🆘 TU ES À TERRE ! Un allié peut te réanimer avec [E] !", solo && perks.revive ? "#38bdf8" : "#ef4444");
       }
       updateHpPerksUI();
       syncMyPose(true);
     }
 
-    // --- NAVIGATION PAR GRAPHE ANTI-BLOCAGE (HÔTE) ---
+    // --- NAVIGATION STRICTEMENT COLLÉE AUX ESCALIERS & ÉCHELLES (ZÉRO VOL PLANÉ) ---
     function findNearestNavNode(x, y, z) {
       let best = navNodes[0], bestScore = Infinity;
       for (const n of navNodes) {
-        const d = Math.hypot(n.x - x, n.z - z) + Math.abs(n.y - y) * 2.2;
+        // Pénalité verticale forte : un zombie au sol ne choisit JAMAIS un nœud de balcon/toit !
+        const d = Math.hypot(n.x - x, n.z - z) + Math.abs(n.y - y) * 6.5;
         if (d < bestScore) { bestScore = d; best = n; }
       }
       return best;
@@ -1228,7 +1161,6 @@ export function mount(container, ctx) {
       if (unlockedDoors.door_n) openZones.add("nord");
       if (unlockedDoors.door_w) openZones.add("ouest");
       if (unlockedDoors.door_e) openZones.add("est");
-
       const list = [];
       for (const obj of barricadeObjects.values()) {
         if (openZones.has(obj.def.zone)) list.push(obj.def);
@@ -1243,16 +1175,16 @@ export function mount(container, ctx) {
       const pStates = latestState.playersState || {};
       const connected = ctx.getPlayers();
       const aliveTargets = Object.entries(latestState.roster || {})
-        .filter(([pid]) => connected[pid] && pStates[pid]?.status === "alive")
-        .map(([pid]) => ({ id: pid, x: pStates[pid].x, y: pStates[pid].y || 0, z: pStates[pid].z }));
+        .filter(([pid]) => connected[pid] && (pid === ctx.myId ? myStatus === "alive" : pStates[pid]?.status === "alive"))
+        .map(([pid]) => (pid === ctx.myId
+          ? { id: pid, x: pos.x, y: pos.y, z: pos.z }
+          : { id: pid, x: pStates[pid].x, y: pStates[pid].y || 0, z: pStates[pid].z }));
 
-      // Vérifie GAME OVER
       const activePlayers = Object.entries(latestState.roster || {}).filter(([pid]) => connected[pid]);
       const anyAliveOrSoloReviving = activePlayers.some(([pid]) => {
-        const ps = pStates[pid];
-        if (!ps) return false;
-        if (ps.status === "alive") return true;
-        if (activePlayers.length === 1 && ps.status === "down" && perks.revive) return true;
+        const stP = pid === ctx.myId ? myStatus : pStates[pid]?.status;
+        if (stP === "alive") return true;
+        if (activePlayers.length === 1 && stP === "down" && perks.revive) return true;
         return false;
       });
       if (activePlayers.length > 0 && !anyAliveOrSoloReviving) {
@@ -1260,45 +1192,80 @@ export function mount(container, ctx) {
         return;
       }
 
-      // Manche suivante
       if (hostWaveKilled >= hostWaveTotal) {
         if (!hostNextWaveAt) {
-          hostNextWaveAt = nowPerf + 4200;
-          ctx.updateData("", { nextWaveAt: nowDate + 4200 });
+          hostNextWaveAt = nowPerf + 4000;
+          ctx.updateData("", { nextWaveAt: nowDate + 4000 });
         } else if (nowPerf >= hostNextWaveAt) {
           hostWave++;
           hostWaveSpawned = 0;
           hostWaveKilled = 0;
+          hostSprintersThisWave = 0;
+          hostSlowsThisWave = 0;
           hostWaveTotal = 5 + hostWave * 4 + Math.max(0, activePlayers.length - 1) * 3;
           hostNextWaveAt = 0;
           hostZombies.clear();
+          for (const zm of zombieMeshes.values()) scene.remove(zm);
+          zombieMeshes.clear();
           ctx.updateData("", {
             wave: hostWave, waveTotal: hostWaveTotal, waveSpawned: 0, waveKilled: 0,
-            nextWaveAt: 0, zombies: null, zHits: null
+            nextWaveAt: 0, zombies: null, zHits: null, tracers: null
           });
         }
         return;
       }
 
-      // Spawn progressif DANS les cours extérieures derrière les barricades actives
+      // Spawn progressif derrière les 6 barricades avec 3 types de zombies (Normal / ⚡ Sprinteur rare / 🐢 Méga-lent)
       if (hostZombies.size < MAX_ACTIVE_ZOMBIES && hostWaveSpawned < hostWaveTotal && nowPerf >= hostNextSpawnAt) {
         const isBoss = (hostWave % 5 === 0) && (hostWaveSpawned === hostWaveTotal - 1);
+        const maxSprinters = hostWave < 2 ? 0 : (hostWave < 5 ? 1 : 2);
+        const maxSlows = hostWave < 2 ? 1 : 2;
+        const remainingSpawns = hostWaveTotal - hostWaveSpawned;
+
+        let kind = "normal";
+        if (!isBoss) {
+          if (hostSprintersThisWave < maxSprinters && (Math.random() < 0.16 || remainingSpawns <= maxSprinters - hostSprintersThisWave)) {
+            kind = "sprinter";
+            hostSprintersThisWave++;
+            fx.sprintScream();
+            showToast("⚡ UN ZOMBIE SPRINTEUR ARRIVE !", "#ff006e");
+          } else if (hostSlowsThisWave < maxSlows && Math.random() < 0.18) {
+            kind = "slow";
+            hostSlowsThisWave++;
+          }
+        }
+
         const barDef = pickActiveBarricadeDef(unlockedDoors);
         const baseHp = 65 + (hostWave - 1) * 38;
+        const baseSpd = 3.3 + Math.min(3.4, (hostWave - 1) * 0.25);
+
+        let hp = baseHp;
+        let speed = baseSpd * (0.92 + Math.random() * 0.16);
+        if (isBoss) { hp = Math.round(baseHp * 4.5); speed = baseSpd * 1.10; }
+        else if (kind === "sprinter") { hp = Math.round(baseHp * 0.78); speed = Math.min(7.8, baseSpd * 1.72); }
+        else if (kind === "slow") { hp = Math.round(baseHp * 1.45); speed = Math.max(1.15, baseSpd * 0.38); }
+
         const zid = `z_${hostWave}_${hostWaveSpawned}`;
         hostZombies.set(zid, {
           id: zid,
           variant: hostWaveSpawned % 2,
+          kind,
           barId: barDef.id,
           phase: "approach", // approach -> rip -> climb -> walk
           climbT: 0,
           ripAccum: 0,
-          x: barDef.spawnPos.x + (Math.random() - 0.5) * 1.6,
+          fromNodeId: barDef.entryNodeId,
+          toNodeId: null,
+          segStartX: barDef.innerPos.x,
+          segStartY: 0,
+          segStartZ: barDef.innerPos.z,
+          segLen: 1,
+          x: barDef.spawnPos.x + (Math.random() - 0.5) * 1.4,
           y: 0,
-          z: barDef.spawnPos.z + (Math.random() - 0.5) * 1.6,
+          z: barDef.spawnPos.z + (Math.random() - 0.5) * 1.4,
           yaw: 0,
-          hp: isBoss ? Math.round(baseHp * 4.5) : baseHp,
-          speed: (3.3 + Math.min(3.8, (hostWave - 1) * 0.28)) * (isBoss ? 1.12 : (0.9 + Math.random() * 0.25)),
+          hp,
+          speed,
           isBoss,
           slowUntil: 0,
           animState: "walk",
@@ -1307,10 +1274,10 @@ export function mount(container, ctx) {
           lastCheckZ: barDef.spawnPos.z
         });
         hostWaveSpawned++;
-        hostNextSpawnAt = nowPerf + Math.max(480, 1450 - hostWave * 65);
+        hostNextSpawnAt = nowPerf + Math.max(480, 1400 - hostWave * 60);
       }
 
-      // Mise à jour individuelle des zombies
+      // Mise à jour de chaque zombie (strictement collé au sol / escaliers / échelles)
       for (const z of hostZombies.values()) {
         const spd = z.speed * (nowDate < (z.slowUntil || 0) ? 0.32 : 1.0);
         const barObj = barricadeObjects.get(z.barId);
@@ -1322,11 +1289,10 @@ export function mount(container, ctx) {
           const dist = Math.hypot(dx, dz);
           z.yaw = Math.atan2(-dx, -dz);
           z.animState = "walk";
-          if (dist <= 0.35) {
-            z.x = barDef.outerPos.x;
-            z.z = barDef.outerPos.z;
-            z.phase = "rip";
-            z.ripAccum = 0;
+          z.y = 0;
+          if (dist <= 0.3) {
+            z.x = barDef.outerPos.x; z.z = barDef.outerPos.z;
+            z.phase = "rip"; z.ripAccum = 0;
           } else {
             z.x += (dx / dist) * Math.min(dist, spd * dt);
             z.z += (dz / dist) * Math.min(dist, spd * dt);
@@ -1336,17 +1302,14 @@ export function mount(container, ctx) {
 
         if (z.phase === "rip" && barDef) {
           const planks = barricadeCounts[z.barId] ?? 5;
-          const dx = barDef.x - z.x;
-          const dz = barDef.z - z.z;
-          z.yaw = Math.atan2(-dx, -dz);
+          z.yaw = Math.atan2(-(barDef.x - z.x), -(barDef.z - z.z));
+          z.y = 0;
           if (planks <= 0) {
-            z.phase = "climb";
-            z.climbT = 0;
-            z.animState = "climb";
+            z.phase = "climb"; z.climbT = 0; z.animState = "climb";
           } else {
             z.animState = "rip";
             z.ripAccum += dt * (nowDate < (z.slowUntil || 0) ? 0.35 : 1.0);
-            const ripTime = z.isBoss ? 0.75 : 1.35;
+            const ripTime = z.isBoss ? 0.7 : (z.kind === "sprinter" ? 0.85 : (z.kind === "slow" ? 2.1 : 1.35));
             if (z.ripAccum >= ripTime) {
               z.ripAccum = 0;
               const nextP = Math.max(0, planks - 1);
@@ -1360,17 +1323,18 @@ export function mount(container, ctx) {
         }
 
         if (z.phase === "climb" && barDef) {
-          z.climbT = Math.min(1, z.climbT + dt * 1.15);
+          z.climbT = Math.min(1, z.climbT + dt * (z.kind === "sprinter" ? 1.55 : (z.kind === "slow" ? 0.65 : 1.15)));
           z.animState = "climb";
           z.x = barDef.outerPos.x + (barDef.innerPos.x - barDef.outerPos.x) * z.climbT;
           z.z = barDef.outerPos.z + (barDef.innerPos.z - barDef.outerPos.z) * z.climbT;
-          // Arc au-dessus du muret (0.95m)
-          z.y = Math.sin(z.climbT * Math.PI) * 1.0;
+          z.y = Math.sin(z.climbT * Math.PI) * 0.95;
           z.yaw = Math.atan2(-(barDef.innerPos.x - barDef.outerPos.x), -(barDef.innerPos.z - barDef.outerPos.z));
           if (z.climbT >= 1) {
             z.y = 0;
             z.phase = "walk";
             z.animState = "walk";
+            z.fromNodeId = barDef.entryNodeId;
+            z.toNodeId = null;
             z.lastCheckAt = nowPerf;
             z.lastCheckX = z.x;
             z.lastCheckZ = z.z;
@@ -1378,113 +1342,179 @@ export function mount(container, ctx) {
           continue;
         }
 
-        // Phase WALK : poursuite intelligente via le graphe navNodes (escaliers, balcons, toits & portes)
         if (aliveTargets.length === 0) continue;
         let bestT = aliveTargets[0], bestD = Infinity;
         for (const t of aliveTargets) {
-          const d = Math.hypot(t.x - z.x, t.z - z.z) + Math.abs(t.y - z.y);
+          const d = Math.hypot(t.x - z.x, t.z - z.z) + Math.abs(t.y - z.y) * 2.0;
           if (d < bestD) { bestD = d; bestT = t; }
         }
 
-        const zNode = findNearestNavNode(z.x, z.y, z.z);
-        const tNode = findNearestNavNode(bestT.x, bestT.y, bestT.z);
-        let gx = bestT.x, gy = bestT.y, gz = bestT.z;
+        const curNode = z.fromNodeId ? navNodeById.get(z.fromNodeId) : findNearestNavNode(z.x, z.y, z.z);
+        const tgtNode = findNearestNavNode(bestT.x, bestT.y, bestT.z);
 
-        const sameFloorClose = Math.abs(bestT.y - z.y) < 1.1 && Math.hypot(bestT.x - z.x, bestT.z - z.z) < 7.5 && zNode.id === tNode.id;
-        if (!sameFloorClose && zNode && tNode) {
-          const nextNode = getNextPathNode(zNode.id, tNode.id, unlockedDoors);
-          if (nextNode) {
-            // Si on est encore loin du nœud courant (ex: derrière un mur), on passe d'abord par zNode si besoin
-            const dNext = Math.hypot(nextNode.x - z.x, nextNode.z - z.z);
-            const dCur = Math.hypot(zNode.x - z.x, zNode.z - z.z);
-            const wp = (dCur > 2.2 && dCur < dNext && Math.abs(zNode.y - z.y) < 1.5) ? zNode : nextNode;
-            gx = wp.x; gy = wp.y; gz = wp.z;
+        // Si le zombie suit actuellement une arête (escalier, échelle ou couloir), il la termine proprement !
+        if (z.toNodeId) {
+          const toN = navNodeById.get(z.toNodeId);
+          if (!toN) { z.toNodeId = null; continue; }
+          const isLadderEdge = Boolean(curNode?.edgeClimb?.[toN.id]);
+
+          if (isLadderEdge) {
+            // Escalade verticale stricte le long de l'échelle !
+            const hDist = Math.hypot(toN.x - z.x, toN.z - z.z);
+            if (hDist > 0.15) {
+              const s = Math.min(hDist, spd * dt);
+              z.x += ((toN.x - z.x) / hDist) * s;
+              z.z += ((toN.z - z.z) / hDist) * s;
+              z.yaw = Math.atan2(-(toN.x - z.x), -(toN.z - z.z));
+              z.animState = "walk";
+            } else {
+              z.x = toN.x; z.z = toN.z;
+              const dy = toN.y - z.y;
+              z.animState = "climb";
+              if (Math.abs(dy) <= 0.12) {
+                z.y = toN.y;
+                z.fromNodeId = toN.id;
+                z.toNodeId = null;
+                z.animState = "walk";
+              } else {
+                z.y += Math.sign(dy) * Math.min(Math.abs(dy), Math.max(2.6, spd * 0.85) * dt);
+              }
+            }
+          } else {
+            // Marche au sol ou montée/descente stricte le long de la pente d'escalier !
+            const dx = toN.x - z.x;
+            const dz = toN.z - z.z;
+            const distXZ = Math.hypot(dx, dz);
+            if (distXZ <= 0.25) {
+              z.x = toN.x; z.y = toN.y; z.z = toN.z;
+              z.fromNodeId = toN.id;
+              z.toNodeId = null;
+              z.animState = "walk";
+            } else {
+              const step = Math.min(distXZ, spd * dt);
+              z.x += (dx / distXZ) * step;
+              z.z += (dz / distXZ) * step;
+              z.yaw = Math.atan2(-dx, -dz);
+              z.animState = "walk";
+              if (Math.abs(toN.y - z.segStartY) > 0.05) {
+                const remFrac = Math.max(0, Math.min(1, 1 - (distXZ - step) / Math.max(0.1, z.segLen)));
+                z.y = z.segStartY + (toN.y - z.segStartY) * remFrac;
+              } else {
+                z.y = toN.y;
+              }
+            }
           }
+          continue;
         }
 
-        const dx = gx - z.x;
-        const dy = gy - z.y;
-        const dz = gz - z.z;
-        const distXZ = Math.hypot(dx, dz) || 0.001;
-        z.yaw = Math.atan2(-dx, -dz);
-
-        const stepXZ = Math.min(distXZ, spd * dt);
-        const vx = (dx / distXZ) * stepXZ;
-        const vz = (dz / distXZ) * stepXZ;
-
-        // Déplacement Y fluide (escaliers & échelles)
-        if (Math.abs(dy) > 0.08) {
-          z.y += Math.sign(dy) * Math.min(Math.abs(dy), spd * 0.9 * dt);
-          z.animState = Math.abs(dy) > 0.7 ? "climb" : "walk";
-        } else {
-          z.y = gy;
+        // Pas d'arête verrouillée : même étage et même zone -> poursuite directe au sol
+        const sameFloorDirect = curNode && tgtNode && curNode.id === tgtNode.id && Math.abs(bestT.y - z.y) < 0.75;
+        if (sameFloorDirect) {
+          const dx = bestT.x - z.x;
+          const dz = bestT.z - z.z;
+          const distXZ = Math.hypot(dx, dz) || 0.001;
+          z.yaw = Math.atan2(-dx, -dz);
+          z.y = curNode.y; // Strictement collé au plancher de l'étage !
           z.animState = "walk";
+
+          const step = Math.min(distXZ, spd * dt);
+          const vx = (dx / distXZ) * step;
+          const vz = (dz / distXZ) * step;
+
+          const hitsWall = (tx, tz) => {
+            for (const b of colliders) {
+              if (!b.active || b.playerOnly || b.isStep) continue;
+              if (z.y >= b.maxY - 0.15 || z.y + 1.65 <= b.minY + 0.15) continue;
+              if (tx + 0.40 > b.minX && tx - 0.40 < b.maxX && tz + 0.40 > b.minZ && tz - 0.40 < b.maxZ) return true;
+            }
+            return false;
+          };
+          if (!hitsWall(z.x + vx, z.z)) z.x += vx;
+          if (!hitsWall(z.x, z.z + vz)) z.z += vz;
+          z.x = Math.max(mapBounds.minX, Math.min(mapBounds.maxX, z.x));
+          z.z = Math.max(mapBounds.minZ, Math.min(mapBounds.maxZ, z.z));
+        } else if (curNode && tgtNode) {
+          // Calcule le prochain palier (porte, escalier ou échelle)
+          const nextN = getNextPathNode(curNode.id, tgtNode.id, unlockedDoors);
+          if (nextN && nextN.id !== curNode.id) {
+            const distToCur = Math.hypot(curNode.x - z.x, curNode.z - z.z);
+            // Si la prochaine arête est une échelle ou un escalier et qu'on est loin du pied, on rejoint d'abord le pied exact !
+            const needsAlign = (Boolean(curNode.edgeClimb?.[nextN.id]) || Math.abs(nextN.y - curNode.y) > 0.2) && distToCur > 0.7;
+            const chosen = needsAlign ? curNode : nextN;
+            z.toNodeId = chosen.id;
+            z.segStartX = z.x;
+            z.segStartY = z.y;
+            z.segStartZ = z.z;
+            z.segLen = Math.max(0.2, Math.hypot(chosen.x - z.x, chosen.z - z.z));
+          }
         }
 
-        // Glissement contre les murs (ignore playerOnly et les marches franchissables)
-        const hitsWall = (tx, tz) => {
-          for (const b of colliders) {
-            if (!b.active || b.playerOnly || b.isStep) continue;
-            if (z.y >= b.maxY - 0.15 || z.y + 1.65 <= b.minY + 0.15) continue;
-            if (tx + 0.42 > b.minX && tx - 0.42 < b.maxX && tz + 0.42 > b.minZ && tz - 0.42 < b.maxZ) return true;
-          }
-          return false;
-        };
-
-        if (!hitsWall(z.x + vx, z.z)) z.x += vx;
-        if (!hitsWall(z.x, z.z + vz)) z.z += vz;
-        z.x = Math.max(mapBounds.minX, Math.min(mapBounds.maxX, z.x));
-        z.z = Math.max(mapBounds.minZ, Math.min(mapBounds.maxZ, z.z));
-
-        // Chien de garde anti-blocage : si un zombie n'avance plus sur 2.4s, recentre-le proprement sur son waypoint
-        if (nowPerf - z.lastCheckAt > 2400) {
+        // Chien de garde anti-blocage
+        if (nowPerf - z.lastCheckAt > 3000) {
           const moved = Math.hypot(z.x - z.lastCheckX, z.z - z.lastCheckZ);
           z.lastCheckAt = nowPerf;
           z.lastCheckX = z.x;
           z.lastCheckZ = z.z;
-          if (moved < 0.35 && bestD > 2.2 && zNode) {
-            const rescue = getNextPathNode(zNode.id, tNode.id, unlockedDoors) || zNode;
-            z.x = rescue.x;
-            z.y = rescue.y;
-            z.z = rescue.z;
+          if (moved < 0.25 && bestD > 2.2 && curNode) {
+            z.x = curNode.x; z.y = curNode.y; z.z = curNode.z; z.toNodeId = null;
           }
         }
       }
 
-      // Synchro groupée toutes les 190 ms
-      if (nowPerf - lastHostSimSync >= 190) {
+      // L'HÔTE MET À JOUR SES MESHES DIRECTEMENT EN LOCAL À 60 FPS (ZÉRO LAG !)
+      for (const [zid, zm] of zombieMeshes.entries()) {
+        if (!hostZombies.has(zid)) { scene.remove(zm); zombieMeshes.delete(zid); }
+      }
+      for (const [zid, z] of hostZombies.entries()) {
+        let zm = zombieMeshes.get(zid);
+        if (!zm) {
+          zm = createStyledZombieMesh({
+            isBoss: z.isBoss,
+            mapId: mapCfg.zombieTheme || "bunker",
+            variant: z.variant,
+            kind: z.kind
+          });
+          zm.position.set(z.x, z.y, z.z);
+          scene.add(zm);
+          zombieMeshes.set(zid, zm);
+        }
+        zm.visible = true;
+        zm.userData.targetPos.set(z.x, z.y, z.z);
+        zm.userData.targetYaw = z.yaw;
+        zm.userData.state = z.animState;
+        zm.userData.frozen = nowDate < (z.slowUntil || 0);
+      }
+
+      // Synchro réseau allégée (140 ms) + purge automatique des anciens tracers/revives
+      if (nowPerf - lastHostSimSync >= 140) {
         lastHostSimSync = nowPerf;
         const zOut = {};
         for (const [id, z] of hostZombies.entries()) {
           zOut[id] = {
-            id,
-            v: z.variant,
+            id, v: z.variant, k: z.kind === "sprinter" ? "s" : (z.kind === "slow" ? "l" : "n"),
             x: Math.round(z.x * 10) / 10,
             y: Math.round(z.y * 10) / 10,
             z: Math.round(z.z * 10) / 10,
             yaw: Math.round(z.yaw * 100) / 100,
-            hp: Math.round(z.hp),
             st: z.animState,
-            isBoss: z.isBoss,
-            frozen: nowDate < (z.slowUntil || 0)
+            b: z.isBoss ? 1 : 0,
+            f: nowDate < (z.slowUntil || 0) ? 1 : 0
           };
         }
-        ctx.updateData("", { zombies: zOut, waveSpawned: hostWaveSpawned, waveKilled: hostWaveKilled });
-      }
-    }
+        const patch = { zombies: zOut, waveSpawned: hostWaveSpawned, waveKilled: hostWaveKilled };
 
-    function maybeSpawnDrop(x, y, z, force = false) {
-      if (!force && Math.random() > 0.13) return;
-      const types = ["maxammo", "insta", "double", "nuke"];
-      const type = types[Math.floor(Math.random() * types.length)];
-      const did = `dr_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-      ctx.setData(`drops/${did}`, {
-        id: did, type,
-        x: Math.round(x * 10) / 10,
-        y: Math.round(y * 10) / 10,
-        z: Math.round(z * 10) / 10,
-        exp: Date.now() + 20000
-      });
+        // Purge régulière des vieux tracers et revives (empêche le gonflement de Firebase !)
+        if (nowPerf - lastGcAt > 3000) {
+          lastGcAt = nowPerf;
+          Object.entries(latestState?.tracers || {}).forEach(([tid, t]) => {
+            if (nowDate - (t?.ts || 0) > 2000) patch[`tracers/${tid}`] = null;
+          });
+          Object.entries(latestState?.revives || {}).forEach(([rid, r]) => {
+            if (nowDate - (r?.ts || 0) > 9000) patch[`revives/${rid}`] = null;
+          });
+        }
+        ctx.updateData("", patch);
+      }
     }
 
     async function triggerGameOver() {
@@ -1539,7 +1569,6 @@ export function mount(container, ctx) {
     function handleStateUpdate(st) {
       if (!st) return;
 
-      // Compte à rebours 3-2-1
       rematchAt = st.rematchAt || 0;
       rematchMapId = st.rematchMapId || mapCfg.id;
       if (!rematchAt) {
@@ -1568,7 +1597,6 @@ export function mount(container, ctx) {
         showToast("📦 MUNITIONS MAX !", "#facc15");
       }
 
-      // Portes
       const unlocked = st.unlockedDoors || {};
       for (const [did, obj] of doorObjects.entries()) {
         const isOpen = Boolean(unlocked[did]);
@@ -1576,7 +1604,6 @@ export function mount(container, ctx) {
         obj.col.active = !isOpen;
       }
 
-      // Barricades (5 planches visuelles)
       const bars = st.barricades || {};
       for (const [bid, obj] of barricadeObjects.entries()) {
         const count = typeof bars[bid] === "number" ? bars[bid] : 5;
@@ -1584,7 +1611,6 @@ export function mount(container, ctx) {
         obj.setPlanks(count);
       }
 
-      // Coéquipiers 3D
       const pStates = st.playersState || {};
       const connected = ctx.getPlayers();
       Object.entries(st.roster || {}).forEach(([pid, info]) => {
@@ -1605,7 +1631,6 @@ export function mount(container, ctx) {
         rm.userData.helpTag.visible = ps.status === "down";
       });
 
-      // Réanimations reçues
       Object.values(st.revives || {}).forEach((rv) => {
         if (seenRevives.has(rv.id)) return;
         seenRevives.add(rv.id);
@@ -1616,61 +1641,48 @@ export function mount(container, ctx) {
         }
       });
 
-      // Zombies articulés 3D
-      const zMap = st.zombies || {};
-      const zIds = new Set(Object.keys(zMap));
-      for (const [zid, zm] of zombieMeshes.entries()) {
-        if (!zIds.has(zid)) { scene.remove(zm); zombieMeshes.delete(zid); }
-      }
-      for (const [zid, z] of Object.entries(zMap)) {
-        let zm = zombieMeshes.get(zid);
-        if (!zm) {
-          zm = createArticulatedZombie({
-            isBoss: Boolean(z.isBoss),
-            mapId: mapCfg.zombieTheme || "bunker",
-            variant: z.v || 0
-          });
-          zm.position.set(z.x, z.y || 0, z.z);
-          scene.add(zm); zombieMeshes.set(zid, zm);
+      // Les CLIENTS (non-hôtes) reçoivent les positions zombies depuis Firebase
+      if (!ctx.isHost()) {
+        const zMap = st.zombies || {};
+        const zIds = new Set(Object.keys(zMap));
+        for (const [zid, zm] of zombieMeshes.entries()) {
+          if (!zIds.has(zid)) { scene.remove(zm); zombieMeshes.delete(zid); }
         }
-        zm.visible = true;
-        zm.userData.targetPos.set(z.x, z.y || 0, z.z);
-        zm.userData.targetYaw = z.yaw || 0;
-        zm.userData.state = z.st || "walk";
-        zm.userData.frozen = Boolean(z.frozen);
+        for (const [zid, z] of Object.entries(zMap)) {
+          let zm = zombieMeshes.get(zid);
+          const kind = z.k === "s" ? "sprinter" : (z.k === "l" ? "slow" : "normal");
+          if (!zm) {
+            zm = createStyledZombieMesh({
+              isBoss: Boolean(z.b || z.isBoss),
+              mapId: mapCfg.zombieTheme || "bunker",
+              variant: z.v || 0,
+              kind
+            });
+            zm.position.set(z.x, z.y || 0, z.z);
+            scene.add(zm); zombieMeshes.set(zid, zm);
+          }
+          zm.visible = true;
+          zm.userData.targetPos.set(z.x, z.y || 0, z.z);
+          zm.userData.targetYaw = z.yaw || 0;
+          zm.userData.state = z.st || "walk";
+          zm.userData.frozen = Boolean(z.f || z.frozen);
+        }
       }
 
-      // Traitement des dégâts zombies (Hôte uniquement)
-      if (ctx.isHost() && st.phase === "playing") {
-        Object.values(st.zHits || {}).forEach((h) => {
+      // L'HÔTE traite les zHits des clients ET les supprime immédiatement de Firebase !
+      if (ctx.isHost() && st.phase === "playing" && st.zHits) {
+        const cleanupHits = {};
+        let hasCleanup = false;
+        Object.entries(st.zHits).forEach(([hk, h]) => {
+          if (!h) return;
+          cleanupHits[`zHits/${hk}`] = null;
+          hasCleanup = true;
           if (seenZHits.has(h.id)) return;
           seenZHits.add(h.id);
-          const z = hostZombies.get(h.zId);
-          if (!z) return;
-          if (h.special === "freeze" || h.special === "toxic") z.slowUntil = Date.now() + 4000;
-          if (h.special === "vortex" && typeof h.px === "number" && z.phase === "walk") {
-            z.x += (h.px - z.x) * 0.7; z.z += (h.pz - z.z) * 0.7;
-          }
-          z.hp -= (h.dmg || 30);
-          if (z.hp <= 0) {
-            hostZombies.delete(h.zId);
-            hostWaveKilled++;
-            // Ne spawn un drop que si le zombie est déjà à l'intérieur de la map !
-            if (z.phase === "walk") maybeSpawnDrop(z.x, z.y, z.z, z.isBoss);
-            const mult = (latestState?.doubleUntil || 0) > Date.now() ? 2 : 1;
-            const bonus = (h.special === "knife" ? 130 : (h.headshot ? 100 : 60)) * (z.isBoss ? 5 : 1) * mult;
-            if (h.fromId === ctx.myId) {
-              myKills++; myPoints += bonus; syncMyStats();
-            } else {
-              const curSt = latestState?.stats?.[h.fromId] || { points: 500, kills: 0, downs: 0, revives: 0 };
-              ctx.updateData(`stats/${h.fromId}`, {
-                points: (curSt.points || 0) + bonus,
-                kills: (curSt.kills || 0) + 1
-              });
-            }
-          }
+          applyZombieDamageOnHost(h.zId, h.fromId, h.dmg, h.headshot, h.special, h.px, h.pz);
         });
-      } else if (st.stats?.[ctx.myId]) {
+        if (hasCleanup) ctx.updateData("", cleanupHits);
+      } else if (!ctx.isHost() && st.stats?.[ctx.myId]) {
         const remoteSt = st.stats[ctx.myId];
         if ((remoteSt.kills || 0) > myKills) {
           const diffPts = (remoteSt.points || 0) - myPoints;
@@ -1679,7 +1691,6 @@ export function mount(container, ctx) {
         }
       }
 
-      // Bonus au sol
       const dropsData = st.drops || {};
       const dIds = new Set(Object.keys(dropsData));
       for (const [did, dm] of dropMeshes.entries()) {
@@ -1704,12 +1715,16 @@ export function mount(container, ctx) {
         if (seenTracers.has(t.id) || t.fromId === ctx.myId) return;
         seenTracers.add(t.id);
         if (Date.now() - (t.ts || 0) < 1500) {
-          spawnTracer(new THREE.Vector3(t.x1, t.y1, t.z1), new THREE.Vector3(t.x2, t.y2, t.z2), t.col);
+          vfx.spawnRemoteTracer(
+            new THREE.Vector3(t.x1, t.y1, t.z1),
+            new THREE.Vector3(t.x2, t.y2, t.z2),
+            t.col,
+            t.rad || 0.032
+          );
         }
       });
 
-      // Scoreboard HUD permanent
-      const remZ = Math.max(0, (st.waveTotal || 0) - (st.waveKilled || 0));
+      const remZ = Math.max(0, (st.waveTotal || 0) - (ctx.isHost() ? hostWaveKilled : (st.waveKilled || 0)));
       const rosterArr = Object.values(st.roster || {});
       const rows = rosterArr.map((p) => {
         const ps = pStates[p.id] || {};
@@ -1811,7 +1826,6 @@ export function mount(container, ctx) {
       renderer.setSize(hostEl.clientWidth, hostEl.clientHeight);
     };
 
-    // Compte à rebours 3, 2, 1 synchronisé avant relance
     const triggerCountdownRematch = () => {
       if (!ctx.isHost() || rematchAt > 0) return;
       ctx.updateData("", { rematchAt: serverNow() + 3100, rematchMapId: mapCfg.id });
@@ -1854,10 +1868,8 @@ export function mount(container, ctx) {
       prevT = now;
       const nowDate = Date.now();
 
-      // Décors animés (moulin à vent, balise Pic de Nore)
       animatedProps.forEach((fn) => fn(dt));
 
-      // Compte à rebours 3, 2, 1 avant relance
       if (rematchAt > 0) {
         const remMs = rematchAt - serverNow();
         const sec = Math.max(0, Math.ceil(remMs / 1000));
@@ -1922,22 +1934,29 @@ export function mount(container, ctx) {
       let climbingLadder = false;
       if (myStatus !== "dead") {
         const wBonus = curDef().speedBonus || 1.0;
-        const perkSpd = perks.stamina ? 1.35 : 1.0;
-        const spd = (myStatus === "down" ? 2.2 : (isCrouching ? 4.0 : (isAiming ? 4.4 : ((keys.ShiftLeft || keys.ShiftRight) ? 9.4 : 6.8)))) * perkSpd * wBonus;
-        if (keys.Space && onGround && myStatus === "alive" && !findActiveLadder()) {
-          vy = perks.stamina ? 9.8 : 8.6; onGround = false; isCrouching = false;
+        const perkSpd = perks.stamina ? 1.32 : 1.0;
+        const airCtrl = onGround ? 1.0 : 0.84;
+        const spd = (myStatus === "down" ? 2.2 : (isCrouching ? 3.8 : (isAiming ? 4.3 : ((keys.ShiftLeft || keys.ShiftRight) ? 8.8 : 6.4)))) * perkSpd * wBonus * airCtrl;
+        const canCoyoteJump = onGround || (now - lastOnGroundAt < 85);
+        if (keys.Space && canCoyoteJump && vy <= 0.1 && myStatus === "alive" && !findActiveLadder()) {
+          vy = perks.stamina ? JUMP_VEL_STAMINA : JUMP_VEL;
+          onGround = false;
+          lastOnGroundAt = 0;
+          isCrouching = false;
         }
-        climbingLadder = movePlayer(mx * spd * dt, mz * spd * dt, dt, fwd);
+        climbingLadder = movePlayer(mx * spd * dt, mz * spd * dt, dt, fwd, now);
         const tgtEye = myStatus === "down" ? EYE_DOWN : (isCrouching ? EYE_CROUCH : EYE_STAND);
-        curEye += (tgtEye - curEye) * Math.min(1, dt * 14);
+        curEye += (tgtEye - curEye) * Math.min(1, dt * 16);
         camera.position.set(pos.x, pos.y + curEye, pos.z);
       } else {
         camera.position.set(pos.x, 9.5, pos.z);
       }
-      camera.rotation.y = yaw;
-      camera.rotation.x = pitch;
 
-      // Zoom visée Clic Droit
+      // Recul caméra visuel qui redescend vite
+      kickPitch = Math.max(0, kickPitch - dt * 0.24);
+      camera.rotation.y = yaw;
+      camera.rotation.x = Math.min(Math.PI / 2 - 0.04, pitch + kickPitch);
+
       const aimingNow = myStatus === "alive" && isAiming && !isRepairingNow;
       aimVig.classList.toggle("show", aimingNow);
       hudCh.classList.toggle("aiming", aimingNow);
@@ -1945,7 +1964,6 @@ export function mount(container, ctx) {
       camera.fov += (tgtFov - camera.fov) * Math.min(1, dt * 15);
       camera.updateProjectionMatrix();
 
-      // Prompts [E] : Réanimer, Réparer barricade, Portes, Stations, ou indication Échelle
       const near = findNearestInteractable();
       isRepairingNow = false;
       if (near && isLocked && !matchEnded) {
@@ -1966,9 +1984,7 @@ export function mount(container, ctx) {
               ctx.setData(`revives/${rid}`, { id: rid, toId: near.pid, fromId: ctx.myId, fromName: ctx.myPseudo, ts: Date.now() });
               showToast(`💙 ${near.name} réanimé (+250 pts) !`, "#38bdf8");
             }
-          } else {
-            reviveHoldTime = 0; hudProgFill.style.width = "0%";
-          }
+          } else { reviveHoldTime = 0; hudProgFill.style.width = "0%"; }
         } else if (near.kind === "barricade") {
           hudPromptTxt.textContent = `🔨 Maintiens [E] pour réparer la barricade (${near.planks}/5 planches)`;
           hudProgBar.classList.remove("hidden");
@@ -1991,9 +2007,7 @@ export function mount(container, ctx) {
                 addPoints(10);
               }
             }
-          } else {
-            repairHoldTime = 0; hudProgFill.style.width = "0%";
-          }
+          } else { repairHoldTime = 0; hudProgFill.style.width = "0%"; }
         } else if (near.kind === "door") {
           hudProgBar.classList.add("hidden");
           hudPromptTxt.textContent = `🔒 [E] Ouvrir ${near.def.name} (${near.def.cost} pts)`;
@@ -2007,11 +2021,9 @@ export function mount(container, ctx) {
         hudPromptTxt.textContent = climbingLadder ? "🪜 Escalade en cours..." : "🪜 Avance [Z] ou [Espace] pour grimper l'échelle";
       } else {
         hudPrompt.classList.remove("show");
-        reviveHoldTime = 0;
-        repairHoldTime = 0;
+        reviveHoldTime = 0; repairHoldTime = 0;
       }
 
-      // Animation arme 1re personne (33 formes + réparation + cut)
       if (gunRecoil > 0) gunRecoil = Math.max(0, gunRecoil - dt * 8);
       if (knifeProg > 0) knifeProg = Math.max(0, knifeProg - dt * 4.5);
       const relProg = reloadUntil > now ? 1 - (reloadUntil - now) / reloadDur : 0;
@@ -2042,23 +2054,27 @@ export function mount(container, ctx) {
             showToast("✨ DOUBLE POINTS (20s) !", "#38bdf8");
           } else if (d.type === "nuke") {
             showToast("☢️ KABOOM ! +400 PTS !", "#22c55e");
+            fx.explode("fire");
             addPoints(400);
-            for (const zid of zombieMeshes.keys()) sendZombieDamage(zid, 99999, false, "nuke");
+            for (const zid of [...zombieMeshes.keys()]) sendZombieDamage(zid, 99999, false, "nuke");
           }
         }
       }
 
-      // IA Horde Hôte + Animation articulée locale de tous les zombies
+      // Simulation hôte + mise à jour fluide des zombies
       hostTickZombies(now, dt);
 
+      const lerpFactor = ctx.isHost() ? 1.0 : Math.min(1, dt * 11);
       for (const zm of zombieMeshes.values()) {
         if (!zm.visible) continue;
-        zm.position.lerp(zm.userData.targetPos, Math.min(1, dt * 8));
+        if (lerpFactor >= 1.0) zm.position.copy(zm.userData.targetPos);
+        else zm.position.lerp(zm.userData.targetPos, lerpFactor);
         let diff = zm.userData.targetYaw - zm.rotation.y;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        zm.rotation.y += diff * Math.min(1, dt * 8);
-        animateZombieMesh(zm, dt);
+        zm.rotation.y += diff * Math.min(1, dt * 12);
+
+        animateZombieMesh(zm, dt * (zm.userData.animSpeed || 1.0));
 
         if (myStatus === "alive" && now - lastZombieBiteAt > 850) {
           const reach = zm.userData.isBoss ? 2.0 : 1.45;
@@ -2078,19 +2094,7 @@ export function mount(container, ctx) {
         rm.rotation.y += d * Math.min(1, dt * 12);
       }
 
-      for (let i = tracersFX.length - 1; i >= 0; i--) {
-        const tr = tracersFX[i];
-        const age = now - tr.bornAt;
-        if (age >= tr.dur) { scene.remove(tr.line); tr.line.geometry.dispose(); tr.line.material.dispose(); tracersFX.splice(i, 1); }
-        else tr.line.material.opacity = 1 - age / tr.dur;
-      }
-      for (let i = explosionsFX.length - 1; i >= 0; i--) {
-        const ex = explosionsFX[i];
-        const age = now - ex.bornAt;
-        if (age >= ex.dur) { scene.remove(ex.mesh); ex.mesh.geometry.dispose(); ex.mesh.material.dispose(); explosionsFX.splice(i, 1); }
-        else { const t = age / ex.dur; const sc = 0.3 + t * ex.radius; ex.mesh.scale.set(sc, sc, sc); ex.mesh.material.opacity = 0.72 * (1 - t); }
-      }
-
+      vfx.update(dt, now);
       syncMyPose(false);
       renderer.render(scene, camera);
     }
@@ -2116,6 +2120,7 @@ export function mount(container, ctx) {
         window.removeEventListener("keyup", onKeyUp);
         window.removeEventListener("resize", onResize);
         clearTimeout(toastTimer); clearTimeout(hitmTimer); clearTimeout(hurtTimer);
+        vfx.dispose();
         renderer.dispose(); scene.clear();
       }
     };
@@ -2133,11 +2138,11 @@ export function mount(container, ctx) {
       <div class="card zm-card">
         <div class="zm-toolbar">
           <div class="zm-keys">
-            <span class="zm-key"><strong>33 armes</strong> 3D uniques</span>
+            <span class="zm-key"><strong>33 armes</strong> 3D + FX</span>
             <span class="zm-key"><strong>🪵 Barricades</strong> 5 planches</span>
+            <span class="zm-key"><strong>⚡ Sprinteurs</strong> & 🐢 Traînards</span>
             <span class="zm-key"><strong>🪜 Échelles</strong> & Toits</span>
-            <span class="zm-key"><strong>E</strong> Acheter / Réparer / Réanimer</span>
-            <span class="zm-key"><strong>V</strong> Cut 🔪</span>
+            <span class="zm-key"><strong>E</strong> Acheter / Réparer</span>
           </div>
           <button type="button" id="zm-setup-fs" class="btn-ghost btn-mini">⛶ Plein écran</button>
         </div>
