@@ -93,7 +93,7 @@ const GAMES_CATALOG = [
     title: "Murder",
     icon: "🔪",
     desc: "Un tueur, un shérif, des innocents : collecte les indices et survis dans le noir.",
-    ready: false,
+    ready: true,
     scoreMeta: { unit: "victoires", mode: "high" }
   },
   {
