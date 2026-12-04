@@ -6,7 +6,7 @@ import {
   animateZombieMesh,
   createFirstPersonWeaponRig
 } from "../estetik/zombies_models.js";
-import { MAPS, buildZombieMap } from "../estetik/zombies_maps.js";
+import { MAPS, buildZombieMap, getMapSpawns } from "../estetik/zombies_maps.js";
 import { createZombieAudioFX, createZombieVFX } from "../estetik/zombies_fx.js";
 
 // --- PARAMÈTRES PHYSIQUES (SAUT & GRAVITÉ FAÇON MINECRAFT) ---
@@ -466,7 +466,7 @@ export function mount(container, ctx) {
 
   function getSelectedMapId() {
     const id = latestState?.lobbyMap;
-    return MAPS[id] ? id : "urbain";
+    return MAPS[id] ? id : "nore";
   }
 
   function getSelectedDiffId() {
@@ -486,14 +486,7 @@ export function mount(container, ctx) {
     const currentPlayers = Object.values(ctx.getPlayers());
     if (currentPlayers.length < 1) return;
 
-    const spawnList = [
-      { x: 4.5, y: 0, z: 12.0, yaw: 0 },
-      { x: 2.0, y: 0, z: 12.0, yaw: 0 },
-      { x: 7.0, y: 0, z: 12.0, yaw: 0 },
-      { x: 4.5, y: 0, z: 9.5,  yaw: 0 },
-      { x: 2.0, y: 0, z: 9.5,  yaw: 0 },
-      { x: 7.0, y: 0, z: 9.5,  yaw: 0 }
-    ];
+    const spawnList = getMapSpawns(mapId);
 
     const roster = {};
     const playersState = {};
@@ -546,12 +539,13 @@ export function mount(container, ctx) {
   function startZombieEngine(initialState) {
     destroyEngine();
     const fx = createZombieAudioFX();
-    const mapId = MAPS[initialState.mapId] ? initialState.mapId : "urbain";
+    const mapId = MAPS[initialState.mapId] ? initialState.mapId : "nore";
     const diffId = DIFFICULTIES[initialState.difficulty] ? initialState.difficulty : "moyen";
     const mapCfg = MAPS[mapId];
     const diffCfg = DIFFICULTIES[diffId];
     const amInRoster = Boolean(initialState.roster?.[ctx.myId]);
-    const myInit = initialState.playersState?.[ctx.myId] || { x: 4.5, y: 0, z: 12 };
+    const fallbackSpawn = getMapSpawns(mapId)[0];
+    const myInit = initialState.playersState?.[ctx.myId] || fallbackSpawn;
 
     root.innerHTML = `
       <div class="zm-toolbar">
@@ -678,9 +672,9 @@ export function mount(container, ctx) {
     // --- SCÈNE THREE.JS + MAP + VFX ---
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(mapCfg.sky);
-    scene.fog = new THREE.Fog(mapCfg.fog, mapCfg.fogNear || 24, mapCfg.fogFar || 92);
+    scene.fog = new THREE.Fog(mapCfg.fog, mapCfg.fogNear || 26, mapCfg.fogFar || 100);
 
-    const camera = new THREE.PerspectiveCamera(75, hostEl.clientWidth / hostEl.clientHeight, 0.1, 200);
+    const camera = new THREE.PerspectiveCamera(75, hostEl.clientWidth / hostEl.clientHeight, 0.1, 220);
     camera.rotation.order = "YXZ";
     scene.add(camera);
 
@@ -718,7 +712,7 @@ export function mount(container, ctx) {
     const curDef = () => WEAPON_BY_ID[curSlot().id] || WEAPONS[0];
 
     // --- ÉTAT DU JOUEUR LOCAL ---
-    const pos = new THREE.Vector3(myInit.x ?? 4.5, myInit.y ?? 0, myInit.z ?? 12);
+    const pos = new THREE.Vector3(myInit.x ?? fallbackSpawn.x, myInit.y ?? 0, myInit.z ?? fallbackSpawn.z);
     let vy = 0, yaw = myInit.yaw || 0, pitch = 0, onGround = true, lastOnGroundAt = 0;
     let isCrouching = false, curEye = EYE_STAND;
     let myHp = 100, myMaxHp = 100, myStatus = amInRoster ? "alive" : "dead";
@@ -1327,14 +1321,47 @@ export function mount(container, ctx) {
       syncMyPose(true);
     }
 
-    // --- NAVIGATION STRICTEMENT COLLÉE AUX ESCALIERS & ÉCHELLES ---
-    function findNearestNavNode(x, y, z) {
-      let best = navNodes[0], bestScore = Infinity;
-      for (const n of navNodes) {
-        const d = Math.hypot(n.x - x, n.z - z) + Math.abs(n.y - y) * 6.5;
-        if (d < bestScore) { bestScore = d; best = n; }
+    // --- NAVIGATION ANTI-BUG & ANTI-CHEAT PAR ZONES DÉBLOQUÉES ---
+    function getOpenZones(unlockedDoors) {
+      const open = new Set(["start"]);
+      for (const [did, obj] of doorObjects.entries()) {
+        if (unlockedDoors[did] && obj.def?.zone) open.add(obj.def.zone);
       }
-      return best;
+      return open;
+    }
+
+    function pointHitsWallXZ(tx, tz, y, r = 0.40) {
+      for (const b of colliders) {
+        if (!b.active || b.playerOnly || b.isStep) continue;
+        if (y >= b.maxY - 0.15 || y + 1.65 <= b.minY + 0.15) continue;
+        if (tx + r > b.minX && tx - r < b.maxX && tz + r > b.minZ && tz - r < b.maxZ) return true;
+      }
+      return false;
+    }
+
+    function segmentHitsWallXZ(x1, z1, x2, z2, y) {
+      const dist = Math.hypot(x2 - x1, z2 - z1);
+      if (dist < 0.75) return false;
+      const steps = Math.min(12, Math.max(3, Math.ceil(dist / 0.85)));
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        if (pointHitsWallXZ(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t, y, 0.34)) return true;
+      }
+      return false;
+    }
+
+    // Ne sélectionne JAMAIS un nœud derrière une porte fermée ou derrière un mur !
+    function findNearestNavNode(x, y, z, openZones) {
+      let best = null, bestScore = Infinity;
+      for (const n of navNodes) {
+        if (openZones && n.zone && !openZones.has(n.zone)) continue;
+        const hDist = Math.hypot(n.x - x, n.z - z);
+        const vDist = Math.abs(n.y - y);
+        const blocked = (vDist < 1.2 && segmentHitsWallXZ(x, z, n.x, n.z, Math.min(y, n.y))) ? 14.0 : 0;
+        const score = hDist + vDist * 6.5 + blocked;
+        if (score < bestScore) { bestScore = score; best = n; }
+      }
+      return best || navNodes[0];
     }
 
     function getNextPathNode(startId, goalId, unlockedDoors) {
@@ -1363,10 +1390,7 @@ export function mount(container, ctx) {
     }
 
     function pickActiveBarricadeDef(unlockedDoors) {
-      const openZones = new Set(["start"]);
-      if (unlockedDoors.door_n) openZones.add("nord");
-      if (unlockedDoors.door_w) openZones.add("ouest");
-      if (unlockedDoors.door_e) openZones.add("est");
+      const openZones = getOpenZones(unlockedDoors);
       const list = [];
       for (const obj of barricadeObjects.values()) {
         if (openZones.has(obj.def.zone)) list.push(obj.def);
@@ -1378,6 +1402,7 @@ export function mount(container, ctx) {
       if (!ctx.isHost() || matchEnded || !latestState) return;
       const nowDate = Date.now();
       const unlockedDoors = latestState.unlockedDoors || {};
+      const openZones = getOpenZones(unlockedDoors);
       const pStates = latestState.playersState || {};
       const connected = ctx.getPlayers();
       const aliveTargets = Object.entries(latestState.roster || {})
@@ -1422,7 +1447,7 @@ export function mount(container, ctx) {
         return;
       }
 
-      // Spawn progressif adapté à la difficulté & aux manches de Boss (tous les 5 niveaux)
+      // Spawn progressif adapté à la difficulté & aux manches de Boss
       if (hostZombies.size < diffCfg.maxActive && hostWaveSpawned < hostWaveTotal && nowPerf >= hostNextSpawnAt) {
         const bossesNeeded = (hostWave % 5 === 0) ? diffCfg.bossCount(hostWave) : 0;
         const bossesLeft = bossesNeeded - hostBossesThisWave;
@@ -1568,9 +1593,12 @@ export function mount(container, ctx) {
           if (d < bestD) { bestD = d; bestT = t; }
         }
 
-        const curNode = z.fromNodeId ? navNodeById.get(z.fromNodeId) : findNearestNavNode(z.x, z.y, z.z);
-        const tgtNode = findNearestNavNode(bestT.x, bestT.y, bestT.z);
+        const curNode = (z.fromNodeId && navNodeById.has(z.fromNodeId))
+          ? navNodeById.get(z.fromNodeId)
+          : findNearestNavNode(z.x, z.y, z.z, openZones);
+        const tgtNode = findNearestNavNode(bestT.x, bestT.y, bestT.z, openZones);
 
+        // Si le zombie suit une arête (escalier, colline, échelle ou passage entre nœuds), il la termine proprement
         if (z.toNodeId) {
           const toN = navNodeById.get(z.toNodeId);
           if (!toN) { z.toNodeId = null; continue; }
@@ -1601,7 +1629,7 @@ export function mount(container, ctx) {
             const dx = toN.x - z.x;
             const dz = toN.z - z.z;
             const distXZ = Math.hypot(dx, dz);
-            if (distXZ <= 0.25) {
+            if (distXZ <= 0.28) {
               z.x = toN.x; z.y = toN.y; z.z = toN.z;
               z.fromNodeId = toN.id;
               z.toNodeId = null;
@@ -1623,52 +1651,88 @@ export function mount(container, ctx) {
           continue;
         }
 
-        const sameFloorDirect = curNode && tgtNode && curNode.id === tgtNode.id && Math.abs(bestT.y - z.y) < 0.75;
-        if (sameFloorDirect) {
+        // Poursuite directe si même étage + ligne de vue dégagée (ou sur la même pente de colline)
+        const onSameSlope = Boolean(curNode?.isStair && tgtNode && curNode.id === tgtNode.id && Math.abs(bestT.y - z.y) < 1.35);
+        const sameFloorClear = curNode && tgtNode &&
+          Math.abs(bestT.y - z.y) < 0.75 &&
+          (curNode.id === tgtNode.id || (Math.hypot(bestT.x - z.x, bestT.z - z.z) < 8.5 && curNode.zone === tgtNode.zone && Math.abs(curNode.y - tgtNode.y) < 0.3)) &&
+          !segmentHitsWallXZ(z.x, z.z, bestT.x, bestT.z, z.y);
+
+        if (sameFloorClear || onSameSlope) {
           const dx = bestT.x - z.x;
           const dz = bestT.z - z.z;
           const distXZ = Math.hypot(dx, dz) || 0.001;
           z.yaw = Math.atan2(-dx, -dz);
-          z.y = curNode.y;
           z.animState = "walk";
+
+          if (onSameSlope) {
+            const dy = bestT.y - z.y;
+            z.y += Math.sign(dy) * Math.min(Math.abs(dy), spd * 0.7 * dt);
+          } else {
+            z.y = curNode.y;
+          }
 
           const step = Math.min(distXZ, spd * dt);
           const vx = (dx / distXZ) * step;
           const vz = (dz / distXZ) * step;
 
-          const hitsWall = (tx, tz) => {
-            for (const b of colliders) {
-              if (!b.active || b.playerOnly || b.isStep) continue;
-              if (z.y >= b.maxY - 0.15 || z.y + 1.65 <= b.minY + 0.15) continue;
-              if (tx + 0.40 > b.minX && tx - 0.40 < b.maxX && tz + 0.40 > b.minZ && tz - 0.40 < b.maxZ) return true;
-            }
-            return false;
-          };
-          if (!hitsWall(z.x + vx, z.z)) z.x += vx;
-          if (!hitsWall(z.x, z.z + vz)) z.z += vz;
+          let movedDirect = false;
+          if (!pointHitsWallXZ(z.x + vx, z.z, z.y)) { z.x += vx; movedDirect = true; }
+          if (!pointHitsWallXZ(z.x, z.z + vz, z.y)) { z.z += vz; movedDirect = true; }
+          if (!movedDirect) {
+            const side = (z.variant % 2 === 0 ? 1 : -1);
+            const tx = (-vz) * side, tz = (vx) * side;
+            if (!pointHitsWallXZ(z.x + tx, z.z + tz, z.y)) { z.x += tx; z.z += tz; }
+            else if (!pointHitsWallXZ(z.x - tx, z.z - tz, z.y)) { z.x -= tx; z.z -= tz; }
+          }
           z.x = Math.max(mapBounds.minX, Math.min(mapBounds.maxX, z.x));
           z.z = Math.max(mapBounds.minZ, Math.min(mapBounds.maxZ, z.z));
+          // Met à jour le nœud de référence quand le zombie se déplace librement
+          const freshNode = findNearestNavNode(z.x, z.y, z.z, openZones);
+          if (freshNode && Math.abs(freshNode.y - z.y) < 0.6) z.fromNodeId = freshNode.id;
         } else if (curNode && tgtNode) {
           const nextN = getNextPathNode(curNode.id, tgtNode.id, unlockedDoors);
           if (nextN && nextN.id !== curNode.id) {
             const distToCur = Math.hypot(curNode.x - z.x, curNode.z - z.z);
-            const needsAlign = (Boolean(curNode.edgeClimb?.[nextN.id]) || Math.abs(nextN.y - curNode.y) > 0.2) && distToCur > 0.7;
+            const needsAlign = (Boolean(curNode.edgeClimb?.[nextN.id]) || Math.abs(nextN.y - curNode.y) > 0.2 || segmentHitsWallXZ(z.x, z.z, nextN.x, nextN.z, z.y)) && distToCur > 0.7;
             const chosen = needsAlign ? curNode : nextN;
             z.toNodeId = chosen.id;
             z.segStartX = z.x;
             z.segStartY = z.y;
             z.segStartZ = z.z;
             z.segLen = Math.max(0.2, Math.hypot(chosen.x - z.x, chosen.z - z.z));
+          } else {
+            // Même nœud mais un obstacle central (fontaine, puits, bus) coupe la vue : on contourne via le nœud !
+            const distToCur = Math.hypot(curNode.x - z.x, curNode.z - z.z);
+            if (distToCur > 0.6) {
+              z.toNodeId = curNode.id;
+              z.segStartX = z.x; z.segStartY = z.y; z.segStartZ = z.z;
+              z.segLen = distToCur;
+            } else {
+              // Contournement latéral autour de l'obstacle proche
+              const dx = bestT.x - z.x, dz = bestT.z - z.z;
+              const d = Math.hypot(dx, dz) || 1;
+              const side = (z.variant % 2 === 0 ? 1 : -1);
+              const vx = ((dx / d) * 0.45 - (dz / d) * side * 0.85) * spd * dt;
+              const vz = ((dz / d) * 0.45 + (dx / d) * side * 0.85) * spd * dt;
+              if (!pointHitsWallXZ(z.x + vx, z.z, z.y)) z.x += vx;
+              if (!pointHitsWallXZ(z.x, z.z + vz, z.y)) z.z += vz;
+              z.yaw = Math.atan2(-vx, -vz);
+            }
           }
         }
 
-        if (nowPerf - z.lastCheckAt > 3000) {
+        // Chien de garde anti-blocage
+        if (nowPerf - z.lastCheckAt > 2400) {
           const moved = Math.hypot(z.x - z.lastCheckX, z.z - z.lastCheckZ);
           z.lastCheckAt = nowPerf;
           z.lastCheckX = z.x;
           z.lastCheckZ = z.z;
-          if (moved < 0.25 && bestD > 2.2 && curNode) {
-            z.x = curNode.x; z.y = curNode.y; z.z = curNode.z; z.toNodeId = null;
+          if (moved < 0.30 && bestD > 2.0 && curNode) {
+            const rescue = (tgtNode && getNextPathNode(curNode.id, tgtNode.id, unlockedDoors)) || curNode;
+            z.x = rescue.x; z.y = rescue.y; z.z = rescue.z;
+            z.fromNodeId = rescue.id;
+            z.toNodeId = null;
           }
         }
       }
@@ -1754,13 +1818,11 @@ export function mount(container, ctx) {
           ts: Date.now()
         };
 
-        // Enregistrement dans le tableau Zombies (filtré par difficulté dans le jeu)
         if (ctx.saveRecord) {
           const recId = `zm_${diffCfg.id}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
           ctx.saveRecord("zombies", recId, recPayload);
         }
 
-        // Enregistrement dans le Grand Tableau global du Hub
         if (ctx.recordMatch) {
           ctx.recordMatch("zombies", {
             matchKey: `zm_${latestState?.matchId || Date.now()}`,
@@ -1810,7 +1872,7 @@ export function mount(container, ctx) {
           myStatus = "alive"; myHp = 100; myMaxHp = 100;
           perks = { revive: false, jugg: false, double: false, speed: false, stamina: false };
           weaponSlots = [makeWeaponSlot("m1911", false)]; activeSlot = 0;
-          const sp = playerSpawns?.[0] || { x: 4.5, y: 0, z: 12 };
+          const sp = playerSpawns?.[0] || fallbackSpawn;
           pos.set(sp.x, sp.y, sp.z); myPoints = Math.max(myPoints, diffCfg.startPoints);
           updateWeaponUI(); updateHpPerksUI(); syncMyPose(true); syncMyStats();
         }
@@ -2411,7 +2473,6 @@ export function mount(container, ctx) {
     const activeRecTab = DIFFICULTIES[recordTabDiff] ? recordTabDiff : selDiff;
     const nbPlayers = Object.keys(ctx.getPlayers()).length;
 
-    // Filtre les records par difficulté (anciens records sans champ difficulty => classés en "moyen")
     const recordsByDiff = { facile: [], moyen: [], difficile: [], impossible: [] };
     Object.values(allRecords || {}).forEach((r) => {
       const dKey = DIFFICULTIES[r?.difficulty] ? r.difficulty : "moyen";
@@ -2432,7 +2493,7 @@ export function mount(container, ctx) {
             <span class="zm-key"><strong>33 armes</strong> 3D + FX</span>
             <span class="zm-key"><strong>🪵 Barricades</strong> 5 planches</span>
             <span class="zm-key"><strong>👹 Boss</strong> tous les 5 niveaux</span>
-            <span class="zm-key"><strong>🪜 Échelles</strong> & Toits</span>
+            <span class="zm-key"><strong>🪜 Échelles</strong> & Collines</span>
             <span class="zm-key"><strong>E</strong> Acheter / Réparer</span>
           </div>
           <button type="button" id="zm-setup-fs" class="btn-ghost btn-mini">⛶ Plein écran</button>
@@ -2501,7 +2562,6 @@ export function mount(container, ctx) {
 
     root.querySelector("#zm-setup-fs")?.addEventListener("click", toggleFullscreen);
 
-    // Tous les joueurs peuvent consulter librement les 4 onglets de records
     root.querySelectorAll("[data-rectab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         recordTabDiff = btn.dataset.rectab;
