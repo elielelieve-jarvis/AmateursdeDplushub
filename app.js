@@ -8,6 +8,7 @@ import {
   onValue,
   onDisconnect
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import { createScoreManager } from "./scores.js";
 
 // Configuration Firebase
 const firebaseConfig = {
@@ -147,7 +148,6 @@ let isInRoom = false;
 let hostLoaded = false;
 let gameUnsubs = [];
 let playerListeners = [];
-let allLeaderboards = {};
 let serverTimeOffset = 0;
 
 onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
@@ -189,108 +189,48 @@ function showScreen(name) {
 }
 
 // ==========================================
-// HALL OF FAME : RECORDS ALL-TIME GLOBAUX
+// MOTEUR GLOBAL DE SCORES & PODIUMS (scores.js)
 // ==========================================
-let hofSelectedGame = "zombies";
+const scoreManager = createScoreManager({
+  db,
+  esc,
+  getRoomCode: () => roomCode,
+  isHost: () => hostId === myId
+});
 
-function initHallOfFameUI() {
-  const lobbyTopRight = document.querySelector("#screen-lobby .topbar-right");
-  if (lobbyTopRight && !document.getElementById("btn-hof")) {
-    const btn = document.createElement("button");
-    btn.id = "btn-hof";
-    btn.type = "button";
-    btn.className = "btn-ghost";
-    btn.style.cssText = "border-color:rgba(255,183,3,0.55);color:#ffb703;font-weight:800;";
-    btn.textContent = "🏆 Records";
-    lobbyTopRight.insertBefore(btn, lobbyTopRight.firstChild);
-    btn.addEventListener("click", () => {
-      document.getElementById("hof-modal")?.classList.remove("hidden");
-      renderHallOfFame();
-    });
-  }
-
-  if (!document.getElementById("hof-modal")) {
-    const modal = document.createElement("div");
-    modal.id = "hof-modal";
-    modal.className = "hidden";
-    modal.style.cssText = "position:fixed;inset:0;z-index:999;background:rgba(5,6,11,0.82);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:18px;";
-    modal.innerHTML = `
-      <div class="card" style="width:100%;max-width:660px;max-height:86vh;display:flex;flex-direction:column;gap:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-          <h2 style="color:#ffb703;font-size:1.25rem;">🏆 Hall of Fame — Records All-Time</h2>
-          <button type="button" id="hof-close" class="btn-ghost" style="padding:5px 12px;">✕ Fermer</button>
-        </div>
-        <div id="hof-tabs" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
-        <div id="hof-body" style="overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:4px;"></div>
-      </div>
-    `;
-    document.body.appendChild(modal);
-    modal.querySelector("#hof-close").addEventListener("click", () => modal.classList.add("hidden"));
-    modal.addEventListener("click", (e) => {
-      if (e.target === modal) modal.classList.add("hidden");
-    });
-  }
-
-  onValue(ref(db, "leaderboards"), (snap) => {
-    allLeaderboards = snap.val() || {};
-    const modal = document.getElementById("hof-modal");
-    if (modal && !modal.classList.contains("hidden")) {
-      renderHallOfFame();
-    }
-  });
+// Bouton Grand Tableau dans la barre du Lobby
+const lobbyTopRight = document.querySelector("#screen-lobby .topbar-right");
+if (lobbyTopRight && !document.getElementById("btn-hof")) {
+  const btn = document.createElement("button");
+  btn.id = "btn-hof";
+  btn.type = "button";
+  btn.className = "btn-ghost";
+  btn.style.cssText = "border-color:rgba(255,183,3,0.55);color:#ffb703;font-weight:800;";
+  btn.textContent = "🏆 Records";
+  lobbyTopRight.insertBefore(btn, lobbyTopRight.firstChild);
+  btn.addEventListener("click", () => scoreManager.openModal("overview"));
 }
 
-function renderHallOfFame() {
-  const tabsEl = document.getElementById("hof-tabs");
-  const bodyEl = document.getElementById("hof-body");
-  if (!tabsEl || !bodyEl) return;
-
-  const hofGames = [
-    { id: "zombies", label: "🧟 Zombies 3D" },
-    { id: "bowroyale", label: "🏹 Bow Royale" },
-    { id: "reflex", label: "⚡ Réflexe" }
-  ];
-
-  tabsEl.innerHTML = hofGames.map((g) => `
-    <button type="button" class="btn-ghost" data-hof-game="${g.id}" style="padding:6px 12px;font-size:0.84rem;font-weight:800;${hofSelectedGame === g.id ? "border-color:#fb5607;background:rgba(251,86,7,0.22);color:#fff;" : ""}">
-      ${g.label}
-    </button>
-  `).join("");
-
-  tabsEl.querySelectorAll("[data-hof-game]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      hofSelectedGame = btn.dataset.hofGame;
-      renderHallOfFame();
-    });
-  });
-
-  const raw = Object.values(allLeaderboards[hofSelectedGame] || {});
-  if (raw.length === 0) {
-    bodyEl.innerHTML = `<div style="text-align:center;padding:28px;color:#94a3b8;">Aucun record enregistré pour l'instant sur ce jeu. Lance une partie pour inscrire ton nom dans la légende !</div>`;
-    return;
-  }
-
-  const sorted = raw.sort((a, b) => (b.sortValue ?? b.score ?? 0) - (a.sortValue ?? a.score ?? 0));
-  bodyEl.innerHTML = sorted.slice(0, 20).map((r, i) => {
-    const medal = i === 0 ? "🥇" : (i === 1 ? "🥈" : (i === 2 ? "🥉" : `#${i + 1}`));
-    const dateStr = r.ts ? new Date(r.ts).toLocaleDateString("fr-FR") : "";
-    const detail = r.detail ? `<div style="font-size:0.78rem;color:#94a3b8;margin-top:2px;">${esc(r.detail)}</div>` : "";
-    return `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;background:rgba(255,255,255,0.04);border:1px solid ${i === 0 ? "rgba(255,183,3,0.55)" : "rgba(255,255,255,0.1)"};border-radius:11px;padding:10px 14px;">
-        <div style="min-width:0;">
-          <div style="font-weight:800;font-size:0.94rem;">${medal} ${esc(r.title || r.playersLabel || "Partie")}</div>
-          ${detail}
-        </div>
-        <div style="text-align:right;flex-shrink:0;">
-          <div style="font-weight:900;color:#00d4ff;font-size:0.96rem;">${esc(r.scoreLabel || String(r.score || 0))}</div>
-          <div style="font-size:0.72rem;color:#64748b;">${esc(dateStr)}</div>
-        </div>
-      </div>
-    `;
-  }).join("");
+// Bandeau permanent Records All-Time & Soirée sur le Lobby
+let elLobbyScoresStrip = document.getElementById("lobby-scores-strip");
+if (!elLobbyScoresStrip && screens.lobby) {
+  elLobbyScoresStrip = document.createElement("div");
+  elLobbyScoresStrip.id = "lobby-scores-strip";
+  const lobbyTopbar = screens.lobby.querySelector(".topbar");
+  if (lobbyTopbar) lobbyTopbar.insertAdjacentElement("afterend", elLobbyScoresStrip);
+  else screens.lobby.prepend(elLobbyScoresStrip);
+}
+if (elLobbyScoresStrip) {
+  scoreManager.mountLobbyDashboard(elLobbyScoresStrip);
 }
 
-initHallOfFameUI();
+// Encart permanent des scores au-dessus de la zone de jeu
+let elGameScoresPanel = document.getElementById("game-scores-panel");
+if (!elGameScoresPanel && elGameStage) {
+  elGameScoresPanel = document.createElement("div");
+  elGameScoresPanel.id = "game-scores-panel";
+  elGameStage.insertAdjacentElement("beforebegin", elGameScoresPanel);
+}
 
 // ==========================================
 // STUDIO AVATAR : 1. GÉNÉRATEUR BRAINROT
@@ -721,7 +661,7 @@ async function joinRoom() {
   await onDisconnect(playerRef).remove();
   await set(playerRef, myPlayerPayload);
 
-  // Auto-réinscription immédiate après une micro-coupure Wi-Fi / veille mobile
+  // Auto-réinscription immédiate après micro-coupure Wi-Fi / veille mobile
   connectedUnsub = onValue(ref(db, ".info/connected"), async (snap) => {
     if (!isInRoom || snap.val() !== true) return;
     const pRef = ref(db, `rooms/${roomCode}/players/${myId}`);
@@ -731,10 +671,10 @@ async function joinRoom() {
     } catch {}
   });
 
+  scoreManager.connectRoom(roomCode);
   elRoom.textContent = roomCode;
   showScreen("lobby");
 
-  // 3 écoutes légères (ne télécharge plus jamais les dessins/gameData en double)
   const notifyRoomUpdate = () => {
     ensureValidHost();
     renderLobby();
@@ -761,6 +701,7 @@ async function joinRoom() {
 async function leaveRoom() {
   isInRoom = false;
   unmountCurrentGame();
+  scoreManager.disconnectRoom();
   currentGameId = null;
   if (connectedUnsub) { connectedUnsub(); connectedUnsub = null; }
   roomUnsubs.forEach((u) => u());
@@ -875,6 +816,9 @@ async function syncActiveGame(targetGameId) {
   const meta = GAMES_CATALOG.find((g) => g.id === targetGameId);
   elGameTitle.textContent = meta ? `${meta.icon} ${meta.title}` : targetGameId;
   elGameStage.innerHTML = `<div class="card" style="text-align:center">Chargement de la cartouche...</div>`;
+  if (elGameScoresPanel) {
+    scoreManager.mountGamePanel(elGameScoresPanel, targetGameId);
+  }
   showScreen("game");
 
   try {
@@ -899,6 +843,10 @@ async function syncActiveGame(targetGameId) {
         gameUnsubs.push(unsub);
         return unsub;
       },
+      // API Scores V2 (Soirée, All-Time & Anciennes soirées)
+      recordMatch: (gameId, payload) => scoreManager.recordMatch(gameId, payload),
+      openScoresModal: (tab) => scoreManager.openModal(tab),
+      // Compatibilité descendante
       saveRecord: (gameId, recordId, payload) => set(ref(db, `leaderboards/${gameId}/${recordId}`), payload),
       listenRecords: (gameId, callback) => {
         const unsub = onValue(ref(db, `leaderboards/${gameId}`), (s) => callback(s.val() || {}));
@@ -917,6 +865,7 @@ function unmountCurrentGame() {
   gameUnsubs.forEach((u) => u());
   gameUnsubs = [];
   playerListeners = [];
+  scoreManager.unmountGamePanel();
   if (activeCartridge && typeof activeCartridge.unmount === "function") {
     activeCartridge.unmount();
   }
