@@ -63,7 +63,6 @@ const SPAWN_POINTS_TEAM = {
   ]
 };
 
-// 6 loots classiques (le centre (0,0,0) est réservé à l'Arme Cheatée !)
 const INITIAL_PICKUPS = [
   { id: "pk_shield_nw", type: "shield", x: -26, y: 0, z: -25 },
   { id: "pk_shield_se", type: "shield", x: 26, y: 0, z: 25 },
@@ -79,7 +78,6 @@ const PICKUP_META = {
   damage: { label: "🔥 DÉGÂTS x2",   color: "#f97316", hex: 0xf97316 }
 };
 
-// Bestiaire PvE (Canards & Pokémons low-poly)
 const MOB_TYPES = {
   duck:     { name: "Canard Colvert",   icon: "🦆", pts: 1, maxHp: 35,  speed: 4.8, fly: false, hitR: 0.85, color: "#22c55e" },
   flyduck:  { name: "Canard Volant",    icon: "🦆", pts: 2, maxHp: 30,  speed: 7.5, fly: true,  hitR: 0.95, color: "#38bdf8" },
@@ -326,7 +324,6 @@ function createPickupMesh(pk) {
   return group;
 }
 
-// Piédestal central de l'Arme Cheatée (Giga-Arc Explosif)
 function createOpPedestalMesh() {
   const group = new THREE.Group();
   group.position.set(0, 0, 0);
@@ -346,7 +343,6 @@ function createOpPedestalMesh() {
   ring.position.y = 0.05;
   group.add(ring);
 
-  // Rayon doré visible de toute la map
   const beam = new THREE.Mesh(
     new THREE.CylinderGeometry(0.32, 0.6, 28, 12, 1, true),
     new THREE.MeshBasicMaterial({
@@ -356,7 +352,6 @@ function createOpPedestalMesh() {
   beam.position.y = 14;
   group.add(beam);
 
-  // Arme mythique flottante
   const weapon = new THREE.Group();
   const goldMat = new THREE.MeshLambertMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.6 });
   const redMat = new THREE.MeshBasicMaterial({ color: 0xff006e });
@@ -376,7 +371,6 @@ function createOpPedestalMesh() {
   return group;
 }
 
-// Modèles 3D Low-Poly pour le mode PvE (Canards & Pokémons)
 function createMobMesh(type) {
   const meta = MOB_TYPES[type] || MOB_TYPES.duck;
   const group = new THREE.Group();
@@ -416,7 +410,6 @@ function createMobMesh(type) {
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.56, 0.56), yellowMat);
     head.position.set(0, 1.12, -0.05);
     head.castShadow = true;
-    // Oreilles pointues avec bouts noirs
     const earL = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.52, 5), yellowMat);
     earL.position.set(-0.24, 1.58, -0.05); earL.rotation.z = 0.28;
     const earTipL = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 5), blackMat);
@@ -425,14 +418,12 @@ function createMobMesh(type) {
     earR.position.set(0.24, 1.58, -0.05); earR.rotation.z = -0.28;
     const earTipR = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 5), blackMat);
     earTipR.position.set(0.31, 1.78, -0.05); earTipR.rotation.z = -0.28;
-    // Joues rouges + yeux
     const cheekL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.08), redMat);
     cheekL.position.set(-0.22, 1.02, -0.33);
     const cheekR = cheekL.clone(); cheekR.position.x = 0.22;
     const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.06), blackMat);
     eyeL.position.set(-0.14, 1.18, -0.33);
     const eyeR = eyeL.clone(); eyeR.position.x = 0.14;
-    // Queue éclair
     const tail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.65, 0.3), yellowMat);
     tail.position.set(0, 0.85, 0.42); tail.rotation.x = 0.5;
     group.add(body, head, earL, earTipL, earR, earTipR, cheekL, cheekR, eyeL, eyeR, tail);
@@ -454,7 +445,6 @@ function createMobMesh(type) {
     const eyeR = eyeL.clone(); eyeR.position.x = 0.15;
     group.add(shell, belly, head, eyeL, eyeR);
   } else {
-    // Boss Draco-Canard Doré (grand dragon-canard volant!)
     const orangeMat = new THREE.MeshLambertMaterial({ color: 0xf97316, emissive: 0x9a3412, emissiveIntensity: 0.35 });
     const goldMat = new THREE.MeshLambertMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.4 });
     const wingMat = new THREE.MeshLambertMaterial({ color: 0x0ea5e9, side: THREE.DoubleSide });
@@ -476,7 +466,6 @@ function createMobMesh(type) {
     group.add(body, belly, head, beak, fireTail, wingL, wingR);
   }
 
-  // Étiquette + barre de vie du mob
   const c = document.createElement("canvas");
   c.width = 256; c.height = 68;
   const g = c.getContext("2d");
@@ -575,6 +564,18 @@ function createAudioFX() {
   };
 
   return {
+    countdownBeep(isGo = false) {
+      const a = ensure(); if (!a) return;
+      const now = a.currentTime;
+      const osc = a.createOscillator();
+      const gain = a.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(isGo ? 880 : 520, now);
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + (isGo ? 0.26 : 0.14));
+      osc.connect(gain); gain.connect(a.destination);
+      osc.start(now); osc.stop(now + (isGo ? 0.28 : 0.15));
+    },
     bowShoot(power, boosted = false) {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
@@ -741,11 +742,12 @@ function createAudioFX() {
 let activeCleanup = null;
 
 export function mount(container, ctx) {
+  const serverNow = () => (typeof ctx.now === "function" ? ctx.now() : Date.now());
   let latestState = null;
   let currentMatchId = null;
+  let recordedMatchId = null;
   let engine = null;
 
-  // Conteneur PERSISTANT pour le Plein Écran (ne sort JAMAIS du plein écran lors d'un restart !)
   container.innerHTML = `
     <style>
       .br-fs-shell { display: flex; flex-direction: column; gap: 12px; width: 100%; }
@@ -786,7 +788,6 @@ export function mount(container, ctx) {
         box-shadow: 0 0 12px rgba(251, 86, 7, 0.3);
       }
 
-      /* Sélecteur d'équipes en lobby */
       .teams-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
       .team-box {
         background: rgba(8, 12, 24, 0.9); border-radius: 13px; padding: 14px;
@@ -871,7 +872,6 @@ export function mount(container, ctx) {
       .charge-wrap.show { opacity: 1; }
       .charge-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #facc15, #ef4444); }
 
-      /* TABLEAU DES SCORES PERMANENT EN HAUT À GAUCHE */
       .hud-scoreboard {
         position: absolute; top: 12px; left: 12px;
         background: rgba(10, 15, 28, 0.82); backdrop-filter: blur(5px);
@@ -991,6 +991,27 @@ export function mount(container, ctx) {
       .fps-toolbar {
         display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
       }
+
+      /* Compte à rebours 3, 2, 1 avant relance */
+      .br-rematch-cd {
+        position: absolute; inset: 0; z-index: 15; pointer-events: none;
+        background: rgba(6, 9, 18, 0.62); backdrop-filter: blur(4px);
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+      }
+      .br-rematch-cd.hidden { display: none; }
+      .br-cd-label {
+        font-size: 1.05rem; font-weight: 900; letter-spacing: 2px; color: #ffb703;
+        text-transform: uppercase; text-shadow: 0 2px 12px rgba(0,0,0,0.9);
+      }
+      .br-cd-num {
+        font-size: 5.5rem; font-weight: 900; line-height: 1; color: #00d4ff;
+        text-shadow: 0 0 32px rgba(0, 212, 255, 0.85), 0 4px 16px #000;
+        animation: brCdPop 0.4s ease-out;
+      }
+      @keyframes brCdPop {
+        from { transform: scale(1.45); opacity: 0.4; }
+        to { transform: scale(1); opacity: 1; }
+      }
     </style>
     <div id="br-fs-shell" class="br-fs-shell">
       <div id="br-root"></div>
@@ -1027,7 +1048,6 @@ export function mount(container, ctx) {
     }
   }
 
-  // --- CALCUL DETERMINISTE DU TABLEAU DES SCORES ---
   function computeScoreboard(st) {
     const mode = st?.mode || "ffa";
     const roster = st?.roster || {};
@@ -1077,7 +1097,6 @@ export function mount(container, ctx) {
     return { ranked, teamScores, pveTotal };
   }
 
-  // --- GÉNÉRATION D'UN MOB PVE ALÉATOIRE ---
   function makeRandomMob(id) {
     const r = Math.random();
     let type = "duck";
@@ -1107,7 +1126,6 @@ export function mount(container, ctx) {
     };
   }
 
-  // --- LANCEMENT / RELANCE D'UNE PARTIE PAR L'HÔTE ---
   async function startMatch(overrideCfg = null) {
     if (!ctx.isHost()) return;
     const cfg = overrideCfg || getLobbyConfig();
@@ -1118,7 +1136,6 @@ export function mount(container, ctx) {
     const roster = {};
     const playersState = {};
 
-    // Répartition des équipes (respecte les choix du lobby + équilibre auto si non choisi)
     let redCount = 0;
     let blueCount = 0;
     const assignedTeams = {};
@@ -1184,6 +1201,8 @@ export function mount(container, ctx) {
       lobbyConfig: cfg,
       lobbyTeams,
       startTime: Date.now(),
+      rematchAt: 0,
+      rematchCfg: null,
       roster,
       playersState,
       pickups,
@@ -1198,7 +1217,6 @@ export function mount(container, ctx) {
     });
   }
 
-  // --- CONSTRUCTION DE L'ARÈNE 3D ---
   function buildArena(scene) {
     const colliders = [];
     const taggableMeshes = [];
@@ -1364,7 +1382,6 @@ export function mount(container, ctx) {
     addBox(-ARENA_HALF, 0, 0, 2, wallH, ARENA_HALF * 2, stoneMat);
     addBox(ARENA_HALF, 0, 0, 2, wallH, ARENA_HALF * 2, stoneMat);
 
-    // Tour centrale 3 étages (centre RDC ouvert autour du piédestal de l'Arme Cheatée)
     addBox(-4.2, 0, -4.2, 1.4, 3.2, 1.4, stoneMat);
     addBox(4.2, 0, -4.2, 1.4, 3.2, 1.4, stoneMat);
     addBox(-4.2, 0, 4.2, 1.4, 3.2, 1.4, stoneMat);
@@ -1497,7 +1514,6 @@ export function mount(container, ctx) {
     return { colliders, taggableMeshes, targetZones, jumpPads };
   }
 
-  // --- JOUEUR 3D DISTANT ---
   function createRemotePlayerMesh(info) {
     const group = new THREE.Group();
     const displayColor = info.team ? TEAM_META[info.team].color : (info.color || "#fb5607");
@@ -1527,7 +1543,6 @@ export function mount(container, ctx) {
     bowArc.rotation.y = Math.PI / 2; bowArc.rotation.z = -Math.PI / 2;
     group.add(bowArc);
 
-    // Aura dorée si le joueur tient l'Arme Cheatée
     const opAura = new THREE.Mesh(
       new THREE.RingGeometry(0.7, 0.95, 24),
       new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
@@ -1554,11 +1569,9 @@ export function mount(container, ctx) {
     return group;
   }
 
-  // --- ARMES 1ÈRE PERSONNE (ARC NORMAL + GIGA-ARC EXPLOSIF + COUTEAU CUT) ---
   function createFirstPersonWeapons() {
     const rootGroup = new THREE.Group();
 
-    // 1. Arc classique
     const bowGroup = new THREE.Group();
     const woodMat = new THREE.MeshLambertMaterial({ color: 0x8b5a2b });
     const gripMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
@@ -1582,7 +1595,6 @@ export function mount(container, ctx) {
     bowGroup.rotation.set(0.04, 0.08, -0.06);
     rootGroup.add(bowGroup);
 
-    // 2. Giga-Arc Explosif (Arme Cheatée)
     const opGroup = new THREE.Group();
     const goldMat = new THREE.MeshLambertMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.45 });
     const darkMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
@@ -1598,7 +1610,6 @@ export function mount(container, ctx) {
     opGroup.visible = false;
     rootGroup.add(opGroup);
 
-    // 3. Couteau de corps à corps (apparaît lors du Cut E/V)
     const knifeGroup = new THREE.Group();
     const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.18, 8), darkMat);
     handle.position.set(0, -0.1, 0);
@@ -1620,8 +1631,7 @@ export function mount(container, ctx) {
         opGroup.visible = hasOp && !slashing;
 
         if (slashing) {
-          // Mouvement d'entaille rapide de droite à gauche
-          const t = 1 - knifeProgress; // 0 -> 1
+          const t = 1 - knifeProgress;
           const swing = Math.sin(t * Math.PI);
           knifeGroup.position.set(0.45 - t * 0.85, -0.22 + swing * 0.14, -0.52 - swing * 0.25);
           knifeGroup.rotation.set(-0.55 - swing * 0.7, 0.4 - t * 1.4, 0.6 + t * 1.6);
@@ -1647,7 +1657,6 @@ export function mount(container, ctx) {
     return rootGroup;
   }
 
-  // --- FLÈCHE HAUTE VISIBILITÉ ---
   function createArrowMesh(color, boosted = false, explosive = false) {
     const g = new THREE.Group();
     const shaft = new THREE.Mesh(
@@ -1702,7 +1711,7 @@ export function mount(container, ctx) {
         </div>
         <div style="display:flex; gap:8px;">
           <button type="button" id="fps-fullscreen" class="btn-ghost btn-mini">⛶ Plein écran</button>
-          <button type="button" id="fps-toolbar-rematch" class="btn-ghost btn-mini ${ctx.isHost() ? "" : "hidden"}">🔄 Relancer</button>
+          <button type="button" id="fps-toolbar-rematch" class="btn-ghost btn-mini ${ctx.isHost() ? "" : "hidden"}">🔄 Relancer (3-2-1)</button>
           <button type="button" id="fps-toolbar-setup" class="btn-ghost btn-mini ${ctx.isHost() ? "" : "hidden"}">⚙️ Réglages</button>
         </div>
       </div>
@@ -1714,7 +1723,6 @@ export function mount(container, ctx) {
           <div id="aim-vignette" class="aim-vignette"></div>
           <div id="hurt-vignette" class="hurt-vignette"></div>
 
-          <!-- TABLEAU DES SCORES PERMANENT -->
           <div class="hud-scoreboard" id="hud-scoreboard"></div>
 
           <div class="hud-buffs" id="hud-buffs"></div>
@@ -1771,10 +1779,15 @@ export function mount(container, ctx) {
             </label>
             <div class="ov-actions">
               <button type="button" id="fps-play-btn" class="btn-primary">CLIQUE POUR JOUER</button>
-              <button type="button" id="fps-ov-rematch" class="btn-primary hidden">🔄 NOUVELLE PARTIE</button>
+              <button type="button" id="fps-ov-rematch" class="btn-primary hidden">🔄 NOUVELLE PARTIE (3-2-1)</button>
               <button type="button" id="fps-ov-setup" class="btn-ghost hidden">⚙️ Changer de mode / Équipes</button>
             </div>
           </div>
+        </div>
+
+        <div id="br-rematch-cd" class="br-rematch-cd hidden">
+          <div class="br-cd-label">🔄 NOUVELLE MANCHE DANS</div>
+          <div id="br-cd-num" class="br-cd-num">3</div>
         </div>
       </div>
     `;
@@ -1791,6 +1804,8 @@ export function mount(container, ctx) {
     const toolbarRematchBtn = root.querySelector("#fps-toolbar-rematch");
     const toolbarSetupBtn = root.querySelector("#fps-toolbar-setup");
     const sensSlider = root.querySelector("#fps-sens");
+    const rematchCdEl = root.querySelector("#br-rematch-cd");
+    const rematchCdNum = root.querySelector("#br-cd-num");
 
     const aimVignette = root.querySelector("#aim-vignette");
     const hudScoreboard = root.querySelector("#hud-scoreboard");
@@ -1816,7 +1831,6 @@ export function mount(container, ctx) {
     const chLeft = root.querySelector("#ch-left");
     const chRight = root.querySelector("#ch-right");
 
-    // --- SCÈNE THREE.JS ---
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x87ceeb);
     scene.fog = new THREE.Fog(0x9bd3ef, 55, 155);
@@ -1851,13 +1865,11 @@ export function mount(container, ctx) {
     const fpWeapons = createFirstPersonWeapons();
     camera.add(fpWeapons);
 
-    // Piédestal de l'Arme Cheatée au centre (0, 0, 0)
     const opPedestal = createOpPedestalMesh();
     scene.add(opPedestal);
     let opWeaponState = { holderId: null, respawnAt: 0 };
     let localOpLockUntil = 0;
 
-    // Pickups 3D
     const pickupMeshes = new Map();
     const pickupStates = new Map();
     const localPickupLock = new Map();
@@ -1868,9 +1880,8 @@ export function mount(container, ctx) {
       pickupStates.set(pk.id, { ...pk, taken: false, respawnAt: 0 });
     });
 
-    // Mobs PvE 3D
-    const mobMeshes = new Map(); // mobId -> Group
-    const localMobSim = new Map(); // utilisé par l'hôte pour piloter l'IA PvE
+    const mobMeshes = new Map();
+    const localMobSim = new Map();
     const seenMobHits = new Set();
     let lastMobSync = 0;
 
@@ -1880,7 +1891,6 @@ export function mount(container, ctx) {
       });
     }
 
-    // Bombe de peinture
     const paintDotTex = createPaintDotTexture();
     const paintDotGeo = new THREE.PlaneGeometry(0.46, 0.46);
     const paintDotMats = PAINT_COLORS.map((col) => new THREE.MeshBasicMaterial({
@@ -1888,7 +1898,6 @@ export function mount(container, ctx) {
       side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, depthWrite: false
     }));
 
-    // --- ÉTAT DU JOUEUR LOCAL ---
     const pos = new THREE.Vector3(myInitial.x || 0, myInitial.y || 0.2, myInitial.z || 36);
     let vy = 0;
     let yaw = myInitial.yaw || 0;
@@ -1913,6 +1922,12 @@ export function mount(container, ctx) {
     let sensitivity = parseFloat(sensSlider.value) || 1.3;
     let isLocked = false;
     let matchEnded = false;
+
+    // État compte à rebours 3, 2, 1 de relance
+    let rematchAt = 0;
+    let rematchCfg = null;
+    let rematchFired = false;
+    let lastCdShown = null;
 
     let isAiming = false;
     let isLeftDown = false;
@@ -2021,7 +2036,6 @@ export function mount(container, ctx) {
     }
     updateHpHud();
 
-    // Rendu du Tableau des Scores Permanent (+ recap de fin de partie)
     function renderScoreboardHud(st) {
       const { ranked, teamScores, pveTotal } = computeScoreboard(st);
       const goalTxt = targetScore > 0 ? `Objectif : ${targetScore}` : "Libre (∞)";
@@ -2063,7 +2077,6 @@ export function mount(container, ctx) {
         <div class="sb-list">${rowsHtml}</div>
       `;
 
-      // Vérification de victoire par l'hôte dès que l'objectif est atteint
       if (ctx.isHost() && st.phase === "playing" && targetScore > 0) {
         let winMsg = null;
         if (mode === "team") {
@@ -2086,14 +2099,17 @@ export function mount(container, ctx) {
 
     function syncHostOverlayControls(st, sbData) {
       const isHost = ctx.isHost();
+      const cdActive = rematchAt > 0;
       toolbarRematchBtn.classList.toggle("hidden", !isHost);
       toolbarSetupBtn.classList.toggle("hidden", !isHost);
+      toolbarRematchBtn.disabled = cdActive;
+      ovRematchBtn.disabled = cdActive;
 
       if (matchEnded) {
         ovTitle.textContent = st?.winnerText || "🏆 FIN DE LA PARTIE !";
         ovSub.innerHTML = isHost
-          ? "Tu restes en plein écran : relance directement ou change de mode."
-          : "En attente que l'hôte (👑) lance la prochaine partie...";
+          ? "Scores enregistrés ! Relance avec compte à rebours 3-2-1 ou change de mode."
+          : "Scores enregistrés ! En attente que l'hôte (👑) lance la prochaine partie...";
         ovSensRow.style.display = "none";
         playBtn.classList.add("hidden");
         ovRematchBtn.classList.toggle("hidden", !isHost);
@@ -2122,7 +2138,6 @@ export function mount(container, ctx) {
       }
     }
 
-    // --- COLLISIONS AABB ---
     function overlapsHorizontal(px, pz, py, box) {
       const h = isCrouching ? 1.25 : PLAYER_HEIGHT;
       if (py + h <= box.minY + 0.05) return false;
@@ -2199,7 +2214,6 @@ export function mount(container, ctx) {
       });
     }
 
-    // --- LOOTS & ARME CHEATÉE ---
     function isPickupAvailable(pk, nowDate) {
       if (!pk) return false;
       if (!pk.taken) return true;
@@ -2256,7 +2270,6 @@ export function mount(container, ctx) {
       }
     }
 
-    // --- EXPLOSION VISUELLE + DÉGÂTS DE ZONE ---
     function spawnExplosionVisual(center) {
       const mesh = new THREE.Mesh(
         new THREE.SphereGeometry(1, 14, 12),
@@ -2305,7 +2318,6 @@ export function mount(container, ctx) {
       });
     }
 
-    // --- COUP DE COUTEAU / CUT (TOUCHE E OU V) ---
     function performKnifeSlash() {
       const nowPerf = performance.now();
       if (!myAlive || !isLocked || matchEnded) return;
@@ -2318,15 +2330,12 @@ export function mount(container, ctx) {
       hudChargeWrap.classList.remove("show");
       fx.knifeSlash();
 
-      const myFx = -Math.sin(yaw);
-      const myFz = -Math.cos(yaw);
       const camPos = camera.position;
       const forward3D = new THREE.Vector3();
       camera.getWorldDirection(forward3D);
 
       let hitAny = false;
 
-      // 1. Cut sur joueurs ennemis
       if (mode !== "pve") {
         for (const [pid, rMesh] of remoteMeshes.entries()) {
           if (!rMesh.visible) continue;
@@ -2340,7 +2349,6 @@ export function mount(container, ctx) {
           const dirToTarget = toTarget.clone().normalize();
           if (forward3D.dot(dirToTarget) < 0.5) continue;
 
-          // Vérification backstab (dos tourné)
           const vYaw = rMesh.rotation.y || 0;
           const vFx = -Math.sin(vYaw);
           const vFz = -Math.cos(vYaw);
@@ -2363,7 +2371,6 @@ export function mount(container, ctx) {
         }
       }
 
-      // 2. Cut sur créatures PvE
       if (mode === "pve" && !hitAny) {
         for (const [mid, mMesh] of mobMeshes.entries()) {
           if (!mMesh.visible) continue;
@@ -2381,7 +2388,6 @@ export function mount(container, ctx) {
       }
     }
 
-    // --- ANNEAU D'IMPACT ---
     function spawnImpactRing(point, normal, colorHex, big = false) {
       const geo = new THREE.RingGeometry(big ? 0.14 : 0.08, big ? 0.34 : 0.2, 20);
       const mat = new THREE.MeshBasicMaterial({
@@ -2395,7 +2401,6 @@ export function mount(container, ctx) {
       impactRings.push({ mesh, bornAt: performance.now(), duration: big ? 4200 : 2500 });
     }
 
-    // --- TIR À L'ARC & TIR GIGA-ARC EXPLOSIF ---
     function fireArrow(charge, isOpShot = false) {
       const now = Date.now();
       if (!isOpShot && now - lastShotTime < 260) return;
@@ -2482,7 +2487,6 @@ export function mount(container, ctx) {
       });
     }
 
-    // --- BOMBE DE PEINTURE ---
     function placePaintDotMesh(key, d) {
       if (paintMeshes.has(key)) {
         const old = paintMeshes.get(key);
@@ -2545,7 +2549,6 @@ export function mount(container, ctx) {
       for (const [k, d] of Object.entries(data)) placePaintDotMesh(k, d);
     }
 
-    // --- DÉGÂTS & MORT ---
     function applyDamageToMe(dmg, fromId, fromName, headshot, weapon = "bow") {
       if (!myAlive || matchEnded || mode === "pve") return;
 
@@ -2598,9 +2601,16 @@ export function mount(container, ctx) {
       syncMyState(true);
     }
 
-    // --- SYNCHRO FIREBASE ---
     function handleStateUpdate(st) {
       if (!st) return;
+
+      // Lecture du compte à rebours 3-2-1 de relance
+      rematchAt = st.rematchAt || 0;
+      rematchCfg = st.rematchCfg || { mode, targetScore };
+      if (!rematchAt) {
+        rematchCdEl.classList.add("hidden");
+        lastCdShown = null;
+      }
 
       const pStates = st.playersState || {};
       const connected = ctx.getPlayers();
@@ -2630,7 +2640,6 @@ export function mount(container, ctx) {
         rMesh.userData.tag.userData.updateStats(ps.hp ?? 100, ps.shield ?? 0);
       });
 
-      // Loots
       const remotePickups = st.pickups || {};
       for (const [id, remotePk] of Object.entries(remotePickups)) {
         if (pickupStates.has(id)) {
@@ -2640,7 +2649,6 @@ export function mount(container, ctx) {
         }
       }
 
-      // Arme cheatée centrale
       if (st.opWeapon) {
         opWeaponState = {
           holderId: st.opWeapon.holderId || null,
@@ -2652,7 +2660,6 @@ export function mount(container, ctx) {
         }
       }
 
-      // Mobs PvE
       if (mode === "pve") {
         const remoteMobs = st.mobs || {};
         Object.entries(remoteMobs).forEach(([mid, m]) => {
@@ -2676,7 +2683,6 @@ export function mount(container, ctx) {
           }
         });
 
-        // L'hôte traite les dégâts PvE pour garantir zéro double-kill
         if (ctx.isHost() && st.phase === "playing") {
           Object.values(st.mobHits || {}).forEach((mh) => {
             if (seenMobHits.has(mh.id)) return;
@@ -2706,7 +2712,6 @@ export function mount(container, ctx) {
         }
       }
 
-      // Flèches & Impacts PvP
       Object.values(st.shots || {}).forEach((s) => {
         if (Date.now() - (s.ts || 0) < 10000) spawnArrowLocal(s);
       });
@@ -2721,7 +2726,6 @@ export function mount(container, ctx) {
 
       syncPaintFromFirebase(st.paint);
 
-      // Killfeed
       const kfList = Object.values(st.killfeed || {}).sort((a, b) => (b.ts || 0) - (a.ts || 0));
       hudKillfeed.innerHTML = kfList.slice(0, 5).map((k) => {
         const icon = k.weapon === "knife" ? (k.headshot ? "🔪💀" : "🔪")
@@ -2740,11 +2744,50 @@ export function mount(container, ctx) {
         if (document.pointerLockElement) {
           try { document.exitPointerLock(); } catch {}
         }
+
+        // Envoi automatique vers le Grand Tableau des scores (Soirée + All-Time)
+        if (ctx.isHost() && ctx.recordMatch && sbData?.ranked?.length > 0 && recordedMatchId !== st.matchId) {
+          recordedMatchId = st.matchId;
+          const winTeam = sbData.teamScores.red >= sbData.teamScores.blue ? "red" : "blue";
+          const top = sbData.ranked[0];
+          const playersPayload = sbData.ranked.map((r) => {
+            const isWin = mode === "pve"
+              ? true
+              : (mode === "team" ? r.team === winTeam : r.id === top.id);
+            return {
+              name: r.name,
+              color: r.color,
+              pts: (r.pts || 0) + (isWin ? 3 : 0),
+              kills: r.kills || 0,
+              wins: isWin ? 1 : 0,
+              games: 1
+            };
+          });
+
+          const record = mode === "pve"
+            ? {
+                title: `🦆 PvE — ${sbData.ranked.map((r) => r.name).join(", ")}`,
+                scoreLabel: `${sbData.pveTotal} pts`,
+                detail: sbData.ranked.map((r) => `${r.name}: ${r.pts} pts`).join(" • "),
+                sortValue: sbData.pveTotal
+              }
+            : {
+                title: `${mode === "team" ? "⚔️" : "🏹"} ${top.name}`,
+                scoreLabel: `${top.pts} kills`,
+                detail: st.winnerText || "",
+                sortValue: top.pts
+              };
+
+          ctx.recordMatch("bowroyale", {
+            matchKey: `br_${st.matchId || Date.now()}`,
+            players: playersPayload,
+            record
+          });
+        }
       }
       syncHostOverlayControls(st, sbData);
     }
 
-    // --- CONTRÔLES SOURIS & CLAVIER ---
     function requestLock() {
       if (matchEnded) return;
       try {
@@ -2812,7 +2855,6 @@ export function mount(container, ctx) {
       keys[e.code] = true;
       if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
 
-      // Cut au corps à corps (E ou V)
       if ((e.code === "KeyE" || e.code === "KeyV") && !e.repeat) {
         performKnifeSlash();
       }
@@ -2847,13 +2889,17 @@ export function mount(container, ctx) {
       renderer.setSize(hostEl.clientWidth, hostEl.clientHeight);
     };
 
+    // Déclenche un compte à rebours 3, 2, 1 synchronisé avant de relancer la manche
     const triggerQuickRematch = () => {
-      if (!ctx.isHost()) return;
-      startMatch({ mode, targetScore });
+      if (!ctx.isHost() || rematchAt > 0) return;
+      ctx.updateData("", {
+        rematchAt: serverNow() + 3100,
+        rematchCfg: { mode, targetScore }
+      });
     };
     const triggerGoSetup = () => {
       if (!ctx.isHost()) return;
-      ctx.updateData("", { phase: "setup" });
+      ctx.updateData("", { phase: "setup", rematchAt: 0 });
     };
 
     playBtn.addEventListener("click", requestLock);
@@ -2889,7 +2935,27 @@ export function mount(container, ctx) {
       prevTime = now;
       const nowDate = Date.now();
 
-      // Respawn auto après mort
+      // Gestion du compte à rebours 3, 2, 1... avant relance
+      if (rematchAt > 0) {
+        const remMs = rematchAt - serverNow();
+        const sec = Math.max(0, Math.ceil(remMs / 1000));
+        rematchCdEl.classList.remove("hidden");
+        const label = sec > 0 ? String(sec) : "GO!";
+        if (lastCdShown !== label) {
+          lastCdShown = label;
+          rematchCdNum.textContent = label;
+          rematchCdNum.style.animation = "none";
+          void rematchCdNum.offsetWidth;
+          rematchCdNum.style.animation = "";
+          fx.countdownBeep(sec === 0);
+        }
+        if (remMs <= 0 && ctx.isHost() && !rematchFired) {
+          rematchFired = true;
+          startMatch(rematchCfg || { mode, targetScore });
+          return;
+        }
+      }
+
       if (amInRoster && !myAlive && respawnAt > 0 && now >= respawnAt) {
         const list = (mode === "team" && myTeam) ? SPAWN_POINTS_TEAM[myTeam] : SPAWN_POINTS_FFA;
         const sp = list[Math.floor(Math.random() * list.length)];
@@ -2900,7 +2966,6 @@ export function mount(container, ctx) {
         syncMyState(true);
       }
 
-      // Tir auto continu si Clic Gauche maintenu avec le Giga-Arc
       if (myAlive && isLocked && !matchEnded && isLeftDown && opAmmo > 0) {
         fireArrow(1, true);
       }
@@ -2951,7 +3016,6 @@ export function mount(container, ctx) {
         camera.rotation.x = Math.min(-0.2, pitch);
       }
 
-      // Animation & ramassage de l'Arme Cheatée au centre (0, 0, 0)
       const opAvailable = !opWeaponState.holderId && nowDate >= (opWeaponState.respawnAt || 0);
       opPedestal.userData.weapon.visible = opAvailable;
       opPedestal.userData.beam.visible = opAvailable;
@@ -2967,7 +3031,6 @@ export function mount(container, ctx) {
         }
       }
 
-      // Animation & ramassage des loots
       for (const [id, pk] of pickupStates.entries()) {
         const mesh = pickupMeshes.get(id);
         if (!mesh) continue;
@@ -2984,7 +3047,6 @@ export function mount(container, ctx) {
         }
       }
 
-      // IA & Synchro des Mobs PvE (pilotée par l'hôte, lissée sur tous les écrans)
       if (mode === "pve") {
         if (ctx.isHost() && !matchEnded) {
           const updates = {};
@@ -3005,7 +3067,6 @@ export function mount(container, ctx) {
             m.z += m.vz * dt;
             if (Math.abs(m.x) > 44) { m.x = Math.sign(m.x) * 44; m.vx = -m.vx; }
             if (Math.abs(m.z) > 44) { m.z = Math.sign(m.z) * 44; m.vz = -m.vz; }
-            // Légère déviation aléatoire pour un mouvement naturel
             if (Math.random() < dt * 0.7) {
               const ang = Math.atan2(m.vz, m.vx) + (Math.random() - 0.5) * 1.4;
               m.vx = Math.cos(ang) * meta.speed;
@@ -3014,7 +3075,6 @@ export function mount(container, ctx) {
             if (meta.fly) {
               m.y = 6.5 + Math.sin(now * 0.002 + mid.length * 1.7) * 2.8;
             } else {
-              // Évite de rentrer dans les murs de la tour centrale
               if (Math.hypot(m.x, m.z) < 6.5) {
                 const pushAng = Math.atan2(m.z, m.x);
                 m.vx = Math.cos(pushAng) * meta.speed;
@@ -3038,7 +3098,6 @@ export function mount(container, ctx) {
           }
         }
 
-        // Interpolation & battement d'ailes des créatures PvE
         for (const mMesh of mobMeshes.values()) {
           if (!mMesh.visible) continue;
           mMesh.position.lerp(mMesh.userData.targetPos, Math.min(1, dt * 8));
@@ -3053,13 +3112,11 @@ export function mount(container, ctx) {
             mMesh.userData.wingL.rotation.z = flap;
             mMesh.userData.wingR.rotation.z = -flap;
           } else {
-            // Sautillement rigolo pour Pika-Choc / Cara-Plouf
             mMesh.position.y = Math.max(0, mMesh.userData.targetPos.y + Math.abs(Math.sin(mMesh.userData.phase * 0.6)) * 0.35);
           }
         }
       }
 
-      // Animation couteau / recul Giga-Arc / tension arc
       if (knifeAnimProgress > 0) knifeAnimProgress = Math.max(0, knifeAnimProgress - dt * 4.2);
       if (opRecoil > 0) opRecoil = Math.max(0, opRecoil - dt * 6);
 
@@ -3092,7 +3149,6 @@ export function mount(container, ctx) {
       const walkBob = (myAlive && onGround && mLen > 0 && !aimingActive) ? Math.sin(now * 0.012) * 0.014 : 0;
       fpWeapons.userData.update(currentCharge, aimingActive, hasDmgBoost, opAmmo > 0, opRecoil, knifeAnimProgress, walkBob);
 
-      // Interpolation joueurs distants
       for (const rMesh of remoteMeshes.values()) {
         if (!rMesh.visible) continue;
         const dist = rMesh.position.distanceTo(rMesh.userData.targetPos);
@@ -3114,7 +3170,6 @@ export function mount(container, ctx) {
         }
       }
 
-      // Explosions visuelles
       for (let i = explosions.length - 1; i >= 0; i--) {
         const ex = explosions[i];
         const age = now - ex.bornAt;
@@ -3131,7 +3186,6 @@ export function mount(container, ctx) {
         }
       }
 
-      // Anneaux d'impact
       for (let i = impactRings.length - 1; i >= 0; i--) {
         const r = impactRings[i];
         const age = now - r.bornAt;
@@ -3148,7 +3202,6 @@ export function mount(container, ctx) {
         }
       }
 
-      // Physique des flèches
       for (let i = activeArrows.length - 1; i >= 0; i--) {
         const a = activeArrows[i];
         if (now - a.bornAt > 18000) {
@@ -3193,7 +3246,6 @@ export function mount(container, ctx) {
 
         let hitSomething = false;
         if (a.ownerId === ctx.myId) {
-          // 1. Impact sur joueurs ennemis (FFA & Team)
           if (mode !== "pve") {
             for (const [pid, rMesh] of remoteMeshes.entries()) {
               if (!rMesh.visible) continue;
@@ -3241,7 +3293,6 @@ export function mount(container, ctx) {
             }
             if (hitSomething) continue;
           } else {
-            // 2. Impact sur Mobs PvE (Canards & Pokémons)
             for (const [mid, mMesh] of mobMeshes.entries()) {
               if (!mMesh.visible) continue;
               const meta = MOB_TYPES[mMesh.userData.type] || MOB_TYPES.duck;
@@ -3266,7 +3317,6 @@ export function mount(container, ctx) {
             if (hitSomething) continue;
           }
 
-          // 3. Cibles d'entraînement
           for (const tz of targetZones) {
             const tc = new THREE.Vector3(tz.x, tz.y, tz.z);
             const tProj = Math.max(0, Math.min(maxCheckDist, tc.clone().sub(prevPos).dot(segDir)));
@@ -3288,7 +3338,6 @@ export function mount(container, ctx) {
           if (hitSomething) continue;
         }
 
-        // 4. Impact mur / vitre / sol
         if (wallHit || a.pos.y <= 0.04) {
           const isGlass = Boolean(wallHit?.object?.userData?.isGlass);
           const impactPoint = wallHit ? wallHit.point : new THREE.Vector3(a.pos.x, 0.04, a.pos.z);
@@ -3331,7 +3380,6 @@ export function mount(container, ctx) {
       onStateUpdate: handleStateUpdate,
       destroy() {
         cancelAnimationFrame(rafId);
-        // NOTE : on NE quitte PAS le mode plein écran ici ! Seulement le Pointer Lock.
         if (document.pointerLockElement === renderer.domElement) {
           try { document.exitPointerLock(); } catch {}
         }
@@ -3356,7 +3404,6 @@ export function mount(container, ctx) {
     };
   }
 
-  // --- ÉCRAN DE CONFIGURATION (SYNCHRONISÉ POUR CHOISIR SON ÉQUIPE EN LIVE) ---
   function renderSetup() {
     destroyEngine();
     const isHost = ctx.isHost();
@@ -3462,7 +3509,6 @@ export function mount(container, ctx) {
 
     root.querySelector("#setup-fullscreen")?.addEventListener("click", toggleFullscreen);
 
-    // Tous les joueurs peuvent choisir leur équipe en temps réel
     root.querySelector("#join-red")?.addEventListener("click", () => {
       ctx.setData(`lobbyTeams/${ctx.myId}`, "red");
     });
