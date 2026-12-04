@@ -1,1182 +1,874 @@
-// Lien CSV publié de l'onglet "Imposteur" (AmateursdeDplushub)
-const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vT4LWHM3O6ZfApnqkWHXrUUUo1po4Ex-tN4pBRuh78ii8zl7pcvUiaNooxLeqPJ_V0uGE-QAER22PuY/pub?gid=0&single=true&output=csv";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getDatabase,
+  ref,
+  set,
+  update,
+  remove,
+  onValue,
+  onDisconnect
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import { createScoreManager } from "./scores.js";
 
-// Secours utilisé uniquement si le Sheet est injoignable
-const FALLBACK_WORDS = [
-  { category: "Facile", civil: "Croissant", impostor: "Chocolatine" },
-  { category: "Facile", civil: "Burger", impostor: "Tacos" },
-  { category: "Moyen", civil: "Ski", impostor: "Snowboard" },
-  { category: "Difficile", civil: "Paradoxe", impostor: "Oxymore" },
-  { category: "AD+", civil: "Trail", impostor: "Marathon" },
-  { category: "Brainrot", civil: "Sigma", impostor: "GigaChad" },
-  { category: "WTF", civil: "Pet silencieux", impostor: "Pet foireux" }
+// Configuration Firebase
+const firebaseConfig = {
+  apiKey: "AIzaSyCXzGLBHbUcDlThNsRNqA4mh6qV_QN7Zag",
+  authDomain: "amateurs-de-dplushub.firebaseapp.com",
+  databaseURL: "https://amateurs-de-dplushub-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "amateurs-de-dplushub",
+  storageBucket: "amateurs-de-dplushub.firebasestorage.app",
+  messagingSenderId: "583872190273",
+  appId: "1:583872190273:web:dd69041e77751ec204b3c0"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+// --- CATALOGUE DES CARTOUCHES ---
+const GAMES_CATALOG = [
+  {
+    id: "zombies",
+    title: "Zombies 3D",
+    icon: "🧟",
+    desc: "Survie coop 3D, 3 cartes à débloquer, 33 armes en boîte mystère, atouts & records All-Time.",
+    ready: true
+  },
+  {
+    id: "bowroyale",
+    title: "Bow Royale 3D",
+    icon: "🏹",
+    desc: "FPS 3D en forêt à l'arc : Match à mort, Équipes, Chasse PvE & tags libres.",
+    ready: true
+  },
+  {
+    id: "imposteur",
+    title: "L'Imposteur",
+    icon: "🕵️",
+    desc: "Civils, Imposteurs & Mr. White. Indices tour par tour + packs Sheets.",
+    ready: true
+  },
+  {
+    id: "pictionary",
+    title: "Pictionary Live",
+    icon: "🎨",
+    desc: "Gartic Phone maison avec zoom tactile, pot de peinture et idées aléatoires Sheets.",
+    ready: true
+  },
+  {
+    id: "reflex",
+    title: "Test Réflexe",
+    icon: "⚡",
+    desc: "Clique dès le flash néon. Le plus rapide rafle la mise.",
+    ready: true
+  }
 ];
 
-// Parseur CSV (gère virgules et guillemets dans les cellules)
-function parseCSV(text) {
-  const rows = [];
-  let row = [];
-  let cell = "";
-  let inQuotes = false;
+// --- PANOPLIE BRAINROT / CRINGE ---
+const MASCOT_PARTS = {
+  skin: [
+    { name: "Humain", fill: "#f6c9a0", shade: "#dc9d6b" },
+    { name: "Coup de soleil", fill: "#ff6b6b", shade: "#c92a2a" },
+    { name: "Shrek Toxic", fill: "#84cc16", shade: "#4d7c0f" },
+    { name: "Marron Caca", fill: "#854d0e", shade: "#573207" },
+    { name: "Cadavre", fill: "#cbd5e1", shade: "#64748b" },
+    { name: "Jaunisse", fill: "#facc15", shade: "#ca8a04" },
+    { name: "Glacier", fill: "#38bdf8", shade: "#0284c7" },
+    { name: "Néon", fill: "#c084fc", shade: "#7e22ce" }
+  ],
+  hair: [
+    { name: "Chauve Brillant" },
+    { name: "Calvitie Stade 4" },
+    { name: "Étron sur le crâne" },
+    { name: "Coupe Brocoli" },
+    { name: "Cône de chantier" },
+    { name: "Casquette A+" },
+    { name: "Bonnet Trail" },
+    { name: "Crête Punk" },
+    { name: "Antenne Alien" },
+    { name: "Coupe Bol" }
+  ],
+  eyes: [
+    { name: "Louche à mort" },
+    { name: "Cyclope Géant" },
+    { name: "Yeux Explosés" },
+    { name: "Zéro QI" },
+    { name: "3 Yeux" },
+    { name: "Chiale sa race" },
+    { name: "Lunettes Trail" },
+    { name: "Visière Cyber" },
+    { name: "Vénère" },
+    { name: "Censuré" }
+  ],
+  mouth: [
+    { name: "Cul à la bouche" },
+    { name: "Bave Dégueu" },
+    { name: "Dents Pourries" },
+    { name: "Langue Géante" },
+    { name: "Vomi Arc-en-ciel" },
+    { name: "Lèvres Botox" },
+    { name: "Sourire Sigma" },
+    { name: "Moustache Louche" },
+    { name: "Barbe d'Ermite" },
+    { name: "Choc Total" }
+  ]
+};
 
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    const next = text[i + 1];
+// --- ÉTAT LOCAL ---
+let myId = sessionStorage.getItem("dplus_myId") || ("p_" + Math.random().toString(36).slice(2, 10));
+sessionStorage.setItem("dplus_myId", myId);
 
-    if (inQuotes) {
-      if (ch === '"' && next === '"') { cell += '"'; i++; }
-      else if (ch === '"') inQuotes = false;
-      else cell += ch;
-    } else {
-      if (ch === '"') inQuotes = true;
-      else if (ch === ",") { row.push(cell.trim()); cell = ""; }
-      else if (ch === "\n" || ch === "\r") {
-        if (ch === "\r" && next === "\n") i++;
-        row.push(cell.trim());
-        if (row.some((c) => c !== "")) rows.push(row);
-        row = []; cell = "";
-      } else cell += ch;
-    }
-  }
-  if (cell.length > 0 || row.length > 0) {
-    row.push(cell.trim());
-    if (row.some((c) => c !== "")) rows.push(row);
-  }
+let myPseudo = localStorage.getItem("dplus_pseudo") || "";
+let myColor = localStorage.getItem("dplus_color") || "#fb5607";
+let myAvatar = "";
+let roomCode = localStorage.getItem("dplus_room") || "DPLUS";
 
-  const catLabels = new Map();
-  return rows
-    .slice(1)
-    .filter((r) => r[1] && r[2]) // Exige Civil (col B) ET Imposteur (col C)
-    .map((r) => {
-      const rawCat = (r[0] || "Général").trim();
-      const key = rawCat.toLowerCase();
-      if (!catLabels.has(key)) catLabels.set(key, rawCat);
+let avatarMode = "mascot";
+let mascotState = (() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem("dplus_mascot"));
+    if (saved && typeof saved.skin === "number") {
       return {
-        category: catLabels.get(key),
-        civil: r[1].trim(),
-        impostor: r[2].trim()
+        skin: Math.abs(saved.skin) % MASCOT_PARTS.skin.length,
+        hair: Math.abs(saved.hair) % MASCOT_PARTS.hair.length,
+        eyes: Math.abs(saved.eyes) % MASCOT_PARTS.eyes.length,
+        mouth: Math.abs(saved.mouth) % MASCOT_PARTS.mouth.length
       };
-    });
-}
-
-function shuffle(arr) {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
-// Comparaison souple pour Mr. White (ignore majuscules, accents, articles, pluriels basiques)
-function normalizeWord(str) {
-  return String(str || "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/['’\-_.,!?]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function stripFrenchArticle(s) {
-  return s.replace(/^(le|la|les|l|un|une|des|du|de la|de l)\s+/i, "").trim();
-}
-
-function isWordMatch(guess, target) {
-  const g = normalizeWord(guess);
-  const t = normalizeWord(target);
-  if (!g || !t) return false;
-  if (g === t) return true;
-  const gClean = stripFrenchArticle(g);
-  const tClean = stripFrenchArticle(t);
-  if (gClean === tClean) return true;
-  const sing = (w) => w.replace(/[sx]$/g, "");
-  return sing(gClean) === sing(tClean);
-}
-
-// Vérifie qui a gagné après élimination
-function computeWinner(roster) {
-  const alive = Object.values(roster).filter((p) => p.alive);
-  const aliveCiv = alive.filter((p) => p.role === "civil").length;
-  const aliveImp = alive.filter((p) => p.role === "impostor").length;
-  const aliveWhite = alive.filter((p) => p.role === "white").length;
-  const aliveIntruders = aliveImp + aliveWhite;
-
-  if (aliveIntruders === 0) return "civils";
-  if (aliveCiv <= 1) {
-    if (aliveImp > 0 && aliveWhite > 0) return "intruders";
-    if (aliveImp > 0) return "impostors";
-    return "mr_white_survive";
-  }
-  return null;
-}
-
-// Barème de points par manche : Civil +1 • Imposteur +2 • Mr. White +3
-function getPointsForPlayer(state, p) {
-  const w = state?.winner;
-  if (!w || !p) return { pts: 0, wins: 0 };
-  if (w === "civils" && p.role === "civil") return { pts: 1, wins: 1 };
-  if (w === "impostors" && p.role === "impostor") return { pts: 2, wins: 1 };
-  if (w === "mr_white_guess") {
-    const winnerId = state.lastMrWhiteAttempt?.playerId;
-    if ((winnerId && p.id === winnerId) || (!winnerId && p.role === "white")) {
-      return { pts: 3, wins: 1 };
     }
-  }
-  if (w === "mr_white_survive" && p.role === "white" && p.alive) return { pts: 3, wins: 1 };
-  if (w === "intruders") {
-    if (p.role === "impostor") return { pts: 2, wins: 1 };
-    if (p.role === "white") return { pts: 3, wins: 1 };
-  }
-  return { pts: 0, wins: 0 };
+  } catch {}
+  return { skin: 0, hair: 0, eyes: 0, mouth: 0 };
+})();
+
+let players = {};
+let hostId = null;
+let currentGameId = null;
+let activeCartridge = null;
+let roomUnsubs = [];
+let connectedUnsub = null;
+let isInRoom = false;
+let hostLoaded = false;
+let gameUnsubs = [];
+let playerListeners = [];
+let serverTimeOffset = 0;
+
+onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
+  serverTimeOffset = snap.val() || 0;
+});
+
+// --- RÉFÉRENCES DOM ---
+const screens = {
+  login: document.getElementById("screen-login"),
+  lobby: document.getElementById("screen-lobby"),
+  game: document.getElementById("screen-game")
+};
+const inputPseudo = document.getElementById("input-pseudo");
+const inputRoom = document.getElementById("input-room");
+const elRoom = document.getElementById("display-room");
+const elPlayersList = document.getElementById("players-list");
+const elPlayerCount = document.getElementById("player-count");
+const elGamePlayerCount = document.getElementById("game-player-count");
+const elGameRoomPlayers = document.getElementById("game-room-players");
+const elHostBadge = document.getElementById("host-status-badge");
+const elLobbyInst = document.getElementById("lobby-instruction");
+const elGamesGrid = document.getElementById("games-grid");
+const elGameTitle = document.getElementById("active-game-title");
+const elGameStage = document.getElementById("game-stage");
+const btnBackLobby = document.getElementById("btn-back-lobby");
+
+if (myPseudo) inputPseudo.value = myPseudo;
+if (roomCode) inputRoom.value = roomCode;
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+}[c]));
+
+const safeAvatar = (url) =>
+  (typeof url === "string" && url.startsWith("data:image/png;base64,")) ? url : "";
+
+function showScreen(name) {
+  Object.entries(screens).forEach(([k, el]) => el.classList.toggle("active", k === name));
 }
 
-export function mount(container, ctx) {
-  let wordsPool = [...FALLBACK_WORDS];
-  let availableCategories = [];
-  let selectedCategories = new Set();
-  let sheetStatus = "Chargement du Google Sheet...";
+// ==========================================
+// MOTEUR GLOBAL DE SCORES & PODIUMS (scores.js)
+// ==========================================
+const scoreManager = createScoreManager({
+  db,
+  esc,
+  getRoomCode: () => roomCode,
+  isHost: () => hostId === myId
+});
 
-  let hostImpCount = 1;
-  let hostWhiteCount = 0;
-  let usedCivils = new Set();
+// Bouton Grand Tableau dans la barre du Lobby
+const lobbyTopRight = document.querySelector("#screen-lobby .topbar-right");
+if (lobbyTopRight && !document.getElementById("btn-hof")) {
+  const btn = document.createElement("button");
+  btn.id = "btn-hof";
+  btn.type = "button";
+  btn.className = "btn-ghost";
+  btn.style.cssText = "border-color:rgba(255,183,3,0.55);color:#ffb703;font-weight:800;";
+  btn.textContent = "🏆 Records";
+  lobbyTopRight.insertBefore(btn, lobbyTopRight.firstChild);
+  btn.addEventListener("click", () => scoreManager.openModal("overview"));
+}
 
-  let currentRoundId = null;
-  let recordedRoundId = null;
-  let wordRevealed = false;
-  let latestState = null;
-  let draftClue = "";
-  let draftWhiteGuess = "";
+// Bandeau permanent Records All-Time & Soirée sur le Lobby
+let elLobbyScoresStrip = document.getElementById("lobby-scores-strip");
+if (!elLobbyScoresStrip && screens.lobby) {
+  elLobbyScoresStrip = document.createElement("div");
+  elLobbyScoresStrip.id = "lobby-scores-strip";
+  const lobbyTopbar = screens.lobby.querySelector(".topbar");
+  if (lobbyTopbar) lobbyTopbar.insertAdjacentElement("afterend", elLobbyScoresStrip);
+  else screens.lobby.prepend(elLobbyScoresStrip);
+}
+if (elLobbyScoresStrip) {
+  scoreManager.mountLobbyDashboard(elLobbyScoresStrip);
+}
 
-  function syncCategories() {
-    availableCategories = [...new Set(wordsPool.map((w) => w.category))];
-    for (const c of [...selectedCategories]) {
-      if (!availableCategories.includes(c)) selectedCategories.delete(c);
-    }
-    if (selectedCategories.size === 0) {
-      availableCategories.forEach((c) => selectedCategories.add(c));
-    }
-  }
+// Encart permanent des scores au-dessus de la zone de jeu
+let elGameScoresPanel = document.getElementById("game-scores-panel");
+if (!elGameScoresPanel && elGameStage) {
+  elGameScoresPanel = document.createElement("div");
+  elGameScoresPanel.id = "game-scores-panel";
+  elGameStage.insertAdjacentElement("beforebegin", elGameScoresPanel);
+}
 
-  function getEligibleWords(catFilter = null) {
-    return wordsPool.filter((w) => {
-      const inCat = catFilter ? w.category === catFilter : selectedCategories.has(w.category);
-      return inCat && w.civil && w.impostor;
-    });
-  }
+// ==========================================
+// STUDIO AVATAR : 1. GÉNÉRATEUR BRAINROT
+// ==========================================
+const mascotCanvas = document.getElementById("mascot-canvas");
+const mCtx = mascotCanvas.getContext("2d");
 
-  function getMaxIntruders(nbPlayers) {
-    if (nbPlayers <= 1) return 0;
-    if (nbPlayers <= 3) return 1;
-    return Math.floor(nbPlayers / 2);
-  }
+function renderMascot() {
+  const c = mCtx;
+  const W = mascotCanvas.width;
+  const H = mascotCanvas.height;
+  const skin = MASCOT_PARTS.skin[mascotState.skin];
 
-  function clampRoleCounts(nbPlayers) {
-    const maxTotal = getMaxIntruders(nbPlayers);
-    if (maxTotal === 0) return;
+  c.clearRect(0, 0, W, H);
+  const bg = c.createRadialGradient(W / 2, H / 2, 12, W / 2, H / 2, 95);
+  bg.addColorStop(0, myColor + "55");
+  bg.addColorStop(1, "#090b14");
+  c.fillStyle = bg;
+  c.fillRect(0, 0, W, H);
 
-    while (hostImpCount + hostWhiteCount > maxTotal) {
-      if (hostWhiteCount > 0) hostWhiteCount--;
-      else if (hostImpCount > 0) hostImpCount--;
-    }
-    if (hostImpCount + hostWhiteCount === 0) {
-      hostImpCount = 1;
-    }
-  }
+  c.fillStyle = myColor;
+  c.beginPath();
+  c.ellipse(80, 158, 52, 34, 0, Math.PI, 0);
+  c.fill();
+  c.strokeStyle = "rgba(255,255,255,0.35)";
+  c.lineWidth = 2;
+  c.stroke();
 
-  function getCluesList(state, playerId) {
-    const raw = state?.clues?.[playerId];
-    if (!raw) return [];
-    return Object.values(raw).sort((a, b) => (a.ts || 0) - (b.ts || 0));
-  }
+  c.fillStyle = skin.shade;
+  c.fillRect(68, 114, 24, 20);
 
-  function avatarMarkup(avatar, color, size = 38) {
-    const src = ctx.safeAvatar ? ctx.safeAvatar(avatar) : "";
-    if (!src) return "";
-    return `<img src="${src}" alt="" style="width:${size}px;height:${size}px;border-radius:10px;border:2px solid ${color};object-fit:cover;background:#0b0d18;flex-shrink:0;" />`;
-  }
+  c.fillStyle = skin.shade;
+  c.beginPath();
+  c.arc(36, 84, 10, 0, Math.PI * 2);
+  c.arc(124, 84, 10, 0, Math.PI * 2);
+  c.fill();
 
-  function maybeRecordRound(state) {
-    if (!ctx.isHost() || !ctx.recordMatch) return;
-    if (!state || state.phase !== "ended" || !state.roundId || !state.winner) return;
-    if (recordedRoundId === state.roundId) return;
-    recordedRoundId = state.roundId;
+  c.fillStyle = skin.fill;
+  c.beginPath();
+  c.arc(80, 82, 44, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = "rgba(0,0,0,0.3)";
+  c.lineWidth = 3;
+  c.stroke();
 
-    const rosterList = Object.values(state.roster || {});
-    if (rosterList.length === 0) return;
+  const e = mascotState.eyes;
+  c.lineCap = "round";
 
-    const playersPayload = rosterList.map((p) => {
-      const res = getPointsForPlayer(state, p);
-      return {
-        name: p.name,
-        color: p.color,
-        pts: res.pts,
-        wins: res.wins,
-        games: 1
-      };
-    });
-
-    const payload = {
-      matchKey: `imp_${state.roundId}`,
-      players: playersPayload
+  if (e === 0) {
+    c.fillStyle = "#ffffff"; c.strokeStyle = "#111827"; c.lineWidth = 2.5;
+    c.beginPath(); c.arc(62, 76, 12, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.arc(98, 79, 10, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = "#111827";
+    c.beginPath(); c.arc(70, 73, 4.5, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(91, 82, 4.5, 0, Math.PI * 2); c.fill();
+  } else if (e === 1) {
+    c.fillStyle = "#ffffff"; c.strokeStyle = "#111827"; c.lineWidth = 3;
+    c.beginPath(); c.arc(80, 74, 21, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.strokeStyle = "#ef4444"; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(62, 72); c.lineTo(68, 74); c.moveTo(98, 76); c.lineTo(92, 75); c.stroke();
+    c.fillStyle = "#00d4ff"; c.beginPath(); c.arc(80, 74, 10, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#090b14"; c.beginPath(); c.arc(80, 74, 5, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#ffffff"; c.beginPath(); c.arc(76, 70, 2.5, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = "#18181b"; c.lineWidth = 5;
+    c.beginPath(); c.moveTo(56, 51); c.quadraticCurveTo(80, 45, 104, 51); c.stroke();
+  } else if (e === 2) {
+    c.fillStyle = "#fee2e2"; c.strokeStyle = "#991b1b"; c.lineWidth = 2.5;
+    c.beginPath(); c.arc(62, 76, 13, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.arc(98, 76, 13, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.strokeStyle = "#ef4444"; c.lineWidth = 1.6;
+    c.beginPath();
+    c.moveTo(50, 74); c.lineTo(57, 76); c.moveTo(68, 86); c.lineTo(65, 80);
+    c.moveTo(110, 75); c.lineTo(103, 76); c.moveTo(92, 66); c.lineTo(96, 72);
+    c.stroke();
+    c.fillStyle = "#000000";
+    c.beginPath(); c.arc(62, 76, 2.8, 0, Math.PI * 2); c.arc(98, 76, 2.8, 0, Math.PI * 2); c.fill();
+  } else if (e === 3) {
+    c.fillStyle = "#ffffff"; c.strokeStyle = "#111827"; c.lineWidth = 2;
+    c.beginPath(); c.arc(58, 72, 10, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.arc(102, 82, 11, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = "#111827";
+    c.beginPath(); c.arc(52, 71, 3.5, 0, Math.PI * 2); c.arc(108, 84, 3.5, 0, Math.PI * 2); c.fill();
+  } else if (e === 4) {
+    const drawEye = (x, y, r) => {
+      c.fillStyle = "#ffffff"; c.strokeStyle = "#111827"; c.lineWidth = 2;
+      c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = "#111827"; c.beginPath(); c.arc(x, y, r * 0.45, 0, Math.PI * 2); c.fill();
     };
-
-    if (state.winner === "mr_white_guess" && state.lastMrWhiteAttempt) {
-      payload.record = {
-        title: `👻 Hold-up de ${state.lastMrWhiteAttempt.name}`,
-        scoreLabel: "+3 pts (Mr. White)",
-        detail: `Mot deviné : « ${state.civilWord} » (${state.category || "Général"})`,
-        sortValue: 3000 + rosterList.length
-      };
-    }
-
-    ctx.recordMatch("imposteur", payload);
+    drawEye(62, 79, 8.5); drawEye(98, 79, 8.5); drawEye(80, 58, 9);
+  } else if (e === 5) {
+    c.fillStyle = "rgba(0, 212, 255, 0.78)";
+    c.beginPath(); c.roundRect(56, 78, 12, 36, 6); c.roundRect(92, 78, 12, 36, 6); c.fill();
+    c.fillStyle = "#ffffff"; c.strokeStyle = "#0284c7"; c.lineWidth = 2.5;
+    c.beginPath(); c.arc(62, 76, 10, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.arc(98, 76, 10, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = "#090b14";
+    c.beginPath(); c.arc(62, 74, 4.5, 0, Math.PI * 2); c.arc(98, 74, 4.5, 0, Math.PI * 2); c.fill();
+  } else if (e === 6) {
+    const g = c.createLinearGradient(44, 68, 116, 86);
+    g.addColorStop(0, "#ffb703"); g.addColorStop(0.5, "#ff006e"); g.addColorStop(1, "#00d4ff");
+    c.fillStyle = g;
+    c.beginPath();
+    c.moveTo(42, 68); c.lineTo(118, 68); c.lineTo(114, 86); c.lineTo(86, 86);
+    c.lineTo(80, 79); c.lineTo(74, 86); c.lineTo(46, 86); c.closePath();
+    c.fill(); c.strokeStyle = "#ffffff"; c.lineWidth = 2.5; c.stroke();
+  } else if (e === 7) {
+    c.fillStyle = "#090b14";
+    c.beginPath(); c.roundRect(42, 67, 76, 18, 8); c.fill();
+    c.strokeStyle = "#00d4ff"; c.lineWidth = 3; c.stroke();
+    c.strokeStyle = "#ff006e"; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(50, 76); c.lineTo(110, 76); c.stroke();
+  } else if (e === 8) {
+    c.fillStyle = "#ffffff";
+    c.beginPath(); c.arc(64, 79, 8, 0, Math.PI * 2); c.arc(96, 79, 8, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#ff006e";
+    c.beginPath(); c.arc(65, 79, 4, 0, Math.PI * 2); c.arc(95, 79, 4, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = "#111827"; c.lineWidth = 4.5;
+    c.beginPath(); c.moveTo(50, 66); c.lineTo(75, 74); c.moveTo(110, 66); c.lineTo(85, 74); c.stroke();
+  } else if (e === 9) {
+    c.fillStyle = "#000000"; c.fillRect(38, 66, 84, 22);
+    c.strokeStyle = "#ff006e"; c.lineWidth = 2; c.strokeRect(38, 66, 84, 22);
+    c.fillStyle = "#ffffff"; c.font = "900 11px sans-serif"; c.textAlign = "center";
+    c.fillText("CENSURÉ", 80, 81);
   }
 
-  syncCategories();
+  const h = mascotState.hair;
+  if (h === 0) {
+    c.strokeStyle = "rgba(255,255,255,0.85)"; c.lineWidth = 4;
+    c.beginPath(); c.arc(80, 82, 35, Math.PI * 1.18, Math.PI * 1.42); c.stroke();
+    c.fillStyle = "#ffffff";
+    c.beginPath();
+    c.moveTo(58, 43); c.lineTo(60, 49); c.lineTo(66, 51); c.lineTo(60, 53);
+    c.lineTo(58, 59); c.lineTo(56, 53); c.lineTo(50, 51); c.lineTo(56, 49);
+    c.closePath(); c.fill();
+  } else if (h === 1) {
+    c.fillStyle = "#3f3f46";
+    c.beginPath();
+    c.arc(38, 72, 10, 0, Math.PI * 2); c.arc(35, 81, 8, 0, Math.PI * 2);
+    c.arc(122, 72, 10, 0, Math.PI * 2); c.arc(125, 81, 8, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = "#27272a"; c.lineWidth = 2.5;
+    c.beginPath();
+    c.moveTo(64, 42); c.quadraticCurveTo(80, 32, 98, 46);
+    c.moveTo(68, 46); c.quadraticCurveTo(82, 38, 95, 50);
+    c.stroke();
+    c.strokeStyle = "rgba(255,255,255,0.65)"; c.lineWidth = 3;
+    c.beginPath(); c.arc(80, 82, 34, Math.PI * 1.25, Math.PI * 1.4); c.stroke();
+  } else if (h === 2) {
+    c.fillStyle = "#78350f"; c.strokeStyle = "#451a03"; c.lineWidth = 2.5;
+    c.beginPath(); c.ellipse(80, 44, 30, 11, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(80, 33, 21, 9, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(68, 28); c.quadraticCurveTo(82, 8, 92, 28); c.closePath(); c.fill(); c.stroke();
+    c.strokeStyle = "#84cc16"; c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(56, 26); c.quadraticCurveTo(52, 18, 58, 12);
+    c.moveTo(104, 26); c.quadraticCurveTo(108, 18, 102, 12);
+    c.stroke();
+  } else if (h === 3) {
+    c.fillStyle = "#292524";
+    const puffs = [[52,48,14],[66,38,16],[82,35,17],[98,40,15],[108,50,13],[74,48,14],[90,48,14]];
+    puffs.forEach(([x,y,r]) => { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); });
+  } else if (h === 4) {
+    c.fillStyle = "#f97316";
+    c.beginPath(); c.ellipse(80, 49, 38, 8, 0, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.moveTo(54, 48); c.lineTo(74, 8); c.lineTo(86, 8); c.lineTo(106, 48); c.closePath(); c.fill();
+    c.fillStyle = "#f8fafc";
+    c.beginPath(); c.moveTo(64, 31); c.lineTo(96, 31); c.lineTo(99, 39); c.lineTo(61, 39); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(70, 17); c.lineTo(90, 17); c.lineTo(92, 23); c.lineTo(68, 23); c.closePath(); c.fill();
+  } else if (h === 5) {
+    c.fillStyle = "#1e293b"; c.beginPath(); c.arc(80, 58, 43, Math.PI, 0); c.fill();
+    c.fillStyle = "#fb5607"; c.beginPath(); c.ellipse(90, 56, 46, 9, 0.04, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#ffb703"; c.font = "bold 14px sans-serif"; c.textAlign = "center"; c.fillText("A+", 80, 44);
+  } else if (h === 6) {
+    const g = c.createLinearGradient(40, 20, 120, 60);
+    g.addColorStop(0, "#00d4ff"); g.addColorStop(1, "#5b21b6");
+    c.fillStyle = g; c.beginPath(); c.arc(80, 56, 44, Math.PI, 0); c.fill();
+    c.fillStyle = "#ff006e"; c.beginPath(); c.arc(80, 14, 10, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#0f172a"; c.beginPath(); c.roundRect(35, 48, 90, 14, 6); c.fill();
+  } else if (h === 7) {
+    c.fillStyle = "#ff006e";
+    c.beginPath(); c.moveTo(68, 46); c.lineTo(72, 10); c.lineTo(80, 26); c.lineTo(88, 8); c.lineTo(92, 46); c.closePath(); c.fill();
+  } else if (h === 8) {
+    c.strokeStyle = "#84cc16"; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(80, 40); c.quadraticCurveTo(90, 22, 82, 14); c.stroke();
+    c.fillStyle = "#00d4ff"; c.beginPath(); c.arc(82, 13, 8, 0, Math.PI * 2); c.fill();
+  } else if (h === 9) {
+    c.fillStyle = "#451a03"; c.beginPath(); c.arc(80, 62, 45, Math.PI * 1.02, -0.02 * Math.PI); c.fill();
+  }
 
-  container.innerHTML = `
-    <style>
-      #imp-root { display: flex; flex-direction: column; gap: 18px; }
-      .imp-box { display: flex; flex-direction: column; gap: 14px; }
-      .imp-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  const m = mascotState.mouth;
+  c.strokeStyle = "#18181b"; c.fillStyle = "#18181b"; c.lineWidth = 3;
 
-      .imp-status-pill {
-        font-size: 0.8rem; padding: 6px 12px; border-radius: 9px;
-        background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
-        display: flex; justify-content: space-between; align-items: center; gap: 10px;
-      }
+  if (m === 0) {
+    c.fillStyle = "rgba(132, 204, 22, 0.55)";
+    c.beginPath(); c.arc(106, 105, 6, 0, Math.PI * 2); c.arc(113, 101, 4.5, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#fda4af"; c.strokeStyle = "#9f1239"; c.lineWidth = 2.6;
+    c.beginPath();
+    c.arc(71, 104, 12, 0.35 * Math.PI, 1.85 * Math.PI);
+    c.arc(89, 104, 12, 1.15 * Math.PI, 0.65 * Math.PI);
+    c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(80, 95); c.lineTo(80, 114); c.stroke();
+    c.fillStyle = "rgba(255,255,255,0.45)";
+    c.beginPath(); c.ellipse(67, 100, 3, 2, -0.3, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.ellipse(86, 100, 3, 2, -0.3, 0, Math.PI * 2); c.fill();
+  } else if (m === 1) {
+    c.fillStyle = "#450a0a";
+    c.beginPath(); c.ellipse(80, 103, 15, 9, 0.08, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = "rgba(103, 232, 249, 0.88)"; c.strokeStyle = "#06b6d4"; c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(84, 106); c.quadraticCurveTo(94, 114, 92, 134);
+    c.arc(89, 135, 4.5, 0, Math.PI); c.quadraticCurveTo(85, 118, 79, 109);
+    c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.arc(90, 147, 3, 0, Math.PI * 2); c.fill();
+  } else if (m === 2) {
+    c.fillStyle = "#18181b"; c.beginPath(); c.roundRect(60, 96, 40, 18, 8); c.fill();
+    c.fillStyle = "#fef08a";
+    c.fillRect(65, 96, 7, 9); c.fillRect(80, 96, 6, 7); c.fillRect(72, 106, 8, 8);
+    c.fillStyle = "#a3e635"; c.fillRect(88, 106, 6, 8);
+  } else if (m === 3) {
+    c.fillStyle = "#18181b"; c.beginPath(); c.ellipse(80, 101, 16, 7, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#fb7185"; c.strokeStyle = "#be123c"; c.lineWidth = 2.5;
+    c.beginPath();
+    c.moveTo(70, 101); c.lineTo(90, 101); c.quadraticCurveTo(96, 132, 82, 132);
+    c.quadraticCurveTo(66, 132, 70, 101); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(81, 103); c.lineTo(81, 123); c.stroke();
+  } else if (m === 4) {
+    const cols = ["#ff006e", "#fb5607", "#ffb703", "#84cc16", "#00d4ff"];
+    cols.forEach((col, i) => { c.fillStyle = col; c.fillRect(68 + i * 5, 103, 5.5, 57); });
+    c.fillStyle = "#18181b"; c.beginPath(); c.ellipse(80, 102, 14, 7, 0, 0, Math.PI * 2); c.fill();
+  } else if (m === 5) {
+    c.fillStyle = "#f43f5e"; c.strokeStyle = "#881337"; c.lineWidth = 2;
+    c.beginPath(); c.ellipse(80, 99, 19, 8, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(80, 109, 19, 9, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = "rgba(255,255,255,0.6)";
+    c.beginPath(); c.ellipse(74, 97, 5, 2, 0, 0, Math.PI * 2); c.fill();
+  } else if (m === 6) {
+    c.fillStyle = "#ffffff"; c.strokeStyle = "#18181b"; c.lineWidth = 2.5;
+    c.beginPath(); c.moveTo(60, 97); c.lineTo(100, 97); c.quadraticCurveTo(96, 115, 80, 115); c.quadraticCurveTo(64, 115, 60, 97); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(62, 105); c.lineTo(98, 105); c.stroke();
+    c.fillStyle = "#00d4ff"; c.beginPath(); c.arc(97, 98, 4, 0, Math.PI * 2); c.fill();
+  } else if (m === 7) {
+    c.fillStyle = "#18181b";
+    c.beginPath();
+    c.moveTo(80, 97); c.quadraticCurveTo(64, 90, 54, 102); c.quadraticCurveTo(68, 103, 80, 100);
+    c.quadraticCurveTo(92, 103, 106, 102); c.quadraticCurveTo(96, 90, 80, 97); c.fill();
+    c.beginPath(); c.moveTo(72, 109); c.quadraticCurveTo(83, 107, 90, 104); c.stroke();
+  } else if (m === 8) {
+    c.fillStyle = "#27272a"; c.beginPath(); c.arc(80, 90, 44, 0.08 * Math.PI, 0.92 * Math.PI); c.fill();
+    c.strokeStyle = "#ffffff"; c.beginPath(); c.moveTo(70, 104); c.lineTo(90, 104); c.stroke();
+  } else if (m === 9) {
+    c.fillStyle = "#18181b"; c.beginPath(); c.ellipse(80, 105, 11, 14, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#f43f5e"; c.beginPath(); c.ellipse(80, 113, 6, 4, 0, 0, Math.PI * 2); c.fill();
+  }
 
-      /* Sélecteurs de rôles */
-      .roles-grid {
-        display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px;
-      }
-      .role-card {
-        background: rgba(8, 11, 22, 0.92);
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        border-radius: 12px; padding: 14px;
-        display: flex; flex-direction: column; gap: 10px;
-      }
-      .role-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-      .role-stepper { display: flex; align-items: center; gap: 8px; }
-      .step-btn {
-        width: 30px; height: 30px; border-radius: 8px;
-        border: 1px solid rgba(251, 86, 7, 0.5);
-        background: rgba(251, 86, 7, 0.14); color: #ffb703;
-        font-size: 1.05rem; font-weight: 800;
-      }
-      .step-btn:hover:not(:disabled) { background: #fb5607; color: #fff; }
-      .step-btn:disabled { opacity: 0.3; cursor: not-allowed; }
-      .step-val { min-width: 22px; text-align: center; font-weight: 900; font-size: 1.15rem; }
+  document.getElementById("lbl-skin").textContent = MASCOT_PARTS.skin[mascotState.skin].name;
+  document.getElementById("lbl-hair").textContent = MASCOT_PARTS.hair[mascotState.hair].name;
+  document.getElementById("lbl-eyes").textContent = MASCOT_PARTS.eyes[mascotState.eyes].name;
+  document.getElementById("lbl-mouth").textContent = MASCOT_PARTS.mouth[mascotState.mouth].name;
+}
 
-      .role-summary {
-        display: flex; gap: 10px; flex-wrap: wrap;
-        padding: 10px 14px; border-radius: 10px;
-        background: rgba(0, 212, 255, 0.07);
-        border: 1px solid rgba(0, 212, 255, 0.25);
-        font-size: 0.88rem; font-weight: 700;
-      }
+document.querySelectorAll(".ctrl-arrow").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const part = btn.dataset.part;
+    const dir = Number(btn.dataset.dir);
+    const len = MASCOT_PARTS[part].length;
+    mascotState[part] = (mascotState[part] + dir + len) % len;
+    localStorage.setItem("dplus_mascot", JSON.stringify(mascotState));
+    renderMascot();
+  });
+});
 
-      /* Catégories */
-      .cat-grid { display: flex; flex-wrap: wrap; gap: 8px; }
-      .cat-pill {
-        padding: 8px 14px; border-radius: 99px; font-size: 0.86rem; font-weight: 600;
-        background: rgba(12, 12, 26, 0.9); border: 1px solid rgba(255, 255, 255, 0.18);
-        color: #94a3b8; transition: 0.15s; display: inline-flex; align-items: center; gap: 6px;
-      }
-      .cat-pill:hover { border-color: #fb5607; color: #f8fafc; }
-      .cat-pill.selected {
-        background: rgba(251, 86, 7, 0.22); border-color: #fb5607;
-        color: #ffffff; box-shadow: 0 0 12px rgba(251, 86, 7, 0.32);
-      }
-      .cat-count {
-        font-size: 0.74rem; padding: 1px 6px; border-radius: 99px;
-        background: rgba(255, 255, 255, 0.12); color: #ffb703;
-      }
+document.getElementById("btn-random-mascot").addEventListener("click", () => {
+  Object.keys(MASCOT_PARTS).forEach((k) => {
+    mascotState[k] = Math.floor(Math.random() * MASCOT_PARTS[k].length);
+  });
+  localStorage.setItem("dplus_mascot", JSON.stringify(mascotState));
+  renderMascot();
+});
 
-      /* Carte mot secret */
-      .secret-card {
-        background:
-          linear-gradient(145deg, rgba(16, 18, 36, 0.96), rgba(9, 11, 22, 0.98)) padding-box,
-          linear-gradient(135deg, #ffb703, #fb5607, #ff006e, #00d4ff) border-box;
-        border: 2px solid transparent; border-radius: 16px; padding: 20px;
-        text-align: center; cursor: pointer; user-select: none;
-        box-shadow: 0 0 24px rgba(251, 86, 7, 0.18); transition: transform 0.15s;
-      }
-      .secret-card:hover { transform: scale(1.01); }
-      .secret-word {
-        font-size: 2rem; font-weight: 900; letter-spacing: 1px;
-        color: #00d4ff; text-shadow: 0 0 16px rgba(0, 212, 255, 0.55); margin: 8px 0;
-      }
-      .secret-white {
-        color: #f8fafc; text-shadow: 0 0 18px rgba(255, 255, 255, 0.75);
-      }
+// ==========================================
+// STUDIO AVATAR : 2. PAD DE DESSIN LIBRE
+// ==========================================
+const drawCanvas = document.getElementById("draw-canvas");
+const dCtx = drawCanvas.getContext("2d");
+let drawColor = "#ffffff";
+let drawSize = 6;
+let isDrawing = false;
+let hasDrawn = false;
+let drawHistory = [];
 
-      /* Zone de tour en cours */
-      .turn-banner {
-        display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
-        padding: 12px 16px; border-radius: 12px;
-        background: rgba(251, 86, 7, 0.12); border: 1px solid rgba(251, 86, 7, 0.45);
-      }
-      .turn-banner.my-turn {
-        background: rgba(0, 212, 255, 0.14); border-color: #00d4ff;
-        box-shadow: 0 0 18px rgba(0, 212, 255, 0.25);
-      }
+function resetDrawCanvas() {
+  dCtx.fillStyle = "#0b0d18";
+  dCtx.fillRect(0, 0, drawCanvas.width, drawCanvas.height);
+  drawHistory = [];
+  hasDrawn = false;
+}
+resetDrawCanvas();
 
-      .clue-form {
-        display: flex; gap: 10px; flex-wrap: wrap; align-items: stretch;
-        padding: 14px; border-radius: 12px;
-        background: rgba(0, 212, 255, 0.08); border: 1.5px solid #00d4ff;
-      }
-      .clue-form input { flex: 1; min-width: 190px; }
+function getCanvasPoint(e) {
+  const rect = drawCanvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - rect.left) * (drawCanvas.width / rect.width),
+    y: (e.clientY - rect.top) * (drawCanvas.height / rect.height)
+  };
+}
 
-      /* Plateau des cartes joueurs + mots écrits */
-      .board-grid {
-        display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 12px;
-      }
-      .player-board-card {
-        background: rgba(8, 11, 22, 0.92);
-        border: 1.5px solid rgba(255, 255, 255, 0.12);
-        border-top: 3px solid var(--p-color, #00d4ff);
-        border-radius: 14px; padding: 12px;
-        display: flex; flex-direction: column; gap: 10px;
-        transition: 0.15s;
-      }
-      .player-board-card.active-speaker {
-        border-color: #00d4ff;
-        box-shadow: 0 0 20px rgba(0, 212, 255, 0.28);
-        transform: translateY(-2px);
-      }
-      .player-board-card.dead { opacity: 0.42; filter: grayscale(0.7); }
+drawCanvas.addEventListener("pointerdown", (e) => {
+  drawCanvas.setPointerCapture(e.pointerId);
+  drawHistory.push(dCtx.getImageData(0, 0, drawCanvas.width, drawCanvas.height));
+  if (drawHistory.length > 15) drawHistory.shift();
+  isDrawing = true;
+  hasDrawn = true;
+  const p = getCanvasPoint(e);
+  dCtx.beginPath();
+  dCtx.moveTo(p.x, p.y);
+  dCtx.lineTo(p.x + 0.1, p.y + 0.1);
+  dCtx.strokeStyle = drawColor;
+  dCtx.lineWidth = drawSize;
+  dCtx.lineCap = "round";
+  dCtx.lineJoin = "round";
+  dCtx.stroke();
+});
 
-      .pb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-      .pb-identity { display: flex; align-items: center; gap: 9px; min-width: 0; }
-      .pb-name { font-weight: 800; font-size: 0.96rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .pb-badge {
-        font-size: 0.7rem; font-weight: 800; padding: 2px 7px; border-radius: 99px; flex-shrink: 0;
-      }
-      .pb-badge-turn { background: rgba(0, 212, 255, 0.2); color: #00d4ff; border: 1px solid #00d4ff; }
-      .pb-badge-dead { background: rgba(255, 0, 110, 0.2); color: #ff7eb3; }
+drawCanvas.addEventListener("pointermove", (e) => {
+  if (!isDrawing) return;
+  const p = getCanvasPoint(e);
+  dCtx.lineTo(p.x, p.y);
+  dCtx.stroke();
+});
 
-      .clues-list { display: flex; flex-wrap: wrap; gap: 6px; min-height: 28px; align-items: flex-start; }
-      .clue-tag {
-        font-size: 0.84rem; font-weight: 700; padding: 4px 10px; border-radius: 8px;
-        background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14);
-        color: #f8fafc; word-break: break-word;
-      }
-      .clue-tag small { color: #94a3b8; font-weight: 600; margin-right: 4px; font-size: 0.72rem; }
-      .clue-empty { font-size: 0.78rem; color: #64748b; font-style: italic; }
+const stopDrawing = () => { isDrawing = false; };
+drawCanvas.addEventListener("pointerup", stopDrawing);
+drawCanvas.addEventListener("pointercancel", stopDrawing);
 
-      /* Vote */
-      .vote-grid {
-        display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px;
-      }
-      .vote-btn {
-        padding: 13px; border-radius: 13px; background: rgba(12, 15, 28, 0.92);
-        border: 2px solid rgba(255, 255, 255, 0.12); color: white;
-        text-align: left; display: flex; flex-direction: column; gap: 8px;
-      }
-      .vote-btn:hover:not(:disabled) { border-color: #fb5607; }
-      .vote-btn.voted {
-        border-color: #ff006e; background: rgba(255, 0, 110, 0.18);
-        box-shadow: 0 0 18px rgba(255, 0, 110, 0.35);
-      }
-      .vote-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+document.querySelectorAll(".draw-swatch").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".draw-swatch").forEach((b) => b.classList.remove("selected"));
+    btn.classList.add("selected");
+    drawColor = btn.dataset.dcolor;
+  });
+});
 
-      /* Boîte Mr. White */
-      .white-guess-box {
-        padding: 20px; border-radius: 14px;
-        background: linear-gradient(145deg, rgba(30, 41, 59, 0.92), rgba(15, 23, 42, 0.96));
-        border: 2px solid #ffffff;
-        box-shadow: 0 0 28px rgba(255, 255, 255, 0.22);
-        display: flex; flex-direction: column; gap: 12px; text-align: center;
-      }
+document.querySelectorAll(".size-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".size-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    drawSize = Number(btn.dataset.size);
+  });
+});
 
-      .pts-earned-pill {
-        font-size: 0.74rem; font-weight: 900; padding: 2px 8px; border-radius: 99px;
-        background: rgba(16, 185, 129, 0.2); border: 1px solid #10b981; color: #6ee7b7;
-      }
-    </style>
-    <div id="imp-root"></div>
-  `;
+document.getElementById("btn-draw-undo").addEventListener("click", () => {
+  if (drawHistory.length > 0) dCtx.putImageData(drawHistory.pop(), 0, 0);
+});
 
-  const root = container.querySelector("#imp-root");
+document.getElementById("btn-draw-clear").addEventListener("click", resetDrawCanvas);
 
-  async function loadSheetWords() {
-    sheetStatus = "Chargement du Google Sheet...";
-    render();
+document.querySelectorAll(".studio-tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    avatarMode = tab.dataset.tab;
+    document.querySelectorAll(".studio-tab").forEach((t) => t.classList.toggle("active", t === tab));
+    document.getElementById("panel-mascot").classList.toggle("active", avatarMode === "mascot");
+    document.getElementById("panel-draw").classList.toggle("active", avatarMode === "draw");
+  });
+});
 
+function exportAvatarPNG() {
+  const source = (avatarMode === "draw" && hasDrawn) ? drawCanvas : mascotCanvas;
+  const tmp = document.createElement("canvas");
+  tmp.width = 96;
+  tmp.height = 96;
+  tmp.getContext("2d").drawImage(source, 0, 0, 96, 96);
+  return tmp.toDataURL("image/png");
+}
+
+document.querySelectorAll(".color-dot").forEach((btn) => {
+  btn.classList.toggle("selected", btn.dataset.color === myColor);
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".color-dot").forEach((b) => b.classList.remove("selected"));
+    btn.classList.add("selected");
+    myColor = btn.dataset.color;
+    localStorage.setItem("dplus_color", myColor);
+    renderMascot();
+  });
+});
+
+renderMascot();
+
+// ==========================================
+// CONNEXION FIREBASE & GESTION DU SALON
+// ==========================================
+document.getElementById("login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  myPseudo = inputPseudo.value.trim();
+  roomCode = inputRoom.value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "") || "DPLUS";
+  if (!myPseudo) return;
+
+  localStorage.setItem("dplus_pseudo", myPseudo);
+  localStorage.setItem("dplus_room", roomCode);
+  myAvatar = exportAvatarPNG();
+
+  await joinRoom();
+});
+
+document.getElementById("btn-leave").addEventListener("click", leaveRoom);
+btnBackLobby.addEventListener("click", () => {
+  if (hostId === myId) {
+    update(ref(db, `rooms/${roomCode}`), { activeGame: null, gameData: null });
+  }
+});
+
+async function joinRoom() {
+  if (connectedUnsub) { connectedUnsub(); connectedUnsub = null; }
+  roomUnsubs.forEach((u) => u());
+  roomUnsubs = [];
+
+  isInRoom = true;
+  hostLoaded = false;
+
+  const myPlayerPayload = {
+    id: myId,
+    name: myPseudo,
+    color: myColor,
+    avatar: myAvatar,
+    joinedAt: Date.now()
+  };
+
+  const playerRef = ref(db, `rooms/${roomCode}/players/${myId}`);
+  await onDisconnect(playerRef).remove();
+  await set(playerRef, myPlayerPayload);
+
+  // Auto-réinscription immédiate après micro-coupure Wi-Fi / veille mobile
+  connectedUnsub = onValue(ref(db, ".info/connected"), async (snap) => {
+    if (!isInRoom || snap.val() !== true) return;
+    const pRef = ref(db, `rooms/${roomCode}/players/${myId}`);
     try {
-      const sep = SHEET_CSV_URL.includes("?") ? "&" : "?";
-      let res = await fetch(`${SHEET_CSV_URL}${sep}t=${Date.now()}`, { cache: "no-store" });
-      if (!res.ok) {
-        res = await fetch(SHEET_CSV_URL, { cache: "no-store" });
-      }
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const text = await res.text();
-      const parsed = parseCSV(text);
-
-      if (parsed.length === 0) throw new Error("Aucune paire Civil + Imposteur trouvée (colonnes B et C)");
-
-      wordsPool = parsed;
-      selectedCategories.clear();
-      syncCategories();
-      sheetStatus = `✅ Sheet connecté : ${parsed.length} paires réparties dans ${availableCategories.length} thème(s)`;
-    } catch (err) {
-      wordsPool = [...FALLBACK_WORDS];
-      syncCategories();
-      sheetStatus = `⚠️ Erreur Sheet (${err.message}) — liste de secours utilisée`;
-    }
-    render();
-  }
-
-  // Lancement de la partie par l'hôte
-  async function startRound() {
-    if (!ctx.isHost()) return;
-
-    const currentPlayers = Object.values(ctx.getPlayers());
-    if (currentPlayers.length < 2) {
-      alert("Il faut au moins 2 joueurs connectés pour lancer !");
-      return;
-    }
-
-    clampRoleCounts(currentPlayers.length);
-
-    const eligible = getEligibleWords();
-    if (eligible.length === 0) {
-      alert("Aucune paire disponible dans les thèmes sélectionnés !");
-      return;
-    }
-
-    let fresh = eligible.filter((w) => !usedCivils.has(w.civil));
-    if (fresh.length === 0) {
-      usedCivils.clear();
-      fresh = eligible;
-    }
-    const chosen = fresh[Math.floor(Math.random() * fresh.length)];
-    usedCivils.add(chosen.civil);
-
-    const shuffledIds = shuffle(currentPlayers.map((p) => p.id));
-    const impostorIds = new Set(shuffledIds.slice(0, hostImpCount));
-    const whiteIds = new Set(shuffledIds.slice(hostImpCount, hostImpCount + hostWhiteCount));
-
-    const roster = {};
-    currentPlayers.forEach((p) => {
-      let role = "civil";
-      if (impostorIds.has(p.id)) role = "impostor";
-      else if (whiteIds.has(p.id)) role = "white";
-
-      roster[p.id] = {
-        id: p.id,
-        name: p.name,
-        color: p.color,
-        avatar: p.avatar || "",
-        alive: true,
-        role
-      };
-    });
-
-    // Mr. White ne commence jamais en premier si possible
-    const speakOrder = shuffle(currentPlayers.map((p) => p.id));
-    if (roster[speakOrder[0]]?.role === "white") {
-      const nonWhiteIdx = speakOrder.findIndex((id) => roster[id]?.role !== "white");
-      if (nonWhiteIdx > 0) {
-        [speakOrder[0], speakOrder[nonWhiteIdx]] = [speakOrder[nonWhiteIdx], speakOrder[0]];
-      }
-    }
-
-    await ctx.setData("", {
-      roundId: Date.now(),
-      phase: "playing",
-      category: chosen.category,
-      civilWord: chosen.civil,
-      impostorWord: chosen.impostor,
-      roster,
-      speakOrder,
-      turnCursor: 0,
-      roundNumber: 1,
-      completedFullRound: false,
-      clues: null,
-      votes: null,
-      lastEliminated: null,
-      guessingWhiteId: null,
-      lastMrWhiteAttempt: null,
-      winner: null
-    });
-  }
-
-  // Envoi d'un indice par le joueur dont c'est le tour
-  async function submitClue(rawWord) {
-    if (!latestState || latestState.phase !== "playing") return;
-    const word = rawWord.trim();
-    if (!word) return;
-
-    const roster = latestState.roster || {};
-    const me = roster[ctx.myId];
-    if (!me || !me.alive) return;
-
-    const aliveOrder = (latestState.speakOrder || []).filter((id) => roster[id]?.alive);
-    const currentSpeakerId = aliveOrder[latestState.turnCursor % aliveOrder.length];
-    if (currentSpeakerId !== ctx.myId) return;
-
-    if (me.role !== "white") {
-      const mySecret = me.role === "impostor" ? latestState.impostorWord : latestState.civilWord;
-      if (isWordMatch(word, mySecret)) {
-        alert("Interdit d'écrire ton propre mot secret !");
-        return;
-      }
-    }
-
-    const clueKey = `c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const nextRawCursor = (latestState.turnCursor || 0) + 1;
-    const finishedLap = nextRawCursor >= aliveOrder.length;
-
-    draftClue = "";
-    await ctx.updateData("", {
-      [`clues/${ctx.myId}/${clueKey}`]: {
-        word,
-        round: latestState.roundNumber || 1,
-        ts: Date.now()
-      },
-      turnCursor: finishedLap ? 0 : nextRawCursor,
-      roundNumber: (latestState.roundNumber || 1) + (finishedLap ? 1 : 0),
-      completedFullRound: Boolean(latestState.completedFullRound || finishedLap)
-    });
-  }
-
-  async function skipCurrentTurn() {
-    if (!ctx.isHost() || !latestState || latestState.phase !== "playing") return;
-    const roster = latestState.roster || {};
-    const aliveOrder = (latestState.speakOrder || []).filter((id) => roster[id]?.alive);
-    if (aliveOrder.length === 0) return;
-
-    const nextRawCursor = (latestState.turnCursor || 0) + 1;
-    const finishedLap = nextRawCursor >= aliveOrder.length;
-
-    await ctx.updateData("", {
-      turnCursor: finishedLap ? 0 : nextRawCursor,
-      roundNumber: (latestState.roundNumber || 1) + (finishedLap ? 1 : 0),
-      completedFullRound: Boolean(latestState.completedFullRound || finishedLap)
-    });
-  }
-
-  async function resolveVotes() {
-    if (!ctx.isHost() || !latestState) return;
-    const roster = latestState.roster || {};
-    const votes = latestState.votes || {};
-
-    const tally = {};
-    Object.values(votes).forEach((targetId) => {
-      if (roster[targetId]?.alive) {
-        tally[targetId] = (tally[targetId] || 0) + 1;
-      }
-    });
-
-    const entries = Object.entries(tally).sort((a, b) => b[1] - a[1]);
-    let eliminatedId = null;
-    if (entries.length === 1 || (entries.length > 1 && entries[0][1] > entries[1][1])) {
-      eliminatedId = entries[0][0];
-    }
-
-    const updatedRoster = JSON.parse(JSON.stringify(roster));
-    if (eliminatedId && updatedRoster[eliminatedId]) {
-      updatedRoster[eliminatedId].alive = false;
-    }
-
-    if (eliminatedId && updatedRoster[eliminatedId]?.role === "white") {
-      await ctx.updateData("", {
-        roster: updatedRoster,
-        lastEliminated: eliminatedId,
-        guessingWhiteId: eliminatedId,
-        lastMrWhiteAttempt: null,
-        phase: "mr_white_guess"
-      });
-      return;
-    }
-
-    const winner = computeWinner(updatedRoster);
-    await ctx.updateData("", {
-      roster: updatedRoster,
-      lastEliminated: eliminatedId,
-      guessingWhiteId: null,
-      lastMrWhiteAttempt: null,
-      winner,
-      phase: winner ? "ended" : "vote_result"
-    });
-  }
-
-  async function submitMrWhiteGuess(rawGuess, forcedSkip = false) {
-    if (!latestState || latestState.phase !== "mr_white_guess") return;
-    const whitePlayer = latestState.roster?.[latestState.guessingWhiteId];
-    if (!whitePlayer) return;
-
-    const guess = forcedSkip ? "" : rawGuess.trim();
-    if (!forcedSkip && !guess) return;
-
-    const success = !forcedSkip && isWordMatch(guess, latestState.civilWord);
-    draftWhiteGuess = "";
-
-    const attempt = {
-      playerId: whitePlayer.id,
-      name: whitePlayer.name,
-      guess: forcedSkip ? "(abandon)" : guess,
-      success
-    };
-
-    if (success) {
-      await ctx.updateData("", {
-        phase: "ended",
-        winner: "mr_white_guess",
-        guessingWhiteId: null,
-        lastMrWhiteAttempt: attempt
-      });
-    } else {
-      const winner = computeWinner(latestState.roster || {});
-      await ctx.updateData("", {
-        phase: winner ? "ended" : "vote_result",
-        winner,
-        guessingWhiteId: null,
-        lastMrWhiteAttempt: attempt
-      });
-    }
-  }
-
-  function render() {
-    const state = latestState || { phase: "setup" };
-    const isHost = ctx.isHost();
-
-    // PHASE 1 : CONFIGURATION
-    if (!state.phase || state.phase === "setup") {
-      const nbPlayers = Object.keys(ctx.getPlayers()).length;
-      clampRoleCounts(nbPlayers);
-
-      const maxIntruders = getMaxIntruders(nbPlayers);
-      const totalIntruders = hostImpCount + hostWhiteCount;
-      const civilCount = Math.max(0, nbPlayers - totalIntruders);
-      const eligibleCount = getEligibleWords().length;
-      const canLaunch = nbPlayers >= 2 && totalIntruders >= 1 && civilCount >= 1 && eligibleCount > 0;
-
-      root.innerHTML = `
-        <div class="card imp-box">
-          <div class="imp-status-pill">
-            <span>${ctx.esc(sheetStatus)}</span>
-            <button id="imp-reload" class="btn-ghost" style="padding:4px 10px; font-size:0.78rem;">↻ Actualiser</button>
-          </div>
-
-          ${isHost ? `
-            <h3 style="color:#ffb703;">Composition des rôles</h3>
-
-            <div class="roles-grid">
-              <div class="role-card">
-                <div class="role-card-top">
-                  <div>
-                    <strong>🕵️ Imposteur(s)</strong>
-                    <div style="font-size:0.76rem; color:#94a3b8;">Mot proche (+2 pts si victoire)</div>
-                  </div>
-                  <div class="role-stepper">
-                    <button type="button" class="step-btn" id="imp-minus" ${hostImpCount <= 0 || (hostImpCount === 1 && hostWhiteCount === 0) ? "disabled" : ""}>−</button>
-                    <span class="step-val" style="color:#ff006e;">${hostImpCount}</span>
-                    <button type="button" class="step-btn" id="imp-plus" ${totalIntruders >= maxIntruders ? "disabled" : ""}>+</button>
-                  </div>
-                </div>
-              </div>
-
-              <div class="role-card">
-                <div class="role-card-top">
-                  <div>
-                    <strong>👻 Mr. White</strong>
-                    <div style="font-size:0.76rem; color:#94a3b8;">Aucun mot (+3 pts si victoire)</div>
-                  </div>
-                  <div class="role-stepper">
-                    <button type="button" class="step-btn" id="white-minus" ${hostWhiteCount <= 0 || (hostWhiteCount === 1 && hostImpCount === 0) ? "disabled" : ""}>−</button>
-                    <span class="step-val" style="color:#ffffff;">${hostWhiteCount}</span>
-                    <button type="button" class="step-btn" id="white-plus" ${totalIntruders >= maxIntruders ? "disabled" : ""}>+</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="role-summary">
-              <span style="color:#00d4ff;">👤 ${civilCount} Civil${civilCount > 1 ? "s" : ""} (+1 pt)</span>
-              <span>•</span>
-              <span style="color:#ff006e;">🕵️ ${hostImpCount} Imposteur${hostImpCount > 1 ? "s" : ""}</span>
-              <span>•</span>
-              <span style="color:#f8fafc;">👻 ${hostWhiteCount} Mr. White</span>
-              <span style="margin-left:auto; color:#94a3b8; font-weight:600;">(${nbPlayers} joueur${nbPlayers > 1 ? "s" : ""} dans la room)</span>
-            </div>
-
-            <div>
-              <div class="imp-row" style="justify-content:space-between; margin-bottom:8px;">
-                <label style="margin:0;">Thèmes actifs :</label>
-                <div class="imp-row" style="gap:6px;">
-                  <button type="button" id="cat-all" class="btn-ghost" style="padding:3px 9px; font-size:0.75rem;">Tout cocher</button>
-                  <button type="button" id="cat-none" class="btn-ghost" style="padding:3px 9px; font-size:0.75rem;">Tout décocher</button>
-                </div>
-              </div>
-              <div class="cat-grid">
-                ${availableCategories.map((cat, idx) => {
-                  const isSel = selectedCategories.has(cat);
-                  const count = getEligibleWords(cat).length;
-                  return `
-                    <button type="button" class="cat-pill ${isSel ? "selected" : ""}" data-cat-idx="${idx}">
-                      <span>${isSel ? "✓" : "+"} ${ctx.esc(cat)}</span>
-                      <span class="cat-count">${count}</span>
-                    </button>
-                  `;
-                }).join("")}
-              </div>
-            </div>
-
-            <button type="button" id="imp-launch" class="btn-primary" ${canLaunch ? "" : "disabled"}>
-              ${nbPlayers < 2
-                ? "ATTENDS AU MOINS 2 JOUEURS POUR LANCER"
-                : (eligibleCount === 0
-                    ? "SÉLECTIONNE AU MOINS UN THÈME"
-                    : `LANCER LA MANCHE (${eligibleCount} paires dispo)`)}
-            </button>
-          ` : `
-            <div style="text-align:center; padding:28px 10px;">
-              <div style="font-size:2.4rem; margin-bottom:10px;">🕵️</div>
-              <h3>En attente de l'hôte...</h3>
-              <p class="subtitle" style="margin-top:6px;">L'hôte choisit le nombre d'Imposteurs, de Mr. White et les thèmes.</p>
-            </div>
-          `}
-        </div>
-      `;
-
-      root.querySelector("#imp-reload")?.addEventListener("click", loadSheetWords);
-      if (isHost) {
-        root.querySelector("#imp-minus")?.addEventListener("click", () => {
-          if (hostImpCount > 0 && hostImpCount + hostWhiteCount > 1) { hostImpCount--; render(); }
-        });
-        root.querySelector("#imp-plus")?.addEventListener("click", () => {
-          if (hostImpCount + hostWhiteCount < maxIntruders) { hostImpCount++; render(); }
-        });
-        root.querySelector("#white-minus")?.addEventListener("click", () => {
-          if (hostWhiteCount > 0 && hostImpCount + hostWhiteCount > 1) { hostWhiteCount--; render(); }
-        });
-        root.querySelector("#white-plus")?.addEventListener("click", () => {
-          if (hostImpCount + hostWhiteCount < maxIntruders) { hostWhiteCount++; render(); }
-        });
-        root.querySelectorAll("[data-cat-idx]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const cat = availableCategories[Number(btn.dataset.catIdx)];
-            if (selectedCategories.has(cat)) selectedCategories.delete(cat);
-            else selectedCategories.add(cat);
-            render();
-          });
-        });
-        root.querySelector("#cat-all")?.addEventListener("click", () => {
-          availableCategories.forEach((c) => selectedCategories.add(c));
-          render();
-        });
-        root.querySelector("#cat-none")?.addEventListener("click", () => {
-          selectedCategories.clear();
-          render();
-        });
-        root.querySelector("#imp-launch")?.addEventListener("click", startRound);
-      }
-      return;
-    }
-
-    const roster = state.roster || {};
-    const me = roster[ctx.myId];
-    const alivePlayers = Object.values(roster).filter((p) => p.alive);
-
-    // PHASE 2 : MOT SECRET + INDICES TOUR PAR TOUR
-    if (state.phase === "playing") {
-      const aliveOrder = (state.speakOrder || []).filter((id) => roster[id]?.alive);
-      const currentSpeakerId = aliveOrder.length > 0
-        ? aliveOrder[(state.turnCursor || 0) % aliveOrder.length]
-        : null;
-      const currentSpeaker = currentSpeakerId ? roster[currentSpeakerId] : null;
-      const isMyTurn = currentSpeakerId === ctx.myId;
-
-      let secretHTML = "";
-      if (!me) {
-        secretHTML = `<p style="color:#94a3b8;">Tu as rejoint en cours de manche (spectateur).</p>`;
-      } else if (!wordRevealed) {
-        secretHTML = `
-          <div style="font-size:1.7rem;">👁️</div>
-          <div style="font-weight:800; font-size:1.1rem; margin-top:4px;">Clique pour afficher ton mot secret</div>
-          <small style="color:#94a3b8;">Thème : ${ctx.esc(state.category)}</small>
-        `;
-      } else if (me.role === "white") {
-        secretHTML = `
-          <div style="font-size:0.8rem; letter-spacing:2px; color:#ffb703;">TON RÔLE SECRET</div>
-          <div class="secret-word secret-white">👻 TU ES MR. WHITE</div>
-          <div style="color:#cbd5e1; font-size:0.9rem;">Tu n'as aucun mot ! Lis les indices des autres pour bluffer et deviner le mot des Civils.</div>
-        `;
-      } else {
-        const myWord = me.role === "impostor" ? state.impostorWord : state.civilWord;
-        secretHTML = `
-          <div style="font-size:0.8rem; letter-spacing:2px; color:#ffb703;">TON MOT SECRET (clique pour cacher)</div>
-          <div class="secret-word">${ctx.esc(myWord)}</div>
-          <div style="color:#94a3b8; font-size:0.85rem;">Thème : <strong style="color:#f8fafc;">${ctx.esc(state.category)}</strong></div>
-        `;
-      }
-
-      const boardHTML = (state.speakOrder || []).map((pid, idx) => {
-        const p = roster[pid];
-        if (!p) return "";
-        const isSpeaking = p.alive && pid === currentSpeakerId;
-        const clues = getCluesList(state, pid);
-        const cluesHTML = clues.length > 0
-          ? clues.map((c) => `<span class="clue-tag"><small>T${c.round}</small>${ctx.esc(c.word)}</span>`).join("")
-          : `<span class="clue-empty">Aucun mot écrit pour l'instant</span>`;
-
-        const badge = !p.alive
-          ? `<span class="pb-badge pb-badge-dead">💀 Éliminé</span>`
-          : (isSpeaking ? `<span class="pb-badge pb-badge-turn">✍️ À son tour</span>` : `<span style="font-size:0.75rem;color:#64748b;">#${idx + 1}</span>`);
-
-        return `
-          <div class="player-board-card ${isSpeaking ? "active-speaker" : ""} ${p.alive ? "" : "dead"}" style="--p-color:${p.color}">
-            <div class="pb-head">
-              <div class="pb-identity">
-                ${avatarMarkup(p.avatar, p.color, 36)}
-                <span class="pb-name" style="color:${p.color};">${ctx.esc(p.name)}</span>
-              </div>
-              ${badge}
-            </div>
-            <div class="clues-list">${cluesHTML}</div>
-          </div>
-        `;
-      }).join("");
-
-      root.innerHTML = `
-        <div class="secret-card" id="imp-secret-card">${secretHTML}</div>
-
-        <div class="card imp-box">
-          <div class="turn-banner ${isMyTurn ? "my-turn" : ""}">
-            <div>
-              <span class="role-badge" style="margin-right:8px;">TOUR ${state.roundNumber || 1}</span>
-              ${currentSpeaker
-                ? (isMyTurn
-                    ? `<strong style="color:#00d4ff;">✍️ C'est à TOI d'écrire un mot !</strong>`
-                    : `En attente du mot de <strong style="color:${currentSpeaker.color};">${ctx.esc(currentSpeaker.name)}</strong>...`)
-                : "Tour terminé"}
-            </div>
-            ${isHost && currentSpeaker && !isMyTurn ? `
-              <button type="button" id="imp-skip-turn" class="btn-ghost btn-mini">⏭️ Passer son tour</button>
-            ` : ""}
-          </div>
-
-          ${isMyTurn ? `
-            <form id="imp-clue-form" class="clue-form">
-              <input
-                id="imp-clue-input"
-                type="text"
-                maxlength="32"
-                placeholder="Écris ton indice pour ce tour..."
-                value="${ctx.esc(draftClue)}"
-                autocomplete="off"
-                required
-              />
-              <button type="submit" class="btn-primary" style="padding:10px 20px;">ENVOYER</button>
-            </form>
-          ` : ""}
-
-          <div class="board-grid">${boardHTML}</div>
-
-          ${isHost ? `
-            <div class="imp-row" style="margin-top:6px;">
-              <button
-                type="button"
-                id="imp-go-vote"
-                class="btn-primary"
-                style="flex:1; ${state.completedFullRound ? "background:linear-gradient(135deg,#10b981,#00d4ff);" : ""}"
-              >
-                ${state.completedFullRound ? "🗳️ PASSER AU VOTE (tour complet effectué)" : "🗳️ PASSER AU VOTE MAINTENANT"}
-              </button>
-              <button type="button" id="imp-abort" class="btn-ghost">Changer de mot</button>
-            </div>
-          ` : `<p class="hint" style="color:#00d4ff;">Tous les mots restent affichés. L'hôte lancera le vote quand vous aurez fait assez de tours.</p>`}
-        </div>
-      `;
-
-      root.querySelector("#imp-secret-card")?.addEventListener("click", () => {
-        wordRevealed = !wordRevealed;
-        render();
-      });
-
-      const clueInput = root.querySelector("#imp-clue-input");
-      if (clueInput) {
-        clueInput.focus();
-        clueInput.setSelectionRange(clueInput.value.length, clueInput.value.length);
-        clueInput.addEventListener("input", (e) => { draftClue = e.target.value; });
-      }
-      root.querySelector("#imp-clue-form")?.addEventListener("submit", (e) => {
-        e.preventDefault();
-        submitClue(clueInput ? clueInput.value : "");
-      });
-
-      root.querySelector("#imp-skip-turn")?.addEventListener("click", skipCurrentTurn);
-      root.querySelector("#imp-go-vote")?.addEventListener("click", () => {
-        ctx.updateData("", { phase: "voting", votes: null });
-      });
-      root.querySelector("#imp-abort")?.addEventListener("click", () => {
-        ctx.setData("", { phase: "setup" });
-      });
-      return;
-    }
-
-    // PHASE 3 : VOTE SYNCHRONE
-    if (state.phase === "voting") {
-      const votes = state.votes || {};
-      const myVote = votes[ctx.myId] || null;
-      const canVote = me && me.alive;
-      const totalVotes = Object.keys(votes).filter((vid) => roster[vid]?.alive).length;
-      const allVoted = totalVotes >= alivePlayers.length;
-
-      root.innerHTML = `
-        <div class="card imp-box">
-          <div class="panel-header">
-            <h3>🗳️ Qui sort du groupe ?</h3>
-            <span class="role-badge">${totalVotes} / ${alivePlayers.length} ont voté</span>
-          </div>
-          <p class="hint">${canVote ? "Relis les indices de chacun et clique sur ton suspect." : "Tu es éliminé ou spectateur, attends le verdict."}</p>
-
-          <div class="vote-grid">
-            ${alivePlayers.map((p) => {
-              const isSelected = myVote === p.id;
-              const isSelf = p.id === ctx.myId;
-              const hasVotedTag = votes[p.id] ? "✅ a voté" : "⏳ réfléchit...";
-              const clues = getCluesList(state, p.id);
-              const cluesHTML = clues.length > 0
-                ? clues.map((c) => `<span class="clue-tag"><small>T${c.round}</small>${ctx.esc(c.word)}</span>`).join("")
-                : `<span class="clue-empty">Aucun mot</span>`;
-
-              return `
-                <button type="button" class="vote-btn ${isSelected ? "voted" : ""}" data-target="${p.id}" ${(!canVote || isSelf) ? "disabled" : ""}>
-                  <div class="pb-head" style="width:100%;">
-                    <div class="pb-identity">
-                      ${avatarMarkup(p.avatar, p.color, 34)}
-                      <span class="pb-name" style="color:${p.color};">${ctx.esc(p.name)}</span>
-                    </div>
-                    <small style="color:#94a3b8; font-weight:600;">${isSelf ? "(toi)" : hasVotedTag}</small>
-                  </div>
-                  <div class="clues-list">${cluesHTML}</div>
-                </button>
-              `;
-            }).join("")}
-          </div>
-
-          ${isHost ? `
-            <div class="imp-row" style="margin-top:6px;">
-              <button type="button" id="imp-close-vote" class="btn-primary" style="flex:1; ${allVoted ? "background:linear-gradient(135deg,#10b981,#00d4ff);" : ""}">
-                ${allVoted ? "✅ TOUT LE MONDE A VOTÉ — RÉVÉLER" : "CLÔTURER ET RÉVÉLER LES VOTES"}
-              </button>
-              <button type="button" id="imp-back-clues" class="btn-ghost">↩ Faire un tour de plus</button>
-            </div>
-          ` : ""}
-        </div>
-      `;
-
-      root.querySelectorAll(".vote-btn[data-target]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          ctx.setData(`votes/${ctx.myId}`, btn.dataset.target);
-        });
-      });
-      root.querySelector("#imp-close-vote")?.addEventListener("click", resolveVotes);
-      root.querySelector("#imp-back-clues")?.addEventListener("click", () => {
-        ctx.updateData("", { phase: "playing", votes: null });
-      });
-      return;
-    }
-
-    // PHASE 4 : TENTATIVE DE MR. WHITE
-    if (state.phase === "mr_white_guess") {
-      const whitePlayer = roster[state.guessingWhiteId];
-      const amIWhite = ctx.myId === state.guessingWhiteId;
-
-      root.innerHTML = `
-        <div class="card imp-box">
-          <div class="white-guess-box">
-            <div style="font-size:2.6rem;">👻</div>
-            <h2 style="font-size:1.6rem;">
-              <span style="color:${whitePlayer?.color || "#fff"};">${ctx.esc(whitePlayer?.name || "Un joueur")}</span> était <span style="color:#ffb703;">MR. WHITE</span> !
-            </h2>
-
-            ${amIWhite ? `
-              <p style="color:#cbd5e1;">Tu as été démasqué, mais tu as une <strong>dernière chance</strong> : trouve le mot exact des Civils pour voler la victoire (+3 pts) !</p>
-              <form id="white-guess-form" class="clue-form" style="border-color:#ffb703; background:rgba(255,183,3,0.1);">
-                <input
-                  id="white-guess-input"
-                  type="text"
-                  maxlength="40"
-                  placeholder="Tape le mot des Civils ici..."
-                  value="${ctx.esc(draftWhiteGuess)}"
-                  autocomplete="off"
-                  required
-                />
-                <button type="submit" class="btn-primary" style="padding:10px 20px;">TENTER LE HOLD-UP</button>
-              </form>
-            ` : `
-              <p style="color:#cbd5e1;">Silence radio sur Discord ! <strong>${ctx.esc(whitePlayer?.name || "Mr. White")}</strong> est en train de tenter de deviner le mot des Civils...</p>
-              ${isHost ? `
-                <button type="button" id="white-skip" class="btn-ghost btn-mini" style="align-self:center;">Forcer l'abandon (si déconnecté)</button>
-              ` : ""}
-            `}
-          </div>
-        </div>
-      `;
-
-      const wgInput = root.querySelector("#white-guess-input");
-      if (wgInput) {
-        wgInput.focus();
-        wgInput.addEventListener("input", (e) => { draftWhiteGuess = e.target.value; });
-      }
-      root.querySelector("#white-guess-form")?.addEventListener("submit", (e) => {
-        e.preventDefault();
-        submitMrWhiteGuess(wgInput ? wgInput.value : "", false);
-      });
-      root.querySelector("#white-skip")?.addEventListener("click", () => {
-        submitMrWhiteGuess("", true);
-      });
-      return;
-    }
-
-    // PHASE 5 & 6 : RÉSULTAT DU VOTE OU FIN DE MANCHE
-    if (state.phase === "vote_result" || state.phase === "ended") {
-      const elim = state.lastEliminated ? roster[state.lastEliminated] : null;
-      const votes = state.votes || {};
-      const isEnded = state.phase === "ended";
-      const mwAttempt = state.lastMrWhiteAttempt;
-
-      const roleLabel = (r) => r === "impostor" ? "🕵️ IMPOSTEUR" : (r === "white" ? "👻 MR. WHITE" : "👤 CIVIL");
-      const roleColor = (r) => r === "impostor" ? "#ff006e" : (r === "white" ? "#ffb703" : "#00d4ff");
-
-      let winTitle = "";
-      let winColor = "#10b981";
-      if (state.winner === "civils") { winTitle = "🏆 VICTOIRE DES CIVILS !"; winColor = "#10b981"; }
-      else if (state.winner === "impostors") { winTitle = "😈 VICTOIRE DES IMPOSTEURS !"; winColor = "#ff006e"; }
-      else if (state.winner === "mr_white_guess") { winTitle = "👻 HOLD-UP ! MR. WHITE A TROUVÉ LE MOT !"; winColor = "#ffb703"; }
-      else if (state.winner === "mr_white_survive") { winTitle = "👻 VICTOIRE DE MR. WHITE !"; winColor = "#ffb703"; }
-      else if (state.winner === "intruders") { winTitle = "😈 VICTOIRE DES INTRUS !"; winColor = "#fb5607"; }
-
-      const voteDetails = Object.entries(votes).map(([voterId, targetId]) => {
-        const v = roster[voterId];
-        const t = roster[targetId];
-        if (!v || !t) return "";
-        return `<li class="player-item" style="--p-color:${v.color}">
-          <span><strong>${ctx.esc(v.name)}</strong> a voté contre <strong style="color:${t.color}">${ctx.esc(t.name)}</strong></span>
-        </li>`;
-      }).join("");
-
-      const fullRolesHTML = isEnded ? Object.values(roster).map((p) => {
-        const clues = getCluesList(state, p.id).map((c) => ctx.esc(c.word)).join(", ") || "—";
-        const earned = getPointsForPlayer(state, p);
-        const ptsBadge = earned.pts > 0
-          ? `<span class="pts-earned-pill">+${earned.pts} pt${earned.pts > 1 ? "s" : ""}</span>`
-          : "";
-        return `
-          <li class="player-item" style="--p-color:${p.color}">
-            <div class="player-left">
-              ${avatarMarkup(p.avatar, p.color, 34)}
-              <div>
-                <div>${ctx.esc(p.name)} ${p.alive ? "" : "<small style='color:#94a3b8'>(éliminé)</small>"}</div>
-                <small style="color:#94a3b8; font-weight:400;">Mots : ${clues}</small>
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
-              ${ptsBadge}
-              <span style="font-weight:800; font-size:0.82rem; color:${roleColor(p.role)};">${roleLabel(p.role)}</span>
-            </div>
-          </li>`;
-      }).join("") : "";
-
-      root.innerHTML = `
-        <div class="card imp-box" style="text-align:center;">
-          ${isEnded ? `
-            <div class="badge" style="margin:0 auto;">FIN DE LA MANCHE • SCORES MIS À JOUR</div>
-            <h2 style="font-size:1.75rem; color:${winColor};">${winTitle}</h2>
-          ` : `<h2>Résultat du vote</h2>`}
-
-          <div style="padding:14px; border-radius:12px; background:rgba(255,255,255,0.05); display:flex; flex-direction:column; gap:6px;">
-            ${elim ? `
-              <p style="font-size:1.12rem;">
-                <strong style="color:${elim.color};">${ctx.esc(elim.name)}</strong> a été éliminé(e) !
-              </p>
-              <p style="font-weight:800; color:${roleColor(elim.role)};">
-                Son rôle : ${roleLabel(elim.role)}
-              </p>
-            ` : `<p style="font-size:1.1rem; color:#ffb703;">⚖️ Égalité ! Personne n'est éliminé sur ce tour.</p>`}
-
-            ${mwAttempt ? `
-              <p style="margin-top:4px; font-size:0.95rem; color:${mwAttempt.success ? "#ffb703" : "#ff7eb3"};">
-                👻 Tentative de ${ctx.esc(mwAttempt.name)} : <strong>« ${ctx.esc(mwAttempt.guess)} »</strong> → ${mwAttempt.success ? "EXACT !" : "Raté !"}
-              </p>
-            ` : ""}
-          </div>
-
-          ${isEnded ? `
-            <div style="padding:16px; border-radius:12px; border:1px solid #fb5607; background:rgba(251,86,7,0.1); display:flex; flex-direction:column; gap:6px;">
-              <div style="font-size:0.82rem; color:#94a3b8;">Thème : ${ctx.esc(state.category)}</div>
-              <div>Mot des Civils : <strong style="color:#00d4ff; font-size:1.25rem;">${ctx.esc(state.civilWord)}</strong></div>
-              <div>Mot des Imposteurs : <strong style="color:#ff006e; font-size:1.25rem;">${ctx.esc(state.impostorWord)}</strong></div>
-            </div>
-
-            <div style="text-align:left;">
-              <h4 style="color:#ffb703; margin-bottom:8px;">Révélation des rôles, indices & points :</h4>
-              <ul class="players-list">${fullRolesHTML}</ul>
-            </div>
-          ` : ""}
-
-          ${voteDetails ? `
-            <div style="text-align:left;">
-              <h4 style="color:#94a3b8; margin-bottom:8px;">Détail du dernier vote :</h4>
-              <ul class="players-list">${voteDetails}</ul>
-            </div>
-          ` : ""}
-
-          ${isHost ? (isEnded
-            ? `<button type="button" id="imp-replay" class="btn-primary">🔄 REJOUER UNE MANCHE</button>`
-            : `<button type="button" id="imp-continue" class="btn-primary">▶️ CONTINUER LA PARTIE (NOUVEAU TOUR D'INDICES)</button>`
-          ) : `<p class="hint">En attente de l'hôte...</p>`}
-        </div>
-      `;
-
-      root.querySelector("#imp-replay")?.addEventListener("click", () => {
-        ctx.setData("", { phase: "setup" });
-      });
-      root.querySelector("#imp-continue")?.addEventListener("click", () => {
-        ctx.updateData("", {
-          phase: "playing",
-          turnCursor: 0,
-          roundNumber: (state.roundNumber || 1) + 1,
-          completedFullRound: false,
-          votes: null,
-          lastEliminated: null,
-          lastMrWhiteAttempt: null
-        });
-      });
-    }
-  }
-
-  if (ctx.onPlayersChange) {
-    ctx.onPlayersChange(() => {
-      if (!latestState || !latestState.phase || latestState.phase === "setup") {
-        render();
-      }
-    });
-  }
-
-  ctx.listenData("", (data) => {
-    latestState = data;
-    if (data?.roundId && data.roundId !== currentRoundId) {
-      currentRoundId = data.roundId;
-      wordRevealed = false;
-      draftClue = "";
-      draftWhiteGuess = "";
-    }
-    if (data?.phase === "ended") {
-      maybeRecordRound(data);
-    }
-    render();
+      await onDisconnect(pRef).remove();
+      await set(pRef, myPlayerPayload);
+    } catch {}
   });
 
-  loadSheetWords();
+  scoreManager.connectRoom(roomCode);
+  elRoom.textContent = roomCode;
+  showScreen("lobby");
+
+  const notifyRoomUpdate = () => {
+    ensureValidHost();
+    renderLobby();
+    renderRoomBar();
+    playerListeners.forEach((cb) => cb(players, hostId));
+  };
+
+  roomUnsubs.push(
+    onValue(ref(db, `rooms/${roomCode}/players`), (snap) => {
+      players = snap.val() || {};
+      notifyRoomUpdate();
+    }),
+    onValue(ref(db, `rooms/${roomCode}/hostId`), (snap) => {
+      hostId = snap.val() || null;
+      hostLoaded = true;
+      notifyRoomUpdate();
+    }),
+    onValue(ref(db, `rooms/${roomCode}/activeGame`), (snap) => {
+      syncActiveGame(snap.val() || null);
+    })
+  );
 }
 
-export function unmount() {}
+async function leaveRoom() {
+  isInRoom = false;
+  unmountCurrentGame();
+  scoreManager.disconnectRoom();
+  currentGameId = null;
+  if (connectedUnsub) { connectedUnsub(); connectedUnsub = null; }
+  roomUnsubs.forEach((u) => u());
+  roomUnsubs = [];
+  if (roomCode) {
+    const playerRef = ref(db, `rooms/${roomCode}/players/${myId}`);
+    try { await onDisconnect(playerRef).cancel(); } catch {}
+    await remove(playerRef);
+  }
+  showScreen("login");
+}
+
+function ensureValidHost() {
+  if (!hostLoaded) return;
+  const list = Object.values(players).sort((a, b) => a.joinedAt - b.joinedAt);
+  if (list.length === 0) return;
+
+  if (!hostId || !players[hostId]) {
+    if (list[0].id === myId) {
+      update(ref(db, `rooms/${roomCode}`), { hostId: myId });
+    }
+  }
+}
+
+function renderRoomBar() {
+  const list = Object.values(players).sort((a, b) => a.joinedAt - b.joinedAt);
+  elGamePlayerCount.textContent = list.length;
+
+  elGameRoomPlayers.innerHTML = list.map((p) => {
+    const crown = p.id === hostId ? "👑 " : "";
+    const meTag = p.id === myId ? " <small style='color:#94a3b8'>(toi)</small>" : "";
+    const av = safeAvatar(p.avatar);
+    const avHTML = av ? `<img class="room-chip-avatar" src="${av}" alt="" />` : "";
+    return `
+      <span class="room-chip" style="--p-color:${p.color}">
+        ${avHTML}
+        <span>${crown}${esc(p.name)}${meTag}</span>
+      </span>`;
+  }).join("");
+}
+
+function renderLobby() {
+  const isHost = hostId === myId;
+  const list = Object.values(players).sort((a, b) => a.joinedAt - b.joinedAt);
+
+  elPlayerCount.textContent = list.length;
+  elHostBadge.textContent = isHost ? "👑 HÔTE" : "JOUEUR";
+  elLobbyInst.textContent = isHost
+    ? "Clique sur un jeu pour lancer la partie !"
+    : "En attente que l'hôte choisisse un jeu...";
+  btnBackLobby.classList.toggle("hidden", !isHost);
+
+  elPlayersList.innerHTML = list.map((p) => {
+    const crown = p.id === hostId ? "👑 " : "";
+    const meTag = p.id === myId ? " <small style='color:#94a3b8'>(toi)</small>" : "";
+    const passBtn = (isHost && p.id !== myId)
+      ? `<button class="btn-crown" data-pass="${p.id}">Passer 👑</button>`
+      : "";
+    const av = safeAvatar(p.avatar);
+    const avHTML = av ? `<img class="player-avatar" src="${av}" alt="" />` : "";
+    return `
+      <li class="player-item" style="--p-color:${p.color}">
+        <span class="player-left">${avHTML}<span>${crown}${esc(p.name)}${meTag}</span></span>
+        ${passBtn}
+      </li>`;
+  }).join("");
+
+  elPlayersList.querySelectorAll(".btn-crown").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      update(ref(db, `rooms/${roomCode}`), { hostId: btn.dataset.pass });
+    });
+  });
+
+  elGamesGrid.innerHTML = GAMES_CATALOG.map((g) => {
+    const cls = g.ready ? `playable ${isHost ? "host-can-click" : ""}` : "locked";
+    const tag = g.ready
+      ? `<span class="game-tag tag-ready">JOUABLE</span>`
+      : `<span class="game-tag tag-soon">BIENTÔT</span>`;
+    return `
+      <div class="game-card ${cls}" data-game="${g.id}">
+        <div class="game-icon">${g.icon}</div>
+        <div class="game-title">${g.title}</div>
+        <div class="game-desc">${g.desc}</div>
+        ${tag}
+      </div>`;
+  }).join("");
+
+  if (isHost) {
+    elGamesGrid.querySelectorAll(".game-card.playable").forEach((card) => {
+      card.addEventListener("click", () => {
+        update(ref(db, `rooms/${roomCode}`), {
+          activeGame: card.dataset.game,
+          gameData: null
+        });
+      });
+    });
+  }
+}
+
+// --- CHARGEUR DE CARTOUCHES ---
+async function syncActiveGame(targetGameId) {
+  if (targetGameId === currentGameId) return;
+
+  unmountCurrentGame();
+  currentGameId = targetGameId;
+
+  if (!targetGameId) {
+    showScreen("lobby");
+    return;
+  }
+
+  const meta = GAMES_CATALOG.find((g) => g.id === targetGameId);
+  elGameTitle.textContent = meta ? `${meta.icon} ${meta.title}` : targetGameId;
+  elGameStage.innerHTML = `<div class="card" style="text-align:center">Chargement de la cartouche...</div>`;
+  if (elGameScoresPanel) {
+    scoreManager.mountGamePanel(elGameScoresPanel, targetGameId);
+  }
+  showScreen("game");
+
+  try {
+    const cartridge = await import(`./games/${targetGameId}.js?v=${Date.now()}`);
+    activeCartridge = cartridge;
+
+    const ctx = {
+      myId,
+      myPseudo,
+      myColor,
+      myAvatar,
+      esc,
+      safeAvatar,
+      now: () => Date.now() + serverTimeOffset,
+      isHost: () => hostId === myId,
+      getPlayers: () => players,
+      onPlayersChange: (cb) => { playerListeners.push(cb); },
+      setData: (subPath, val) => set(ref(db, `rooms/${roomCode}/gameData${subPath ? "/" + subPath : ""}`), val),
+      updateData: (subPath, val) => update(ref(db, `rooms/${roomCode}/gameData${subPath ? "/" + subPath : ""}`), val),
+      listenData: (subPath, callback) => {
+        const unsub = onValue(ref(db, `rooms/${roomCode}/gameData${subPath ? "/" + subPath : ""}`), (s) => callback(s.val()));
+        gameUnsubs.push(unsub);
+        return unsub;
+      },
+      // API Scores V2 (Soirée, All-Time & Anciennes soirées)
+      recordMatch: (gameId, payload) => scoreManager.recordMatch(gameId, payload),
+      openScoresModal: (tab) => scoreManager.openModal(tab),
+      // Compatibilité descendante
+      saveRecord: (gameId, recordId, payload) => set(ref(db, `leaderboards/${gameId}/${recordId}`), payload),
+      listenRecords: (gameId, callback) => {
+        const unsub = onValue(ref(db, `leaderboards/${gameId}`), (s) => callback(s.val() || {}));
+        gameUnsubs.push(unsub);
+        return unsub;
+      }
+    };
+
+    cartridge.mount(elGameStage, ctx);
+  } catch (err) {
+    elGameStage.innerHTML = `<div class="card">Erreur de chargement du jeu : ${esc(err.message)}</div>`;
+  }
+}
+
+function unmountCurrentGame() {
+  gameUnsubs.forEach((u) => u());
+  gameUnsubs = [];
+  playerListeners = [];
+  scoreManager.unmountGamePanel();
+  if (activeCartridge && typeof activeCartridge.unmount === "function") {
+    activeCartridge.unmount();
+  }
+  activeCartridge = null;
+  elGameStage.innerHTML = "";
+}
