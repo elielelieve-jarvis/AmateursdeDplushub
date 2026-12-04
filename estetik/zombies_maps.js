@@ -37,7 +37,7 @@ export const MAPS = {
     zombieTheme: "nore",
     name: "Montagne Noire (Pic de Nore)",
     icon: "🏔️",
-    desc: "Refuge D+ et feu de camp, Passerelle de Mazamet, Croix de Prat illuminée & Tour Relais du Pic de Nore.",
+    desc: "Refuge D+ et feu de camp, vraie Passerelle de Mazamet suspendue, Croix de Prat & Tour Relais du Pic de Nore.",
     sky: 0x061224,
     fog: 0x0d213d,
     fogNear: 24,
@@ -120,6 +120,54 @@ function makeHazardTex() {
   return tex;
 }
 
+// Caillebotis acier galvanisé (tablier de la Passerelle de Mazamet)
+function makeSteelGratingTex() {
+  const c = document.createElement("canvas");
+  c.width = 128; c.height = 128;
+  const g = c.getContext("2d");
+  g.fillStyle = "#64748b";
+  g.fillRect(0, 0, 128, 128);
+  g.fillStyle = "#334155";
+  for (let x = 2; x < 128; x += 16) {
+    for (let y = 2; y < 128; y += 16) {
+      g.fillRect(x, y, 11, 11);
+    }
+  }
+  g.strokeStyle = "#cbd5e1";
+  g.lineWidth = 2;
+  for (let i = 0; i <= 128; i += 16) {
+    g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 128); g.stroke();
+    g.beginPath(); g.moveTo(0, i); g.lineTo(128, i); g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(10, 3);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Grillage latéral semi-transparent de la Passerelle de Mazamet
+function makeWireMeshTex() {
+  const c = document.createElement("canvas");
+  c.width = 128; c.height = 128;
+  const g = c.getContext("2d");
+  g.clearRect(0, 0, 128, 128);
+  g.strokeStyle = "rgba(203, 213, 225, 0.72)";
+  g.lineWidth = 2;
+  for (let i = -128; i < 256; i += 16) {
+    g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 128, 128); g.stroke();
+    g.beginPath(); g.moveTo(i + 128, 0); g.lineTo(i, 128); g.stroke();
+  }
+  g.fillStyle = "rgba(226, 232, 240, 0.9)";
+  g.fillRect(0, 0, 128, 6);
+  g.fillRect(0, 122, 128, 6);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function makeSignSprite(text, borderCol, bg = "rgba(10,14,26,0.92)", scaleX = 3.0) {
   const c = document.createElement("canvas");
   c.width = 384; c.height = 74;
@@ -156,6 +204,8 @@ export function buildZombieMap(scene, mapId) {
   const darkWoodMat = new THREE.MeshLambertMaterial({ map: makeWoodPlankTex("#6b4423", "#3d2511", 2) });
   const darkMetalMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
   const lightMetalMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+  const galvaSteelMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+  const cableMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
   const ladderRailMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b, emissive: 0x78350f, emissiveIntensity: 0.28 });
   const ladderRungMat = new THREE.MeshLambertMaterial({ color: 0xfef08a });
   const windowGlowMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
@@ -167,6 +217,7 @@ export function buildZombieMap(scene, mapId) {
   const rockMat = new THREE.MeshLambertMaterial({ color: 0x6b7280 });
   const darkRockMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
   const redPaintMat = new THREE.MeshLambertMaterial({ color: 0xb91c1c });
+  const brightRedMat = new THREE.MeshLambertMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.55 });
   const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf1f5f9 });
   const hazardMat = new THREE.MeshLambertMaterial({ map: makeHazardTex() });
   const hayMat = new THREE.MeshLambertMaterial({ color: 0xd9a036 });
@@ -221,7 +272,6 @@ export function buildZombieMap(scene, mapId) {
     return { mesh: m, col };
   }
 
-  // Clôture / rambarde aérée (on voit le paysage à travers, zéro effet "boîte fermée" !)
   function addOpenFenceZ(z, x1, x2, postMat, railMat, height = 2.6) {
     const len = x2 - x1;
     if (len < 0.3) return;
@@ -234,7 +284,6 @@ export function buildZombieMap(scene, mapId) {
     [0.55, 1.35, 2.15].forEach((ry) => {
       if (ry < height) addBox(cx, ry, z, len, 0.16, 0.16, railMat, { solid: false, raycast: false });
     });
-    // Collider propre (hauteur 3.6m pour que personne ne saute hors de la map)
     colliders.push({ minX: x1, maxX: x2, minY: 0, maxY: 3.6, minZ: z - 0.32, maxZ: z + 0.32, active: true });
   }
 
@@ -253,7 +302,6 @@ export function buildZombieMap(scene, mapId) {
     colliders.push({ minX: x - 0.32, maxX: x + 0.32, minY: 0, maxY: 3.6, minZ: z1, maxZ: z2, active: true });
   }
 
-  // Escalier large & doux (marches <= 0.28m) + 3 nœuds navNodes exacts
   function addStairsWithNav(prefix, x0, z0, y0, y1, dirX, dirZ, width, runLen, mat, botConnect = [], topConnect = []) {
     const steps = Math.max(7, Math.ceil((y1 - y0) / 0.28));
     const stepH = (y1 - y0) / steps;
@@ -279,7 +327,6 @@ export function buildZombieMap(scene, mapId) {
     pushNode(`${prefix}_top`, tx, y1, tz, [`${prefix}_mid`, ...topConnect]);
   }
 
-  // Échelle 3D interactive + 3 nœuds navNodes verticaux stricts
   function addLadderWithNav(id, x, z, minY, maxY, faceX, faceZ, topX, topZ, botConnect = [], topConnect = []) {
     const h = maxY - minY;
     const g = new THREE.Group();
@@ -308,7 +355,123 @@ export function buildZombieMap(scene, mapId) {
     pushNode(`${id}_exit`, topX, maxY, topZ, [`${id}_top`, ...topConnect]);
   }
 
-  // Obstacles naturels achetables (Barrage police / Chariot / Troncs / Rochers / Grille / Rideau de fer)
+  // Passerelle himalayenne de Mazamet (acier galvanisé, câbles courbes, suspentes, grillage & LEDs de nuit)
+  function buildPasserelleMazamet({ x1, x2, y, z, width = 3.0 }) {
+    const len = x2 - x1;
+    const cx = (x1 + x2) / 2;
+    const halfW = width / 2;
+
+    const gratingMat = new THREE.MeshLambertMaterial({ map: makeSteelGratingTex() });
+    const meshMat = new THREE.MeshBasicMaterial({
+      map: makeWireMeshTex(), transparent: true, side: THREE.DoubleSide, depthWrite: false
+    });
+    const ledMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+    // 1. Tablier caillebotis acier galvanisé (100% plat et praticable)
+    addBox(cx, y - 0.26, z, len + 0.4, 0.26, width, gratingMat);
+
+    // 2. Portiques d'ancrage en acier galvanisé aux deux extrémités (totalement dégagés au milieu)
+    const pylonH = 3.1;
+    [x1, x2].forEach((px) => {
+      [-halfW - 0.12, halfW + 0.12].forEach((dz) => {
+        addBox(px, y, z + dz, 0.34, pylonH, 0.34, galvaSteelMat, { solid: false, raycast: false });
+        // Socle béton d'ancrage
+        addBox(px, y - 0.3, z + dz, 0.56, 0.55, 0.56, rockMat, { solid: false, raycast: false });
+      });
+      // Arche haute au-dessus de l'entrée (y + pylonH)
+      addBox(px, y + pylonH - 0.18, z, 0.28, 0.24, width + 0.52, galvaSteelMat, { solid: false, raycast: false });
+    });
+
+    // 3. Gros câbles porteurs en chaînette + grillages + suspentes + LEDs des deux côtés
+    [-1, 1].forEach((side) => {
+      const zEdge = z + side * (halfW + 0.08);
+      const yTopEnd = y + pylonH - 0.22;
+      const yMidSag = y + 1.55;
+
+      // Câble porteur courbe (TubeGeometry sur QuadraticBezierCurve3)
+      const curve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(x1, yTopEnd, zEdge),
+        new THREE.Vector3(cx, yMidSag, zEdge),
+        new THREE.Vector3(x2, yTopEnd, zEdge)
+      );
+      const mainCable = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, 0.065, 6, false), cableMat);
+      scene.add(mainCable);
+
+      // Haubans d'ancrage inclinés qui partent derrière chaque portique
+      const anchorL = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(x1, yTopEnd, zEdge),
+        new THREE.Vector3(x1 - 1.1, y + 1.4, zEdge),
+        new THREE.Vector3(x1 - 2.0, y, zEdge)
+      );
+      const anchorR = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(x2, yTopEnd, zEdge),
+        new THREE.Vector3(x2 + 1.1, y + 1.4, zEdge),
+        new THREE.Vector3(x2 + 2.0, y, zEdge)
+      );
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(anchorL, 6, 0.05, 5, false), cableMat));
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(anchorR, 6, 0.05, 5, false), cableMat));
+
+      // Câble au vent stabilisateur sous le tablier (signature technique de la Passerelle de Mazamet !)
+      const windCurve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(x1, y - 0.35, zEdge),
+        new THREE.Vector3(cx, y - 1.55, zEdge + side * 0.95),
+        new THREE.Vector3(x2, y - 0.35, zEdge)
+      );
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(windCurve, 14, 0.045, 5, false), cableMat));
+
+      // Grillage de protection semi-transparent (1.32m de haut)
+      const fencePlane = new THREE.Mesh(new THREE.PlaneGeometry(len, 1.32), meshMat);
+      fencePlane.position.set(cx, y + 0.66, zEdge);
+      scene.add(fencePlane);
+
+      // Main courante acier + fine rampe LED lumineuse
+      addBox(cx, y + 1.30, zEdge, len, 0.08, 0.10, galvaSteelMat, { solid: false, raycast: false });
+      const ledStrip = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 0.06), ledMat);
+      ledStrip.position.set(cx, y + 1.24, zEdge - side * 0.05);
+      scene.add(ledStrip);
+
+      // Garde-corps physique léger (empêche de glisser par erreur, mais sautable avec Espace si besoin)
+      colliders.push({
+        minX: x1 + 0.1, maxX: x2 - 0.1, minY: y, maxY: y + 1.05,
+        minZ: zEdge - 0.09, maxZ: zEdge + 0.09, active: true, playerOnly: true
+      });
+    });
+
+    // 4. Cadres / suspentes métalliques réguliers + traverses sous le tablier
+    const frameCount = 7;
+    for (let i = 1; i <= frameCount; i++) {
+      const t = i / (frameCount + 1);
+      const fx = x1 + len * t;
+      // Hauteur exacte sur la parabole de Bézier : (1-t)²*y0 + 2(1-t)t*ym + t²*y0
+      const yEnd = y + pylonH - 0.22;
+      const yMid = y + 1.55;
+      const cableY = (1 - t) * (1 - t) * yEnd + 2 * (1 - t) * t * yMid + t * t * yEnd;
+      const rodH = Math.max(1.32, cableY - y);
+
+      [-1, 1].forEach((side) => {
+        const zEdge = z + side * (halfW + 0.08);
+        addBox(fx, y, zEdge, 0.08, rodH, 0.08, galvaSteelMat, { solid: false, raycast: false });
+      });
+      // Traverse acier sous le tablier
+      addBox(fx, y - 0.36, z, 0.14, 0.12, width + 0.35, galvaSteelMat, { solid: false, raycast: false });
+    }
+
+    // Animation nocturne douce des LEDs de la Passerelle de Mazamet
+    let ledT = 0;
+    const ledPalette = [new THREE.Color(0x38bdf8), new THREE.Color(0x60a5fa), new THREE.Color(0xc084fc), new THREE.Color(0xf43f5e)];
+    animatedProps.push((dt) => {
+      ledT += dt * 0.45;
+      const idx = Math.floor(ledT) % ledPalette.length;
+      const next = (idx + 1) % ledPalette.length;
+      const frac = ledT - Math.floor(ledT);
+      ledMat.color.copy(ledPalette[idx]).lerp(ledPalette[next], frac);
+    });
+
+    const passSign = makeSignSprite("🌉 PASSERELLE DE MAZAMET", "#38bdf8", "rgba(8,20,38,0.92)", 3.7);
+    passSign.position.set(cx, y + 3.45, z);
+    scene.add(passSign);
+  }
+
   function addNaturalDoor({ id, name, cost, x, z, w, d, zone, style }) {
     const grp = new THREE.Group();
     const isWideX = w >= d;
@@ -323,7 +486,6 @@ export function buildZombieMap(scene, mapId) {
     };
 
     if (style === "police") {
-      // Barrage de police urbain : blocs béton + barrières rayées + gyrophare clignotant !
       [-1.7, 0, 1.7].forEach((off) => {
         const px = isWideX ? x + off : x;
         const pz = isWideX ? z : z + off;
@@ -338,14 +500,12 @@ export function buildZombieMap(scene, mapId) {
         siren.material.color.setHex(Math.sin(st) > 0 ? 0xff2244 : 0x3b82f6);
       });
     } else if (style === "shutter") {
-      // Rideau de fer industriel rayé
       addPart(new THREE.BoxGeometry(w, 3.1, d), darkMetalMat, x, 1.55, z);
       for (let py = 0.45; py < 2.9; py += 0.52) {
         addPart(new THREE.BoxGeometry(w + 0.08, 0.14, d + 0.08), lightMetalMat, x, py, z);
       }
       addPart(new THREE.BoxGeometry(w + 0.12, 0.32, d + 0.12), hazardMat, x, 0.22, z);
     } else if (style === "gate") {
-      // Grille métallique cadenassée
       const posts = 6;
       for (let i = 0; i < posts; i++) {
         const off = -span / 2 + 0.35 + (i / (posts - 1)) * (span - 0.7);
@@ -354,23 +514,19 @@ export function buildZombieMap(scene, mapId) {
       addPart(new THREE.BoxGeometry(isWideX ? span : 0.18, 0.2, isWideX ? 0.18 : span), hazardMat, x, 1.45, z);
       addPart(new THREE.BoxGeometry(isWideX ? span : 0.16, 0.16, isWideX ? 0.16 : span), darkMetalMat, x, 2.55, z);
     } else if (style === "barn_doors") {
-      // Doubles portes de grange rouge avec croix blanches
       addPart(new THREE.BoxGeometry(w, 3.2, d), redPaintMat, x, 1.6, z);
       addPart(new THREE.BoxGeometry(w + 0.12, 0.24, d + 0.12), whiteMat, x, 1.6, z);
       addPart(new THREE.BoxGeometry(isWideX ? 0.28 : w + 0.14, 3.2, isWideX ? d + 0.14 : 0.28), darkWoodMat, x, 1.6, z);
     } else if (style === "cart") {
-      // Chariot fermier renversé + bottes de foin
       addPart(new THREE.BoxGeometry(isWideX ? 2.6 : 1.3, 1.0, isWideX ? 1.3 : 2.6), darkWoodMat, x, 0.75, z, 0, 0.18, 0.25);
       addPart(new THREE.CylinderGeometry(0.65, 0.65, 0.18, 12), plankMat, x, 1.25, z + (isWideX ? 0.5 : 1.1), Math.PI / 2, 0, 0);
       addPart(new THREE.BoxGeometry(1.5, 1.2, 1.4), hayMat, isWideX ? x - 1.9 : x, 0.6, isWideX ? z : z - 1.8);
       addPart(new THREE.BoxGeometry(1.5, 1.3, 1.4), hayMat, isWideX ? x + 1.9 : x, 0.65, isWideX ? z : z + 1.8);
     } else if (style === "logs") {
-      // Gros troncs de sapins tombés en travers du sentier !
       addPart(new THREE.CylinderGeometry(0.45, 0.52, span + 0.6, 8), trunkMat, x, 0.45, z, isWideX ? 0 : Math.PI / 2, 0.06, isWideX ? Math.PI / 2 : 0);
       addPart(new THREE.CylinderGeometry(0.42, 0.48, span + 0.4, 8), darkWoodMat, x, 1.22, z + (isWideX ? 0.25 : 0), isWideX ? 0 : Math.PI / 2, -0.08, isWideX ? Math.PI / 2 : 0);
       addPart(new THREE.DodecahedronGeometry(0.85, 0), leafSnow, isWideX ? x - 1.6 : x, 1.65, isWideX ? z : z - 1.5);
     } else if (style === "rocks") {
-      // Éboulement de rochers enneigés !
       [-1.8, -0.5, 0.7, 1.9].forEach((off, idx) => {
         const r = 1.05 + (idx % 2) * 0.35;
         const px = isWideX ? x + off : x + (idx % 2 === 0 ? -0.25 : 0.25);
@@ -379,7 +535,6 @@ export function buildZombieMap(scene, mapId) {
         addPart(new THREE.DodecahedronGeometry(r * 0.6, 0), leafSnow, px, r * 1.25, pz);
       });
     } else {
-      // Barrière forestière ONF rouge & blanche
       addPart(new THREE.BoxGeometry(0.35, 1.5, 0.35), darkMetalMat, isWideX ? x - span / 2 + 0.3 : x, 0.75, isWideX ? z : z - span / 2 + 0.3);
       addPart(new THREE.BoxGeometry(0.35, 1.5, 0.35), darkMetalMat, isWideX ? x + span / 2 - 0.3 : x, 0.75, isWideX ? z : z + span / 2 - 0.3);
       addPart(new THREE.BoxGeometry(isWideX ? span : 0.24, 0.32, isWideX ? 0.24 : span), hazardMat, x, 1.25, z);
@@ -407,13 +562,11 @@ export function buildZombieMap(scene, mapId) {
     });
   }
 
-  // Barricade à 5 planches donnant sur l'extérieur (spawn hors-map)
   function addBarricade(id, x, z, axis, inwardSign, zone, entryNodeId, frameMat) {
     const openW = 2.8;
     const grp = new THREE.Group();
     const isZWall = axis === "z";
 
-    // Poteaux latéraux + muret bas 0.85m
     if (isZWall) {
       addBox(x, 0, z, openW, 0.85, 0.65, frameMat);
       addBox(x - openW / 2 - 0.18, 0, z, 0.36, 2.85, 0.72, frameMat);
@@ -573,51 +726,35 @@ export function buildZombieMap(scene, mapId) {
     colliders.push({ minX: x - hw, maxX: x + hw, minY: 0, maxY: 1.7, minZ: z - hd, maxZ: z + hd, active: true });
   }
 
-  // Bâtiment de départ spacieux (portes 3.4m, couloirs 2.5m partout, balcon large, toit à l'échelle)
   function buildHeroStartBuilding({ wallMat, floorMat, roofMat, railMat, stairMat, signLabel, signCol, signBg, pitchedRoof = false }) {
-    // RDC (X: -12..-2, Z: -1..8) -> 10m x 9m très spacieux !
-    // Mur Sud (z = 8) avec porte de 3.4m (X: -8.7..-5.3)
     addBox(-10.35, 0, 8, 3.3, 3.5, 0.45, wallMat);
     addBox(-3.65, 0, 8, 3.3, 3.5, 0.45, wallMat);
     addBox(-7.0, 2.75, 8, 3.4, 0.75, 0.45, wallMat);
-    // Mur Nord (z = -1) plein
     addBox(-7.0, 0, -1, 10.0, 3.5, 0.45, wallMat);
-    // Mur Ouest (x = -12) plein
     addBox(-12.0, 0, 3.5, 0.45, 3.5, 9.0, wallMat);
-    // Mur Est (x = -2) avec porte de 3.4m (Z: 1.8..5.2)
     addBox(-2.0, 0, 0.4, 0.45, 3.5, 2.8, wallMat);
     addBox(-2.0, 0, 6.6, 0.45, 3.5, 2.8, wallMat);
     addBox(-2.0, 2.75, 3.5, 0.45, 0.75, 3.4, wallMat);
 
-    // Fenêtres lumineuses sur façade Est & Sud
     addBox(-1.74, 1.5, 6.6, 0.08, 1.1, 1.4, windowGlowMat, { solid: false, raycast: false });
     addBox(-3.6, 1.5, 8.26, 1.4, 1.1, 0.08, windowGlowMat, { solid: false, raycast: false });
 
-    // Grand 1er étage / balcon (y = 3.65, X: -12.3..-1.2, Z: -1.8..9.2)
     addBox(-6.75, 3.30, 3.7, 11.1, 0.35, 11.0, floorMat);
-    // Palier haut d'escalier Ouest (X: -15.0..-12.2, Z: -1.8..0.8) -> 100% OUVERT vers le balcon !
     addBox(-13.6, 3.30, -0.5, 2.8, 0.35, 2.6, floorMat);
 
-    // Garde-corps dégagés (ouverture 2.6m pour l'escalier + côté Est-Sud ouvert pour sauter)
-    addBox(-12.2, 3.65, 5.0, 0.20, 0.90, 8.4, railMat);  // Ouest uniquement Z = 0.8..9.2
-    addBox(-8.1, 3.65, -1.7, 13.8, 0.90, 0.20, railMat); // Nord complet
-    addBox(-14.9, 3.65, -0.5, 0.20, 0.90, 2.5, railMat); // Bord Ouest du palier
-    addBox(-8.8, 3.65, 9.1, 6.8, 0.90, 0.20, railMat);   // Sud (ouvert de X = -5.4..-1.2 pour sauter !)
+    addBox(-12.2, 3.65, 5.0, 0.20, 0.90, 8.4, railMat);
+    addBox(-8.1, 3.65, -1.7, 13.8, 0.90, 0.20, railMat);
+    addBox(-14.9, 3.65, -0.5, 0.20, 0.90, 2.5, railMat);
+    addBox(-8.8, 3.65, 9.1, 6.8, 0.90, 0.20, railMat);
 
-    // Pièce haute (X: -9.5..-4.5, Z: 0.6..5.6) -> laisse >= 2.4m de balcon tout autour !
     addBox(-7.0, 3.65, 3.1, 5.0, 2.85, 5.0, wallMat);
-    addBox(-7.0, 6.50, 3.1, 5.8, 0.30, 5.8, roofMat); // Toit walkable y = 6.80
-    if (pitchedRoof) {
-      addBox(-7.0, 6.80, 0.4, 5.6, 0.55, 0.22, railMat);
-    } else {
-      addBox(-7.0, 6.80, 0.3, 5.6, 0.60, 0.22, railMat);
-    }
+    addBox(-7.0, 6.50, 3.1, 5.8, 0.30, 5.8, roofMat);
+    addBox(-7.0, 6.80, pitchedRoof ? 0.4 : 0.3, 5.6, pitchedRoof ? 0.55 : 0.60, 0.22, railMat);
 
     const sp = makeSignSprite(signLabel, signCol, signBg, 3.8);
     sp.position.set(-7.0, 7.9, 6.1);
     scene.add(sp);
 
-    // NavNodes spacieux
     pushNode("b1_in", -7.0, 0, 3.5, []);
     pushNode("b1_door_s", -7.0, 0, 9.5, ["b1_in", "s_sw", "s_center"]);
     pushNode("b1_door_e", 0.2, 0, 3.5, ["b1_in", "s_center", "s_n_gate"]);
@@ -628,13 +765,11 @@ export function buildZombieMap(scene, mapId) {
     pushNode("b1_balc_ne", -2.8, 3.65, 3.1, ["b1_balc_se"]);
     pushNode("b1_roof", -7.0, 6.80, 3.1, []);
 
-    // Escalier extérieur Ouest large (2.6m)
     addStairsWithNav("st_b1", -13.6, 7.8, 0, 3.65, 0, -1, 2.6, 7.0, stairMat, ["s_w_gate", "s_sw"], ["b1_balc_nw"]);
-    // Échelle Est vers le toit
     addLadderWithNav("lad_b1", -4.42, 3.1, 3.65, 6.80, 1, 0, -5.8, 3.1, ["b1_balc_ne", "b1_balc_se"], ["b1_roof"]);
   }
 
-  // --- NŒUDS DE NAVIGATION AU SOL (COULOIRS ULTRA-LARGES >= 4m PARTOUT) ---
+  // --- NŒUDS DE NAVIGATION AU SOL ---
   pushNode("s_center", 4.5, 0, 10.5, []);
   pushNode("s_sw", -10.0, 0, 16.5, ["s_center"]);
   pushNode("s_se", 10.0, 0, 16.5, ["s_center", "s_sw"]);
@@ -642,19 +777,16 @@ export function buildZombieMap(scene, mapId) {
   pushNode("s_w_gate", -13.5, 0, 12.0, ["s_sw"]);
   pushNode("s_e_gate", 12.5, 0, 6.0, ["s_center", "s_se"]);
 
-  // Aile Nord
   pushNode("n_gate", 1.0, 0, -8.5, []);
   pushNode("n_mid", 0.5, 0, -15.5, ["n_gate"]);
   pushNode("n_nw", -10.0, 0, -21.5, ["n_mid"]);
   pushNode("n_ne", 10.0, 0, -21.5, ["n_mid", "n_gate"]);
 
-  // Aile Ouest
   pushNode("w_gate", -18.5, 0, 12.0, []);
   pushNode("w_mid", -27.5, 0, 6.0, ["w_gate"]);
   pushNode("w_s", -22.5, 0, 16.0, ["w_gate", "w_mid"]);
   pushNode("w_n", -18.5, 0, 4.5, ["w_gate", "w_mid"]);
 
-  // Aile Est
   pushNode("e_gate", 17.5, 0, 6.0, []);
   pushNode("e_mid", 27.5, 0, 6.0, ["e_gate"]);
   pushNode("e_s", 22.0, 0, 15.0, ["e_gate", "e_mid"]);
@@ -669,44 +801,33 @@ export function buildZombieMap(scene, mapId) {
     { id: "bar_6", x: 30,  z: 6,   axis: "x", inwardSign: -1, zone: "est",   entryNodeId: "e_mid" }
   ];
 
-  // Construit l'enceinte extérieure organique (clôtures aérées ou façades selon la map) + 6 barricades + 3 obstacles naturels
   function buildOrganicPerimeter({ useOpenFences, wallMat, postMat, railMat, barFrameMat, doors }) {
     const segZ = (z, x1, x2) => useOpenFences ? addOpenFenceZ(z, x1, x2, postMat, railMat) : addBox((x1 + x2) / 2, 0, z, x2 - x1, 3.8, 0.65, wallMat);
     const segX = (x, z1, z2) => useOpenFences ? addOpenFenceX(x, z1, z2, postMat, railMat) : addBox(x, 0, (z1 + z2) / 2, 0.65, 3.8, z2 - z1, wallMat);
 
-    // Sud (z = 20, X: -30..30) avec barricades x=-10 et x=10
     segZ(20, -30, -11.4);
     segZ(20, -8.6, 8.6);
     segZ(20, 11.4, 30);
 
-    // Nord aile Nord (z = -24, X: -18..18) avec barricades x=-10 et x=10
     segZ(-24, -18, -11.4);
     segZ(-24, -8.6, 8.6);
     segZ(-24, 11.4, 18);
     segX(-18, -24, -8);
     segX(18, -24, -10);
 
-    // Fond Nord des ailes Ouest & Est
     segZ(-8, -30, -18);
     segZ(-10, 18, 30);
 
-    // Ouest (x = -30, Z: -8..20) avec barricade z=6
     segX(-30, -8, 4.6);
     segX(-30, 7.4, 20);
-
-    // Est (x = 30, Z: -10..20) avec barricade z=6
     segX(30, -10, 4.6);
     segX(30, 7.4, 20);
 
-    // Séparations internes naturelles (avec passages GÉANTS de 6m pour chaque porte !)
-    // Nord (z = -6, passage X: -2..4)
     segZ(-6, -18, -2);
     segZ(-6, 4, 15);
     segZ(-6, 15, 18);
-    // Ouest (x = -16, passage Z: 9..15)
     segX(-16, -8, 9);
     segX(-16, 15, 20);
-    // Est (x = 15, passage Z: 3..9)
     segX(15, -10, 3);
     segX(15, 9, 20);
 
@@ -728,19 +849,16 @@ export function buildZombieMap(scene, mapId) {
     const cafeWallMat = new THREE.MeshLambertMaterial({ map: makeBrickTex("#3e4c61", "#252f3d", 3, 2) });
     const roofMat = new THREE.MeshLambertMaterial({ color: 0x2c3645 });
 
-    // Grand sol urbain qui s'étend jusqu'au brouillard
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), asphaltMat);
     ground.rotation.x = -Math.PI / 2;
     scene.add(ground); worldMeshes.push(ground);
 
-    // Marquages routiers (avenue Nord-Sud + avenue Est-Ouest)
     for (let z = -22; z <= 18; z += 4.5) {
       addBox(1.0, 0.01, z, 0.25, 0.02, 2.2, whiteMat, { solid: false, raycast: false });
     }
     for (let x = -26; x <= 26; x += 4.5) {
       addBox(x, 0.01, 12.0, 2.2, 0.02, 0.25, whiteMat, { solid: false, raycast: false });
     }
-    // Trottoir autour du Café-Tabac
     addBox(-7.0, 0.01, 3.5, 13.5, 0.06, 12.5, sidewalkMat, { solid: false, raycast: false });
 
     buildOrganicPerimeter({
@@ -750,31 +868,27 @@ export function buildZombieMap(scene, mapId) {
       railMat: lightMetalMat,
       barFrameMat: concreteMat,
       doors: [
-        { id: "door_n", name: "Barrage Avenue Nord", cost: 750,  x: 1,   z: -6, w: 6.0, d: 1.0, zone: "nord",  style: "police" },
-        { id: "door_w", name: "Station-Service",     cost: 1000, x: -16, z: 12, w: 0.9, d: 6.0, zone: "ouest", style: "gate" },
-        { id: "door_e", name: "Entrepôt Pack-a-Punch",cost: 1500,x: 15,  z: 6,  w: 0.9, d: 6.0, zone: "est",   style: "shutter" }
+        { id: "door_n", name: "Barrage Avenue Nord",  cost: 750,  x: 1,   z: -6, w: 6.0, d: 1.0, zone: "nord",  style: "police" },
+        { id: "door_w", name: "Station-Service",      cost: 1000, x: -16, z: 12, w: 0.9, d: 6.0, zone: "ouest", style: "gate" },
+        { id: "door_e", name: "Entrepôt Pack-a-Punch",cost: 1500, x: 15,  z: 6,  w: 0.9, d: 6.0, zone: "est",   style: "shutter" }
       ]
     });
 
-    // BÂTIMENT 1 : CAFÉ-TABAC D+
     buildHeroStartBuilding({
       wallMat: cafeWallMat, floorMat: roofMat, roofMat, railMat: darkMetalMat, stairMat: concreteMat,
       signLabel: "☕ CAFÉ-TABAC D+", signCol: "#f97316", signBg: "rgba(30,12,8,0.92)"
     });
-    addBox(-9.5, 0, 0.4, 3.6, 1.05, 0.85, plankMat); // Comptoir intérieur
-    addCar(8.0, 2.5, 0.12, 0x1d4ed8); // Voiture de police garée
+    addBox(-9.5, 0, 0.4, 3.6, 1.05, 0.85, plankMat);
+    addCar(8.0, 2.5, 0.12, 0x1d4ed8);
 
-    // AVENUE NORD : IMMEUBLE EN BRIQUES + PASSERELLE DE CHANTIER + BALCON EST
     addBox(-10.0, 0, -19.0, 8.0, 3.5, 0.45, brickMat);
     addBox(-14.0, 0, -15.0, 0.45, 3.5, 8.0, brickMat);
     addBox(-6.0, 0, -15.0, 0.45, 3.5, 8.0, brickMat);
     addBox(-12.75, 0, -11.0, 2.5, 3.5, 0.45, brickMat);
     addBox(-7.25, 0, -11.0, 2.5, 3.5, 0.45, brickMat);
     addBox(-10.0, 2.75, -11.0, 3.0, 0.75, 0.45, brickMat);
-    addBox(-10.0, 3.30, -15.0, 8.4, 0.35, 8.4, roofMat); // Toit Ouest y = 3.65
-    // Passerelle en acier au-dessus de l'avenue (Z = -16, X: -5.8..6.2)
+    addBox(-10.0, 3.30, -15.0, 8.4, 0.35, 8.4, roofMat);
     addBox(0.2, 3.35, -16.0, 12.2, 0.30, 3.0, lightMetalMat);
-    // Plateforme balcon Est (X: 6.2..13.0, Z: -19..-12, y = 3.65)
     addBox(9.6, 0, -15.5, 6.8, 3.65, 7.0, brickMat);
     addBox(9.6, 3.65, -18.9, 6.6, 0.85, 0.20, darkMetalMat);
 
@@ -786,9 +900,8 @@ export function buildZombieMap(scene, mapId) {
     addStairsWithNav("st_u_imm", -4.4, -10.2, 0, 3.65, 0, -1, 2.4, 6.4, concreteMat, ["n_gate", "n_mid"], ["u_imm_top"]);
     addLadderWithNav("lad_u_east", 9.6, -11.92, 0, 3.65, 0, 1, 9.6, -13.6, ["n_mid", "n_gate"], ["u_balc_e"]);
 
-    // STATION-SERVICE OUEST (bien reculée à Z=-6..3 pour 100% d'espace devant bar_5 à z=6 !)
     addBox(-22.5, 0, -5.5, 7.6, 3.5, 3.6, cafeWallMat);
-    addBox(-22.5, 3.50, -1.0, 8.6, 0.35, 10.6, redPaintMat); // Auvent y = 3.85
+    addBox(-22.5, 3.50, -1.0, 8.6, 0.35, 10.6, redPaintMat);
     addBox(-26.2, 0, 3.6, 0.45, 3.5, 0.45, whiteMat);
     addBox(-18.8, 0, 3.6, 0.45, 3.5, 0.45, whiteMat);
     addBox(-22.5, 0, 0.5, 1.2, 1.65, 0.8, redPaintMat);
@@ -797,11 +910,10 @@ export function buildZombieMap(scene, mapId) {
     addStairsWithNav("st_u_gas", -19.8, 11.4, 0, 3.85, 0, -1, 2.4, 6.8, concreteMat, ["w_gate", "w_s"], ["u_gas_roof"]);
     addLadderWithNav("lad_u_gas", -18.12, -0.5, 0, 3.85, 1, 0, -19.6, -0.5, ["w_n", "w_gate"], ["u_gas_roof"]);
 
-    // ENTREPÔT / GARAGE EST (X: 18..25.6, Z: -8..2 -> 4.4m de voie libre devant bar_6 !)
     addBox(21.8, 0, -8.0, 7.6, 3.5, 0.45, concreteMat);
     addBox(25.5, 0, -3.0, 0.45, 3.5, 10.0, concreteMat);
     addBox(21.8, 0, 2.0, 7.6, 3.5, 0.45, concreteMat);
-    addBox(21.8, 3.30, -3.0, 8.0, 0.35, 10.4, roofMat); // Toit y = 3.65
+    addBox(21.8, 3.30, -3.0, 8.0, 0.35, 10.4, roofMat);
     addCar(21.5, 15.6, Math.PI / 2, 0xd97706);
 
     pushNode("u_gar_in", 21.5, 0, -3.0, ["e_gate", "e_mid"]);
@@ -809,7 +921,6 @@ export function buildZombieMap(scene, mapId) {
     addStairsWithNav("st_u_gar", 19.6, 9.2, 0, 3.65, 0, -1, 2.5, 7.0, concreteMat, ["e_gate", "e_s"], ["u_gar_top"]);
     addLadderWithNav("lad_u_gar", 24.0, 2.28, 0, 3.65, 0, 1, 24.0, 0.6, ["e_mid", "e_gate"], ["u_gar_top"]);
 
-    // HORIZON URBAIN : 14 grands immeubles de nuit avec fenêtres allumées tout autour !
     const skylineMat = new THREE.MeshLambertMaterial({ color: 0x151c2c });
     const skylineSpots = [
       [-48, -32, 12, 26, 12], [-30, -44, 14, 34, 10], [-10, -46, 12, 28, 12], [12, -46, 15, 38, 12],
@@ -834,7 +945,6 @@ export function buildZombieMap(scene, mapId) {
     addLamp(-22, 5.6, 11, 0xfef08a, 28, 32);
     addLamp(22, 5.6, 10, 0xfde68a, 28, 32);
 
-    // 8 Stations
     addStation({ id: "revive",  type: "perk", perk: "revive",  name: "Quick Revive",        cost: 500,  x: -10.5,y: 0,    z: 6.2,   color: "#38bdf8", icon: "💙" });
     addStation({ id: "box",     type: "box",                   name: "Boîte Mystère",       cost: 950,  x: 11.5, y: 0,    z: 14.5,  color: "#facc15", icon: "🎁" });
     addStation({ id: "jugg",    type: "perk", perk: "jugg",    name: "Mastodonte (250 HP)", cost: 2500, x: 10.0, y: 3.65, z: -17.2, color: "#ef4444", icon: "❤️" });
@@ -855,7 +965,6 @@ export function buildZombieMap(scene, mapId) {
     const houseStoneMat = new THREE.MeshLambertMaterial({ map: makeBrickTex("#a3a8b0", "#6f7580", 3, 2) });
     const tileRoofMat = new THREE.MeshLambertMaterial({ color: 0x7c2d12 });
 
-    // Campagne infinie + grande cour en terre battue au centre
     const outerGround = new THREE.Mesh(new THREE.PlaneGeometry(190, 190), fieldGrassMat);
     outerGround.rotation.x = -Math.PI / 2;
     scene.add(outerGround); worldMeshes.push(outerGround);
@@ -877,33 +986,28 @@ export function buildZombieMap(scene, mapId) {
       ]
     });
 
-    // BÂTIMENT 1 : MAISON DU FERMIER
     buildHeroStartBuilding({
       wallMat: houseStoneMat, floorMat: plankMat, roofMat: tileRoofMat, railMat: darkWoodMat, stairMat: plankMat,
       signLabel: "🚜 MAISON DE LA FERME", signCol: "#f59e0b", signBg: "rgba(35,20,8,0.92)", pitchedRoof: true
     });
 
-    // Puits en pierre rustique au milieu de la cour (super pratique pour tourner autour !)
     const well = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.15, 1.05, 10), houseStoneMat);
     well.position.set(5.5, 0.52, 8.5); scene.add(well); worldMeshes.push(well);
     addBox(4.6, 0, 8.5, 0.18, 2.5, 0.18, darkWoodMat, { solid: false, raycast: false });
     addBox(6.4, 0, 8.5, 0.18, 2.5, 0.18, darkWoodMat, { solid: false, raycast: false });
     addBox(5.5, 2.4, 8.5, 2.4, 0.32, 1.6, tileRoofMat, { solid: false, raycast: false });
     colliders.push({ minX: 4.3, maxX: 6.7, minY: 0, maxY: 1.5, minZ: 7.3, maxZ: 9.7, active: true });
-
-    // Bottes de foin dans la cour
     addBox(10.5, 0, 0.5, 2.2, 1.35, 1.6, hayMat);
 
-    // NORD : GRANDE GRANGE ROUGE À FENIL (Z: -19..-11, allée centrale 8m wide + passerelle fenil !)
     addBox(-10.0, 0, -19.0, 8.2, 3.5, 0.45, barnRedMat);
     addBox(-14.0, 0, -15.0, 0.45, 3.5, 8.2, barnRedMat);
     addBox(-6.0, 0, -15.0, 0.45, 3.5, 8.2, barnRedMat);
     addBox(-12.75, 0, -11.0, 2.5, 3.5, 0.45, barnRedMat);
     addBox(-7.25, 0, -11.0, 2.5, 3.5, 0.45, barnRedMat);
     addBox(-10.0, 2.75, -11.0, 3.0, 0.75, 0.45, barnRedMat);
-    addBox(-10.0, 3.30, -15.0, 8.6, 0.35, 8.6, plankMat); // Fenil Ouest y = 3.65
-    addBox(0.2, 3.35, -16.0, 12.2, 0.30, 3.0, plankMat);  // Passerelle en bois du fenil !
-    addBox(9.6, 0, -15.5, 6.8, 3.65, 7.0, barnRedMat);    // Fenil Est
+    addBox(-10.0, 3.30, -15.0, 8.6, 0.35, 8.6, plankMat);
+    addBox(0.2, 3.35, -16.0, 12.2, 0.30, 3.0, plankMat);
+    addBox(9.6, 0, -15.5, 6.8, 3.65, 7.0, barnRedMat);
     addBox(9.6, 3.65, -18.9, 6.6, 0.85, 0.20, whiteMat);
 
     pushNode("f_barn_door", -10.0, 0, -9.6, ["n_gate", "n_mid"]);
@@ -914,9 +1018,8 @@ export function buildZombieMap(scene, mapId) {
     addStairsWithNav("st_f_barn", -4.4, -10.2, 0, 3.65, 0, -1, 2.4, 6.4, plankMat, ["n_gate", "n_mid"], ["f_barn_top"]);
     addLadderWithNav("lad_f_east", 9.6, -11.92, 0, 3.65, 0, 1, 9.6, -13.6, ["n_mid", "n_gate"], ["f_loft_e"]);
 
-    // OUEST : VERGER & MOULIN À VENT ANIMÉ (Z: -6..3 -> 100% libre devant bar_5 à z=6 !)
     addBox(-23.0, 0, -5.2, 4.6, 8.2, 4.6, houseStoneMat);
-    addBox(-22.5, 3.50, -0.5, 7.2, 0.35, 5.6, plankMat); // Terrasse moulin y = 3.85
+    addBox(-22.5, 3.50, -0.5, 7.2, 0.35, 5.6, plankMat);
     const blades = new THREE.Group();
     blades.position.set(-23.0, 6.8, -2.75);
     for (let i = 0; i < 4; i++) {
@@ -934,12 +1037,10 @@ export function buildZombieMap(scene, mapId) {
     addStairsWithNav("st_f_mill", -20.0, 9.6, 0, 3.85, 0, -1, 2.4, 7.0, plankMat, ["w_gate", "w_s"], ["f_mill_top"]);
     addLadderWithNav("lad_f_mill", -18.82, -0.5, 0, 3.85, 1, 0, -20.2, -0.5, ["w_n", "w_gate"], ["f_mill_top"]);
 
-    // EST : HANGAR, TRACTEUR ROUGE & SILO PACK-A-PUNCH
     addCar(21.5, 15.6, 0.35, 0xdc2626);
     const silo = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 12, 16), lightMetalMat);
     silo.position.set(27.2, 6.0, -7.2); scene.add(silo); worldMeshes.push(silo);
     colliders.push({ minX: 25.1, maxX: 29.3, minY: 0, maxY: 12, minZ: -9.3, maxZ: -5.1, active: true });
-    // Hangar ouvert walkable (X: 18..25, Z: -7.5..2.0)
     addBox(21.5, 3.30, -2.7, 7.2, 0.35, 9.6, tileRoofMat);
     addBox(18.2, 0, -7.1, 0.48, 3.3, 0.48, darkWoodMat);
     addBox(24.8, 0, -7.1, 0.48, 3.3, 0.48, darkWoodMat);
@@ -950,7 +1051,6 @@ export function buildZombieMap(scene, mapId) {
     addStairsWithNav("st_f_silo", 19.6, 9.2, 0, 3.65, 0, -1, 2.5, 7.0, plankMat, ["e_gate", "e_s"], ["f_silo_top"]);
     addLadderWithNav("lad_f_silo", 23.8, 2.18, 0, 3.65, 0, 1, 23.8, 0.5, ["e_mid", "e_gate"], ["f_silo_top"]);
 
-    // HORIZON RURAL : collines vallonnées, champs de blé & bosquets hors-map !
     const hillMat = new THREE.MeshLambertMaterial({ color: 0x2c4220 });
     const wheatMat = new THREE.MeshLambertMaterial({ color: 0x856622 });
     [[-52, -38, 22, 11], [0, -54, 28, 13], [52, -36, 24, 12], [56, 22, 24, 10], [-56, 24, 26, 11], [0, 50, 30, 12]].forEach(([hx, hz, hr, hh]) => {
@@ -981,7 +1081,7 @@ export function buildZombieMap(scene, mapId) {
   }
 
   // =========================================================
-  // MAP 3 : 🏔️ MONTAGNE NOIRE (PIC DE NORE & CROIX DE PRAT)
+  // MAP 3 : 🏔️ MONTAGNE NOIRE (PIC DE NORE, PASSERELLE & CROIX DE PRAT)
   // =========================================================
   else {
     const snowMat = new THREE.MeshLambertMaterial({ map: makeGroundTex("#cbd5e1", "#b7c6d8", 30, 30) });
@@ -993,7 +1093,6 @@ export function buildZombieMap(scene, mapId) {
     ground.rotation.x = -Math.PI / 2;
     scene.add(ground); worldMeshes.push(ground);
 
-    // Sentiers de trail balisés au sol !
     addBox(1.0, 0.01, -2.0, 4.6, 0.03, 38.0, trailDirtMat, { solid: false, raycast: false });
     addBox(0.0, 0.01, 11.5, 52.0, 0.03, 4.4, trailDirtMat, { solid: false, raycast: false });
 
@@ -1015,11 +1114,10 @@ export function buildZombieMap(scene, mapId) {
       wallMat: chaletWoodMat, floorMat: chaletWoodMat, roofMat: slateRoofMat, railMat: plankMat, stairMat: chaletWoodMat,
       signLabel: "🏔️ REFUGE D+ • 1211m", signCol: "#38bdf8", signBg: "rgba(10,20,38,0.92)", pitchedRoof: true
     });
-    // Cheminée rougeoyante intérieure
     addBox(-10.8, 0, 0.2, 1.3, 3.3, 1.3, rockMat);
     addBox(-10.1, 0.4, 0.2, 0.18, 0.9, 0.75, new THREE.MeshBasicMaterial({ color: 0xf97316 }), { solid: false, raycast: false });
 
-    // Feu de camp chaleureux dans la clairière de départ
+    // Feu de camp
     const fireLight = new THREE.PointLight(0xf97316, 24, 18, 1.5);
     fireLight.position.set(5.5, 1.2, 6.5);
     scene.add(fireLight);
@@ -1033,7 +1131,7 @@ export function buildZombieMap(scene, mapId) {
       fireLight.intensity = 22 + Math.sin(fireT * 1.7) * 5;
     });
 
-    // NORD : CABANE FORESTIÈRE + PASSERELLE DE MAZAMET + PITON ROCHEUX
+    // NORD : CABANE + VRAIE PASSERELLE DE MAZAMET (Z=-17.0) + PITON D'HAUTPOUL
     addBox(-10.0, 0, -19.0, 8.0, 3.4, 0.45, chaletWoodMat);
     addBox(-14.0, 0, -15.0, 0.45, 3.4, 8.0, chaletWoodMat);
     addBox(-6.0, 0, -15.0, 0.45, 3.4, 8.0, chaletWoodMat);
@@ -1041,26 +1139,38 @@ export function buildZombieMap(scene, mapId) {
     addBox(-7.25, 0, -11.0, 2.5, 3.4, 0.45, chaletWoodMat);
     addBox(-10.0, 2.7, -11.0, 3.0, 0.7, 0.45, chaletWoodMat);
     addBox(-10.0, 3.25, -15.0, 8.4, 0.35, 8.4, slateRoofMat); // Toit y = 3.60
-    // Passerelle suspendue de Mazamet (large de 3.2m !)
-    addBox(0.2, 3.30, -16.0, 12.4, 0.30, 3.2, plankMat);
-    addBox(9.6, 0, -15.5, 6.8, 3.60, 7.0, rockMat); // Piton rocheux Est
-    const passSign = makeSignSprite("🌉 PASSERELLE DE MAZAMET", "#38bdf8", "rgba(8,20,38,0.92)", 3.5);
-    passSign.position.set(0.2, 5.2, -16.0); scene.add(passSign);
+    // Palier haut d'escalier (Z: -15.2..-12.6, X: -5.8..-3.2) bien au Sud du garde-corps de la Passerelle !
+    addBox(-4.5, 3.25, -13.9, 2.6, 0.35, 2.6, chaletWoodMat);
+
+    // Piton rocheux Est (Hautpoul)
+    addBox(9.6, 0, -15.5, 6.8, 3.60, 7.0, rockMat);
+
+    // PASSERELLE DE MAZAMET SUSPENDUE (X: -5.8..+6.2, Z: -17.0, y: 3.60)
+    buildPasserelleMazamet({ x1: -5.8, x2: 6.2, y: 3.60, z: -17.0, width: 3.0 });
 
     pushNode("n_cab_door", -10.0, 0, -9.6, ["n_gate", "n_mid"]);
     pushNode("n_cab_in", -10.0, 0, -15.0, ["n_cab_door"]);
-    pushNode("n_pass_w", -9.0, 3.60, -16.0, []);
-    pushNode("n_pass_mid", 0.2, 3.60, -16.0, ["n_pass_w"]);
-    pushNode("n_pass_e", 9.6, 3.60, -16.0, ["n_pass_mid"]);
-    addStairsWithNav("st_n_cab", -4.4, -10.2, 0, 3.60, 0, -1, 2.4, 6.4, chaletWoodMat, ["n_gate", "n_mid"], ["n_pass_w"]);
+    pushNode("n_cab_roof", -7.2, 3.60, -13.9, []);
+    pushNode("n_pass_w", -7.2, 3.60, -17.0, ["n_cab_roof"]);
+    pushNode("n_pass_mid", 0.2, 3.60, -17.0, ["n_pass_w"]);
+    pushNode("n_pass_e", 8.6, 3.60, -17.0, ["n_pass_mid"]);
+    addStairsWithNav("st_n_cab", -4.5, -8.4, 0, 3.60, 0, -1, 2.4, 5.4, chaletWoodMat, ["n_gate", "n_mid"], ["n_cab_roof"]);
     addLadderWithNav("lad_n_rock", 9.6, -11.92, 0, 3.60, 0, 1, 9.6, -13.6, ["n_mid", "n_gate"], ["n_pass_e"]);
 
-    // OUEST : LA CROIX DE PRAT (Butte rocheuse y=3.0 + Perchoir Échelle y=5.4, Z: -6..2 -> bar_5 100% libre !)
+    // OUEST : LA CROIX DE PRAT (avec son CERCLE ROUGE central !)
     addBox(-22.2, 0, -2.2, 8.0, 3.0, 8.4, rockMat);
-    addBox(-22.2, 3.0, -5.0, 0.55, 7.2, 0.55, lightMetalMat);
-    addBox(-22.2, 7.6, -5.0, 3.8, 0.5, 0.5, lightMetalMat);
-    const croixSign = makeSignSprite("✝️ CROIX DE PRAT", "#facc15", "rgba(15,23,42,0.9)", 3.2);
-    croixSign.position.set(-22.2, 10.9, -5.0); scene.add(croixSign);
+    addBox(-22.2, 3.0, -5.0, 0.52, 7.4, 0.52, galvaSteelMat);
+    addBox(-22.2, 7.6, -5.0, 4.0, 0.48, 0.48, galvaSteelMat);
+    // Cercle rouge emblématique au centre de la Croix de Prat !
+    const croixRing = new THREE.Mesh(new THREE.TorusGeometry(0.96, 0.16, 10, 26), brightRedMat);
+    croixRing.position.set(-22.2, 7.84, -5.0);
+    scene.add(croixRing);
+    const croixGlow = new THREE.PointLight(0xef4444, 16, 14, 1.6);
+    croixGlow.position.set(-22.2, 7.84, -3.9);
+    scene.add(croixGlow);
+
+    const croixSign = makeSignSprite("✝️ CROIX DE PRAT", "#ef4444", "rgba(32,10,16,0.92)", 3.2);
+    croixSign.position.set(-22.2, 11.1, -5.0); scene.add(croixSign);
     addBox(-26.8, 3.0, -4.0, 3.4, 2.4, 4.4, darkRockMat);
     addPineTree(-18.2, 16.5, 1.05, true);
     addPineTree(-26.0, 16.5, 1.15, true);
@@ -1070,7 +1180,7 @@ export function buildZombieMap(scene, mapId) {
     addStairsWithNav("st_n_croix", -20.5, 8.2, 0, 3.0, 0, -1, 2.8, 6.2, darkRockMat, ["w_gate", "w_s"], ["n_croix_top"]);
     addLadderWithNav("lad_n_croix", -25.02, -4.0, 3.0, 5.4, 1, 0, -26.4, -4.0, ["n_croix_top"], ["n_croix_hi"]);
 
-    // EST : SOMMET DU PIC DE NORE & TOUR RELAIS 26m (X: 18..25.8, Z: -8..2 -> bar_6 100% libre !)
+    // EST : SOMMET DU PIC DE NORE & TOUR RELAIS 26m
     addBox(21.9, 0, -3.0, 7.8, 3.65, 10.0, rockMat);
     for (let s = 0; s < 6; s++) {
       const colMat = s % 2 === 0 ? redPaintMat : whiteMat;
@@ -1094,7 +1204,7 @@ export function buildZombieMap(scene, mapId) {
     addStairsWithNav("st_n_pic", 20.0, 9.2, 0, 3.65, 0, -1, 2.8, 7.0, darkRockMat, ["e_gate", "e_s"], ["n_pic_top"]);
     addLadderWithNav("lad_n_pic", 23.5, -3.12, 3.65, 6.85, 0, 1, 23.5, -4.4, ["n_pic_top"], ["n_pic_deck"]);
 
-    // HORIZON MONTAGNE NOIRE : 10 sommets enneigés + forêt de sapins tout autour !
+    // HORIZON MONTAGNE NOIRE
     const peakMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
     [
       [-54, -44, 24, 30], [-18, -56, 28, 36], [22, -56, 26, 34], [56, -40, 26, 32],
@@ -1117,7 +1227,7 @@ export function buildZombieMap(scene, mapId) {
 
     addStation({ id: "revive",  type: "perk", perk: "revive",  name: "Quick Revive",        cost: 500,  x: -10.5,y: 0,    z: 6.2,   color: "#38bdf8", icon: "💙" });
     addStation({ id: "box",     type: "box",                   name: "Boîte Mystère",       cost: 950,  x: 11.5, y: 0,    z: 14.5,  color: "#facc15", icon: "🎁" });
-    addStation({ id: "jugg",    type: "perk", perk: "jugg",    name: "Mastodonte (250 HP)", cost: 2500, x: 10.0, y: 3.60, z: -17.2, color: "#ef4444", icon: "❤️" });
+    addStation({ id: "jugg",    type: "perk", perk: "jugg",    name: "Mastodonte (250 HP)", cost: 2500, x: 11.4, y: 3.60, z: -17.2, color: "#ef4444", icon: "❤️" });
     addStation({ id: "ammo",    type: "ammo",                  name: "Caisse Munitions",    cost: 1250, x: -10.0,y: 0,    z: -17.2, color: "#f59e0b", icon: "📦" });
     addStation({ id: "speed",   type: "perk", perk: "speed",   name: "Recharge Rapide",     cost: 2000, x: -26.5,y: 0,    z: 16.5,  color: "#10b981", icon: "🔄" });
     addStation({ id: "stamina", type: "perk", perk: "stamina", name: "Endurance D+",        cost: 1500, x: -22.2,y: 3.0,  z: -2.4,  color: "#22c55e", icon: "⚡" });
