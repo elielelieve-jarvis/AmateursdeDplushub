@@ -56,6 +56,14 @@ const GAMES_CATALOG = [
     ready: true
   },
   {
+    id: "testqi",
+    title: "Test de QI",
+    icon: "🧠",
+    desc: "Matrices visuelles Mensa, dominos, suites & logique — avec classement officiel des QI du groupe.",
+    ready: true,
+    scoreMeta: { unit: "QI", mode: "high" }
+  },
+  {
     id: "reflex",
     title: "Test Réflexe",
     icon: "⚡",
