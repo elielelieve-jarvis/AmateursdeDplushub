@@ -22,109 +22,571 @@ const JUMP_VEL_STAMINA = 10.4;
 const BLEEDOUT_MS = 25000;
 const MAX_REPAIR_PTS_PER_WAVE = 120;
 
-// --- 4 MODES DE DIFFICULTÉ ---
+// --- 4 MODES DE DIFFICULTÉ (DÉCALÉS + VRAI MODE IMPOSSIBLE) ---
 const DIFFICULTIES = {
   facile: {
     id: "facile",
     label: "Facile",
     icon: "🟢",
     color: "#22c55e",
-    desc: "Idéal pour explorer & tester les 33 armes : zombies affaiblis, 750 pts au départ, 1 Boss tous les 5 niveaux.",
-    startPoints: 750,
-    hpMult: 0.72,
-    spdMult: 0.86,
-    dmg: 22,
-    bossDmg: 36,
-    biteCd: 1050,
-    waveMult: 0.80,
-    maxActive: 14,
-    bossHpMult: 3.2,
+    desc: "Ex-Moyen : vagues progressives, Sprinteurs dès la manche 2, 1 Boss blindé tous les 5 niveaux, bonus standards.",
+    startPoints: 500,
+    hpMult: 1.0,
+    spdMult: 1.0,
+    dmg: 34,
+    bossDmg: 58,
+    biteCd: 850,
+    waveMult: 1.0,
+    maxActive: 16,
+    bossHpMult: 9.5,
     bossCount: () => 1,
-    maxSprinters: (w) => (w < 4 ? 0 : 1),
-    maxSlows: () => 2,
-    dropChance: 0.17,
-    ripMult: 0.80,
-    regenDelay: 3200,
-    spawnDelayMult: 1.15
+    maxSprinters: (w) => (w < 2 ? 0 : (w < 5 ? 1 : 2)),
+    maxSlows: (w) => (w < 2 ? 1 : 2),
+    dropChance: 0.12,
+    bossDropChance: 0.90,
+    maxDropsPerWave: 4,
+    buffDurationMs: 20000,
+    dropLifetimeMs: 20000,
+    ripMult: 1.0,
+    regenDelay: 4000,
+    spawnDelayMult: 1.0
   },
   moyen: {
     id: "moyen",
     label: "Moyen",
     icon: "🟡",
     color: "#facc15",
-    desc: "Équilibrage classique : vagues progressives, Sprinteurs rares dès la manche 2, 1 Boss tous les 5 niveaux.",
+    desc: "Ex-Difficile : horde dense, zombies solides & rapides, bonus réduits, 2 Boss blindés dès la manche 10.",
     startPoints: 500,
-    hpMult: 1.0,
-    spdMult: 1.0,
-    dmg: 34,
-    bossDmg: 55,
-    biteCd: 850,
-    waveMult: 1.0,
-    maxActive: 16,
-    bossHpMult: 4.5,
-    bossCount: () => 1,
-    maxSprinters: (w) => (w < 2 ? 0 : (w < 5 ? 1 : 2)),
-    maxSlows: (w) => (w < 2 ? 1 : 2),
-    dropChance: 0.13,
-    ripMult: 1.0,
-    regenDelay: 4000,
-    spawnDelayMult: 1.0
+    hpMult: 1.38,
+    spdMult: 1.14,
+    dmg: 46,
+    bossDmg: 78,
+    biteCd: 720,
+    waveMult: 1.30,
+    maxActive: 20,
+    bossHpMult: 13.0,
+    bossCount: (w) => (w >= 10 ? 2 : 1),
+    maxSprinters: (w) => (w < 2 ? 0 : Math.min(4, Math.floor(w / 2) + 1)),
+    maxSlows: () => 1,
+    dropChance: 0.075,
+    bossDropChance: 0.65,
+    maxDropsPerWave: 3,
+    buffDurationMs: 16000,
+    dropLifetimeMs: 16000,
+    ripMult: 1.25,
+    regenDelay: 4800,
+    spawnDelayMult: 0.85
   },
   difficile: {
     id: "difficile",
     label: "Difficile",
     icon: "🔴",
     color: "#f97316",
-    desc: "Horde dense, zombies plus solides & rapides, dégâts accrus, 2 Boss dès la manche 10.",
+    desc: "Ex-Impossible : 2 coups = à terre, Sprinteurs dès la manche 1, bonus rares & escouades de Boss.",
     startPoints: 500,
-    hpMult: 1.38,
-    spdMult: 1.14,
-    dmg: 46,
-    bossDmg: 75,
-    biteCd: 720,
-    waveMult: 1.30,
-    maxActive: 20,
-    bossHpMult: 5.8,
-    bossCount: (w) => (w >= 10 ? 2 : 1),
-    maxSprinters: (w) => (w < 2 ? 0 : Math.min(4, Math.floor(w / 2) + 1)),
-    maxSlows: () => 1,
-    dropChance: 0.10,
-    ripMult: 1.25,
-    regenDelay: 4800,
-    spawnDelayMult: 0.85
+    hpMult: 1.80,
+    spdMult: 1.26,
+    dmg: 55,
+    bossDmg: 98,
+    biteCd: 600,
+    waveMult: 1.60,
+    maxActive: 24,
+    bossHpMult: 17.5,
+    bossCount: (w) => Math.min(4, Math.floor(w / 5) + 1),
+    maxSprinters: (w) => Math.min(6, Math.ceil(w * 0.8) + 1),
+    maxSlows: () => 0,
+    dropChance: 0.04,
+    bossDropChance: 0.40,
+    maxDropsPerWave: 2,
+    buffDurationMs: 13000,
+    dropLifetimeMs: 13000,
+    ripMult: 1.55,
+    regenDelay: 5800,
+    spawnDelayMult: 0.70
   },
   impossible: {
     id: "impossible",
     label: "Impossible",
     icon: "💀",
     color: "#ef4444",
-    desc: "Cauchemar : 2 coups = à terre, Sprinteurs dès la manche 1, hordes massives & escouades de Boss tous les 5 niveaux.",
-    startPoints: 500,
-    hpMult: 1.80,
-    spdMult: 1.26,
-    dmg: 55,
-    bossDmg: 95,
-    biteCd: 600,
-    waveMult: 1.60,
-    maxActive: 24,
-    bossHpMult: 7.5,
-    bossCount: (w) => Math.min(4, Math.floor(w / 5) + 1),
-    maxSprinters: (w) => Math.min(6, Math.ceil(w * 0.8) + 1),
+    desc: "Mode bâtard sans pitié : 2 claques = cimetière, hordes démentes ultra-rapides, bonus quasi inexistants & Boss increvables (2 dès la manche 5).",
+    startPoints: 450,
+    hpMult: 2.55,
+    spdMult: 1.42,
+    dmg: 75,
+    bossDmg: 140,
+    biteCd: 460,
+    waveMult: 2.05,
+    maxActive: 30,
+    bossHpMult: 25.0,
+    bossCount: (w) => Math.min(6, Math.floor(w / 5) + 1),
+    maxSprinters: (w) => Math.min(12, Math.ceil(w * 1.4) + 3),
     maxSlows: () => 0,
-    dropChance: 0.08,
-    ripMult: 1.55,
-    regenDelay: 5800,
-    spawnDelayMult: 0.70
+    dropChance: 0.015,
+    bossDropChance: 0.18,
+    maxDropsPerWave: 1,
+    buffDurationMs: 10000,
+    dropLifetimeMs: 10000,
+    ripMult: 2.10,
+    regenDelay: 7400,
+    spawnDelayMult: 0.50
   }
 };
 
 const DIFF_ORDER = ["facile", "moyen", "difficile", "impossible"];
 
 function computeWaveTotal(wave, nbPlayers, diffCfg) {
-  const base = 3 + wave * 4 + Math.max(0, nbPlayers - 1) * 3;
-  const total = Math.max(5, Math.round(base * diffCfg.waveMult));
+  const base = 4 + wave * 4 + Math.max(0, nbPlayers - 1) * 3;
+  const total = Math.max(6, Math.round(base * diffCfg.waveMult));
   const minBosses = (wave % 5 === 0) ? diffCfg.bossCount(wave) : 0;
-  return Math.max(total, minBosses + 2);
+  return Math.max(total, minBosses + 3);
+}
+
+// --- ÉQUILIBRAGE DES ARMES & RARETÉ BOÎTE MYSTÈRE ---
+const RARE_WEAPON_CATS = new Set(["Miracle", "Spécial", "Brainrot", "AD+"]);
+
+function getWeaponRarityWeight(w) {
+  if (!w) return 1;
+  if (RARE_WEAPON_CATS.has(w.cat) || w.dmg >= 280) return 0.55;
+  if (w.dmg >= 170 || (w.splash && w.splash > 0) || (w.pierce && w.pierce >= 3) || w.cat === "Sniper") return 1.5;
+  if (w.dmg >= 95) return 4.5;
+  return 10.0;
+}
+
+function pickWeightedBoxWeapon(pool) {
+  if (!pool || pool.length === 0) return WEAPONS[1] || WEAPONS[0];
+  let totalW = 0;
+  const weights = pool.map((w) => {
+    const wt = getWeaponRarityWeight(w);
+    totalW += wt;
+    return wt;
+  });
+  let r = Math.random() * totalW;
+  for (let i = 0; i < pool.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return pool[i];
+  }
+  return pool[pool.length - 1];
+}
+
+function computeBalancedWeaponDamage(def, isPap, hasDoubleTap, wave, isBoss) {
+  const rawDmg = def?.dmg || 30;
+  // Compression des armes à dégâts démesurés pour éviter le one-shot gratuit
+  const compressed = rawDmg <= 120
+    ? rawDmg * 0.84
+    : (120 * 0.84) + Math.pow(rawDmg - 120, 0.76) * 1.12;
+
+  const isHeavyBurst = rawDmg >= 140 || Boolean(def?.splash) || Boolean(def?.special) || RARE_WEAPON_CATS.has(def?.cat);
+  // Les armes one-shot/burst perdent vite leur efficacité au fil des manches
+  const waveFalloff = isHeavyBurst
+    ? 1 / (1 + Math.max(0, (wave || 1) - 2) * 0.17)
+    : 1 / (1 + Math.max(0, (wave || 1) - 5) * 0.05);
+
+  const papMult = isPap ? 1.65 : 1.0;
+  const dtMult = hasDoubleTap ? 1.45 : 1.0;
+  const bossArmor = isBoss ? (isHeavyBurst ? 0.58 : 0.82) : 1.0;
+
+  return Math.max(8, compressed * waveFalloff * papMult * dtMult * bossArmor);
+}
+
+// --- MOTEUR AUDIO SPATIALISÉ (CHAOS MULTI + GROGNEMENTS + GORE DOOM) ---
+function createChaosAudioEngine() {
+  let ac = null;
+  let noiseBuf = null;
+  let activeVoices = 0;
+  const MAX_VOICES = 14;
+
+  function ensureCtx() {
+    if (!ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ac = new AC();
+      const len = ac.sampleRate * 1.2;
+      noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    }
+    if (ac.state === "suspended") ac.resume().catch(() => {});
+    return ac;
+  }
+
+  function makeSpatialOut(ctx, dist, pan, baseVol) {
+    const atten = baseVol / (1 + Math.max(0, dist) * 0.085);
+    if (atten < 0.012) return null;
+    const g = ctx.createGain();
+    g.gain.value = Math.min(0.85, atten);
+    if (ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = Math.max(-0.92, Math.min(0.92, pan || 0));
+      g.connect(p);
+      p.connect(ctx.destination);
+    } else {
+      g.connect(ctx.destination);
+    }
+    return g;
+  }
+
+  function trackVoice(durSec) {
+    activeVoices++;
+    setTimeout(() => { activeVoices = Math.max(0, activeVoices - 1); }, Math.ceil(durSec * 1000) + 40);
+  }
+
+  function playRemoteShot(dist, pan, wDef, isPap) {
+    if (activeVoices >= MAX_VOICES) return;
+    const ctx = ensureCtx();
+    if (!ctx || !noiseBuf) return;
+    const out = makeSpatialOut(ctx, dist, pan, 0.42);
+    if (!out) return;
+
+    const t = ctx.currentTime;
+    const heavy = (wDef?.dmg || 40) >= 120 || Boolean(wDef?.splash);
+    const dur = heavy ? 0.24 : 0.13;
+    trackVoice(dur);
+
+    // Claquement balistique
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    const flt = ctx.createBiquadFilter();
+    flt.type = "bandpass";
+    flt.frequency.setValueAtTime(heavy ? 650 : 1450, t);
+    flt.frequency.exponentialRampToValueAtTime(220, t + dur);
+    flt.Q.value = 1.2;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(heavy ? 0.9 : 0.65, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(flt); flt.connect(ng); ng.connect(out);
+    src.start(t); src.stop(t + dur);
+
+    // Punch graves / laser PaP ou spécial
+    const osc = ctx.createOscillator();
+    const og = ctx.createGain();
+    if (isPap || wDef?.special) {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(isPap ? 920 : 640, t);
+      osc.frequency.exponentialRampToValueAtTime(110, t + dur);
+      og.gain.setValueAtTime(0.32, t);
+    } else {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(heavy ? 185 : 260, t);
+      osc.frequency.exponentialRampToValueAtTime(42, t + dur);
+      og.gain.setValueAtTime(heavy ? 0.7 : 0.42, t);
+    }
+    og.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(og); og.connect(out);
+    osc.start(t); osc.stop(t + dur);
+  }
+
+  function playRemoteExplosion(dist, pan, isVortex = false) {
+    if (activeVoices >= MAX_VOICES) return;
+    const ctx = ensureCtx();
+    if (!ctx || !noiseBuf) return;
+    const out = makeSpatialOut(ctx, dist, pan, 0.58);
+    if (!out) return;
+
+    const t = ctx.currentTime;
+    const dur = 0.55;
+    trackVoice(dur);
+
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    const flt = ctx.createBiquadFilter();
+    flt.type = "lowpass";
+    flt.frequency.setValueAtTime(isVortex ? 1100 : 520, t);
+    flt.frequency.exponentialRampToValueAtTime(75, t + dur);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.95, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(flt); flt.connect(ng); ng.connect(out);
+    src.start(t); src.stop(t + dur);
+
+    const sub = ctx.createOscillator();
+    sub.type = "sine";
+    sub.frequency.setValueAtTime(isVortex ? 160 : 95, t);
+    sub.frequency.exponentialRampToValueAtTime(24, t + dur);
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(0.85, t);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    sub.connect(sg); sg.connect(out);
+    sub.start(t); sub.stop(t + dur);
+  }
+
+  function playZombieGroan(dist, pan, kind, isBoss) {
+    if (activeVoices >= MAX_VOICES) return;
+    const ctx = ensureCtx();
+    if (!ctx || !noiseBuf) return;
+    const out = makeSpatialOut(ctx, dist, pan, isBoss ? 0.62 : 0.34);
+    if (!out) return;
+
+    const t = ctx.currentTime;
+    const dur = isBoss ? 0.78 : (kind === "sprinter" ? 0.34 : 0.48);
+    trackVoice(dur);
+
+    const osc = ctx.createOscillator();
+    osc.type = "sawtooth";
+    const baseF = isBoss ? 68 : (kind === "sprinter" ? 280 : (kind === "slow" ? 86 : 122 + Math.random() * 42));
+    osc.frequency.setValueAtTime(baseF * (0.9 + Math.random() * 0.2), t);
+    osc.frequency.linearRampToValueAtTime(baseF * (kind === "sprinter" ? 1.38 : 0.74), t + dur * 0.55);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(34, baseF * 0.52), t + dur);
+
+    // Modulation gutturale (LFO râpeux)
+    const lfo = ctx.createOscillator();
+    const lfoG = ctx.createGain();
+    lfo.frequency.value = isBoss ? 19 : (kind === "sprinter" ? 38 : 26);
+    lfoG.gain.value = isBoss ? 22 : 18;
+    lfo.connect(lfoG);
+    lfoG.connect(osc.frequency);
+
+    const formant = ctx.createBiquadFilter();
+    formant.type = "bandpass";
+    formant.frequency.setValueAtTime(isBoss ? 340 : (kind === "sprinter" ? 1050 : 540), t);
+    formant.Q.value = 2.6;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.55, t + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+    osc.connect(formant); formant.connect(g); g.connect(out);
+    osc.start(t); lfo.start(t);
+    osc.stop(t + dur); lfo.stop(t + dur);
+  }
+
+  function playZombieDeathGore(dist, pan, isBoss, isHeadshot) {
+    if (activeVoices >= MAX_VOICES) return;
+    const ctx = ensureCtx();
+    if (!ctx || !noiseBuf) return;
+    const out = makeSpatialOut(ctx, dist, pan, isBoss ? 0.78 : (isHeadshot ? 0.52 : 0.44));
+    if (!out) return;
+
+    const t = ctx.currentTime;
+    const dur = isBoss ? 0.85 : 0.36;
+    trackVoice(dur);
+
+    // 1. Éclaboussure sanglante (DOOM wet crunch)
+    const splat = ctx.createBufferSource();
+    splat.buffer = noiseBuf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(isHeadshot ? 2100 : 1250, t);
+    bp.frequency.exponentialRampToValueAtTime(240, t + dur * 0.85);
+    bp.Q.value = 1.6;
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(0.85, t);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.85);
+    splat.connect(bp); bp.connect(sg); sg.connect(out);
+    splat.start(t); splat.stop(t + dur);
+
+    // 2. Craquement / impact viscéral grave
+    const thump = ctx.createOscillator();
+    thump.type = isBoss ? "sawtooth" : "triangle";
+    thump.frequency.setValueAtTime(isBoss ? 140 : (isHeadshot ? 310 : 180), t);
+    thump.frequency.exponentialRampToValueAtTime(isBoss ? 26 : 38, t + (isBoss ? 0.75 : 0.24));
+    const tg = ctx.createGain();
+    tg.gain.setValueAtTime(isBoss ? 0.9 : 0.65, t);
+    tg.gain.exponentialRampToValueAtTime(0.001, t + (isBoss ? 0.78 : 0.26));
+    thump.connect(tg); tg.connect(out);
+    thump.start(t); thump.stop(t + (isBoss ? 0.8 : 0.28));
+
+    // 3. Râle d'agonie guttural
+    const rattle = ctx.createOscillator();
+    rattle.type = "sawtooth";
+    rattle.frequency.setValueAtTime(isBoss ? 92 : 165, t + 0.03);
+    rattle.frequency.exponentialRampToValueAtTime(isBoss ? 32 : 52, t + dur);
+    const rf = ctx.createBiquadFilter();
+    rf.type = "lowpass";
+    rf.frequency.value = isBoss ? 480 : 720;
+    const rg = ctx.createGain();
+    rg.gain.setValueAtTime(0.38, t + 0.03);
+    rg.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    rattle.connect(rf); rf.connect(rg); rg.connect(out);
+    rattle.start(t + 0.03); rattle.stop(t + dur);
+  }
+
+  function dispose() {
+    if (ac && ac.state !== "closed") ac.close().catch(() => {});
+    ac = null;
+  }
+
+  return { playRemoteShot, playRemoteExplosion, playZombieGroan, playZombieDeathGore, dispose };
+}
+
+// --- MOTEUR VISUEL GORE DOOM PRIME + FLASHES DE CANON ALLIÉS ---
+function createDoomGoreFX(scene) {
+  const particles = [];
+  const pools = [];
+  const flashes = [];
+  const MAX_PARTICLES = 180;
+  const MAX_POOLS = 50;
+
+  const dropGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
+  const gibGeo = new THREE.DodecahedronGeometry(0.14, 0);
+  const poolGeo = new THREE.CircleGeometry(0.55, 10);
+  const flashGeo = new THREE.OctahedronGeometry(0.24, 0);
+
+  const bloodBrightMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+  const bloodDarkMat = new THREE.MeshLambertMaterial({ color: 0x7f1d1d });
+  const meatMat = new THREE.MeshLambertMaterial({ color: 0x450a0a });
+  const poolBaseMat = new THREE.MeshBasicMaterial({
+    color: 0x6b0505, transparent: true, opacity: 0.78, depthWrite: false
+  });
+
+  function spawnBloodSpray(pt, count = 7, isCrit = false) {
+    for (let i = 0; i < count; i++) {
+      if (particles.length >= MAX_PARTICLES) {
+        const old = particles.shift();
+        scene.remove(old.mesh);
+      }
+      const mesh = new THREE.Mesh(dropGeo, (isCrit && i % 2 === 0) ? bloodBrightMat : bloodDarkMat);
+      mesh.position.copy(pt);
+      const s = (isCrit ? 1.15 : 0.85) * (0.6 + Math.random() * 0.7);
+      mesh.scale.setScalar(s);
+      scene.add(mesh);
+      particles.push({
+        mesh,
+        vx: (Math.random() - 0.5) * (isCrit ? 6.5 : 4.2),
+        vy: 1.2 + Math.random() * (isCrit ? 4.2 : 2.6),
+        vz: (Math.random() - 0.5) * (isCrit ? 6.5 : 4.2),
+        rot: (Math.random() - 0.5) * 14,
+        life: 0.55 + Math.random() * 0.45,
+        floorY: Math.max(0.03, Math.floor(pt.y * 0.35) * 0.02 + 0.03)
+      });
+    }
+  }
+
+  function spawnBloodPool(x, y, z, scale = 1.0) {
+    if (pools.length >= MAX_POOLS) {
+      const old = pools.shift();
+      scene.remove(old.mesh);
+      old.mat.dispose();
+    }
+    const mat = poolBaseMat.clone();
+    const mesh = new THREE.Mesh(poolGeo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.rotation.z = Math.random() * Math.PI * 2;
+    mesh.position.set(x, y + 0.025, z);
+    const sx = scale * (0.75 + Math.random() * 0.7);
+    const sy = scale * (0.75 + Math.random() * 0.7);
+    mesh.scale.set(0.2, 0.2, 1);
+    scene.add(mesh);
+    pools.push({ mesh, mat, targetSx: sx, targetSy: sy, age: 0, maxAge: 22 });
+  }
+
+  function spawnDoomDeath(basePos, isBoss = false, isHeadshot = false) {
+    const center = new THREE.Vector3(basePos.x, basePos.y + (isBoss ? 1.35 : 1.0), basePos.z);
+    const count = isBoss ? 34 : (isHeadshot ? 22 : 16);
+    for (let i = 0; i < count; i++) {
+      if (particles.length >= MAX_PARTICLES) {
+        const old = particles.shift();
+        scene.remove(old.mesh);
+      }
+      const isGib = i % 3 === 0;
+      const mat = isGib ? meatMat : (i % 2 === 0 ? bloodBrightMat : bloodDarkMat);
+      const mesh = new THREE.Mesh(isGib ? gibGeo : dropGeo, mat);
+      mesh.position.set(
+        center.x + (Math.random() - 0.5) * (isBoss ? 0.8 : 0.45),
+        center.y + (Math.random() - 0.5) * (isBoss ? 0.9 : 0.5),
+        center.z + (Math.random() - 0.5) * (isBoss ? 0.8 : 0.45)
+      );
+      const s = (isBoss ? 1.55 : 1.0) * (isGib ? (0.85 + Math.random() * 0.9) : (0.7 + Math.random() * 0.9));
+      mesh.scale.setScalar(s);
+      scene.add(mesh);
+      const speedMult = isBoss ? 1.45 : (isHeadshot ? 1.25 : 1.0);
+      particles.push({
+        mesh,
+        vx: (Math.random() - 0.5) * 8.5 * speedMult,
+        vy: (2.2 + Math.random() * 5.6) * speedMult,
+        vz: (Math.random() - 0.5) * 8.5 * speedMult,
+        rot: (Math.random() - 0.5) * 18,
+        life: (isBoss ? 1.4 : 0.95) + Math.random() * 0.65,
+        floorY: Math.max(0.05, basePos.y + 0.05)
+      });
+    }
+
+    spawnBloodPool(basePos.x, basePos.y, basePos.z, isBoss ? 2.6 : (isHeadshot ? 1.5 : 1.2));
+    if (isBoss) {
+      spawnBloodPool(basePos.x + (Math.random() - 0.5) * 1.4, basePos.y, basePos.z + (Math.random() - 0.5) * 1.4, 1.6);
+      spawnBloodPool(basePos.x + (Math.random() - 0.5) * 1.4, basePos.y, basePos.z + (Math.random() - 0.5) * 1.4, 1.4);
+    }
+  }
+
+  function spawnRemoteMuzzleFlash(pt, col = "#ff9900", scale = 1.0) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: col || "#ff9900", transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const mesh = new THREE.Mesh(flashGeo, mat);
+    mesh.position.copy(pt);
+    mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+    mesh.scale.setScalar(Math.max(0.7, Math.min(2.2, scale)));
+    scene.add(mesh);
+    flashes.push({ mesh, mat, life: 0.085, maxLife: 0.085 });
+  }
+
+  function update(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        scene.remove(p.mesh);
+        particles.splice(i, 1);
+        continue;
+      }
+      p.vy -= 22 * dt;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y += p.vy * dt;
+      p.mesh.position.z += p.vz * dt;
+      p.mesh.rotation.x += p.rot * dt;
+      p.mesh.rotation.y += p.rot * 0.7 * dt;
+      if (p.mesh.position.y <= p.floorY) {
+        p.mesh.position.y = p.floorY;
+        p.vy *= -0.25;
+        p.vx *= 0.62;
+        p.vz *= 0.62;
+      }
+      if (p.life < 0.25) p.mesh.scale.multiplyScalar(Math.max(0.82, 1 - dt * 3.5));
+    }
+
+    for (let i = pools.length - 1; i >= 0; i--) {
+      const pl = pools[i];
+      pl.age += dt;
+      if (pl.age >= pl.maxAge) {
+        scene.remove(pl.mesh);
+        pl.mat.dispose();
+        pools.splice(i, 1);
+        continue;
+      }
+      if (pl.age < 0.35) {
+        const k = Math.min(1, pl.age / 0.35);
+        pl.mesh.scale.set(pl.targetSx * (0.25 + 0.75 * k), pl.targetSy * (0.25 + 0.75 * k), 1);
+      } else if (pl.age > pl.maxAge - 4) {
+        pl.mat.opacity = 0.78 * Math.max(0, (pl.maxAge - pl.age) / 4);
+      }
+    }
+
+    for (let i = flashes.length - 1; i >= 0; i--) {
+      const f = flashes[i];
+      f.life -= dt;
+      if (f.life <= 0) {
+        scene.remove(f.mesh);
+        f.mat.dispose();
+        flashes.splice(i, 1);
+        continue;
+      }
+      f.mat.opacity = f.life / f.maxLife;
+      f.mesh.scale.multiplyScalar(1 + dt * 6);
+    }
+  }
+
+  function dispose() {
+    particles.forEach((p) => scene.remove(p.mesh));
+    pools.forEach((pl) => { scene.remove(pl.mesh); pl.mat.dispose(); });
+    flashes.forEach((f) => { scene.remove(f.mesh); f.mat.dispose(); });
+    particles.length = 0; pools.length = 0; flashes.length = 0;
+    dropGeo.dispose(); gibGeo.dispose(); poolGeo.dispose(); flashGeo.dispose();
+    bloodBrightMat.dispose(); bloodDarkMat.dispose(); meatMat.dispose(); poolBaseMat.dispose();
+  }
+
+  return { spawnBloodSpray, spawnDoomDeath, spawnRemoteMuzzleFlash, update, dispose };
 }
 
 const DROP_META = {
@@ -188,7 +650,7 @@ function createRemotePlayerMesh(info) {
   helpTag.position.y = 1.65;
   helpTag.visible = false;
   g.add(legL, legR, torso, head, tag, helpTag);
-  g.userData = { legL, legR, helpTag, targetPos: new THREE.Vector3(), targetYaw: 0, status: "alive", phase: 0 };
+  g.userData = { legL, legR, torso, head, helpTag, targetPos: new THREE.Vector3(), targetYaw: 0, status: "alive", phase: 0, shootKick: 0 };
   return g;
 }
 
@@ -197,6 +659,9 @@ function createStyledZombieMesh({ isBoss, mapId, variant, kind }) {
   zm.userData.kind = kind || "normal";
   if (isBoss) {
     zm.userData.animSpeed = 1.08;
+    const tag = createLabelSprite("👹 BOSS BLINDÉ", "#ef4444", "rgba(65,5,5,0.94)", 2.2);
+    tag.position.y = 2.95;
+    zm.add(tag);
   } else if (kind === "sprinter") {
     zm.scale.set(0.92, 1.04, 0.92);
     zm.userData.animSpeed = 1.85;
@@ -376,6 +841,28 @@ export function mount(container, ctx) {
         background: rgba(15, 23, 42, 0.9); border: 1.5px solid var(--bc); box-shadow: 0 0 12px var(--bc);
       }
 
+      .zm-boss-hud {
+        position: absolute; top: 52px; left: 50%; transform: translateX(-50%);
+        width: min(420px, 60vw); background: rgba(24, 6, 10, 0.9);
+        border: 1.5px solid #ef4444; border-radius: 10px; padding: 7px 12px;
+        box-shadow: 0 0 22px rgba(239, 68, 68, 0.45);
+        display: none; flex-direction: column; gap: 4px;
+      }
+      .zm-boss-hud.show { display: flex; }
+      .zm-boss-top {
+        display: flex; justify-content: space-between; align-items: center; gap: 8px;
+        font-size: 0.78rem; font-weight: 900; color: #fecaca; letter-spacing: 0.4px;
+      }
+      .zm-boss-track {
+        width: 100%; height: 10px; border-radius: 99px; overflow: hidden;
+        background: rgba(255,255,255,0.14);
+      }
+      .zm-boss-fill {
+        height: 100%; width: 100%;
+        background: linear-gradient(90deg, #991b1b, #ef4444, #f97316);
+        transition: width 0.12s linear;
+      }
+
       .zm-prompt {
         position: absolute; bottom: 112px; left: 50%; transform: translateX(-50%);
         background: rgba(10, 14, 26, 0.92); color: #f8fafc;
@@ -388,7 +875,7 @@ export function mount(container, ctx) {
       .zm-prog-fill { height: 100%; width: 0%; background: #38bdf8; }
 
       .zm-toast {
-        position: absolute; top: 21%; left: 50%; transform: translateX(-50%);
+        position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
         background: rgba(10, 14, 26, 0.9); color: #facc15;
         padding: 7px 16px; border-radius: 99px; font-weight: 900; font-size: 0.96rem;
         border: 1px solid rgba(250, 204, 21, 0.55); opacity: 0; transition: opacity 0.18s;
@@ -471,7 +958,7 @@ export function mount(container, ctx) {
 
   function getSelectedDiffId() {
     const id = latestState?.lobbyDiff;
-    return DIFFICULTIES[id] ? id : "moyen";
+    return DIFFICULTIES[id] ? id : "facile";
   }
 
   function destroyEngine() {
@@ -539,8 +1026,9 @@ export function mount(container, ctx) {
   function startZombieEngine(initialState) {
     destroyEngine();
     const fx = createZombieAudioFX();
+    const chaosAudio = createChaosAudioEngine();
     const mapId = MAPS[initialState.mapId] ? initialState.mapId : "nore";
-    const diffId = DIFFICULTIES[initialState.difficulty] ? initialState.difficulty : "moyen";
+    const diffId = DIFFICULTIES[initialState.difficulty] ? initialState.difficulty : "facile";
     const mapCfg = MAPS[mapId];
     const diffCfg = DIFFICULTIES[diffId];
     const amInRoster = Boolean(initialState.roster?.[ctx.myId]);
@@ -575,6 +1063,13 @@ export function mount(container, ctx) {
 
           <div class="zm-sb" id="zm-sb"></div>
           <div class="zm-buffs" id="zm-buffs"></div>
+          <div class="zm-boss-hud" id="zm-boss-hud">
+            <div class="zm-boss-top">
+              <span id="zm-boss-lbl">👹 BOSS BLINDÉ</span>
+              <span style="color:#facc15;font-size:0.68rem;">🛡️ IMMUNISÉ BOMBE & MORT INSTANT.</span>
+            </div>
+            <div class="zm-boss-track"><div id="zm-boss-fill" class="zm-boss-fill"></div></div>
+          </div>
 
           <div class="zm-crosshair" id="zm-ch">
             <div class="zm-ch-dot"></div>
@@ -611,7 +1106,7 @@ export function mount(container, ctx) {
           <div class="zm-ov-box">
             <h2 id="zm-ov-title" style="color:#ffb703;">🧟 ${ctx.esc(mapCfg.icon + " " + mapCfg.name)}</h2>
             <div style="display:inline-flex;align-self:center;padding:3px 12px;border-radius:99px;font-weight:900;font-size:0.82rem;border:1.5px solid ${diffCfg.color};color:${diffCfg.color};background:rgba(0,0,0,0.4);">
-              ${diffCfg.icon} MODE ${diffCfg.label.toUpperCase()} • BOSS TOUTES LES 5 MANCHES
+              ${diffCfg.icon} MODE ${diffCfg.label.toUpperCase()} • BOSS BLINDÉS TOUTES LES 5 MANCHES
             </div>
             <p id="zm-ov-sub" style="color:#cbd5e1; font-size:0.86rem;">
               ${ctx.esc(diffCfg.desc)}
@@ -654,6 +1149,9 @@ export function mount(container, ctx) {
     const screenFlash = root.querySelector("#zm-screen-flash");
     const hudSb = root.querySelector("#zm-sb");
     const hudBuffs = root.querySelector("#zm-buffs");
+    const hudBoss = root.querySelector("#zm-boss-hud");
+    const hudBossLbl = root.querySelector("#zm-boss-lbl");
+    const hudBossFill = root.querySelector("#zm-boss-fill");
     const hudCh = root.querySelector("#zm-ch");
     const hudHitm = root.querySelector("#zm-hitm");
     const hudToast = root.querySelector("#zm-toast");
@@ -669,7 +1167,7 @@ export function mount(container, ctx) {
     const hudAmmo = root.querySelector("#zm-ammo");
     const hudSlots = root.querySelector("#zm-slots");
 
-    // --- SCÈNE THREE.JS + MAP + VFX ---
+    // --- SCÈNE THREE.JS + MAP + VFX + GORE DOOM ---
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(mapCfg.sky);
     scene.fog = new THREE.Fog(mapCfg.fog, mapCfg.fogNear || 26, mapCfg.fogFar || 100);
@@ -695,14 +1193,15 @@ export function mount(container, ctx) {
     } = builtMap;
     const navNodeById = new Map(navNodes.map((n) => [n.id, n]));
     const vfx = createZombieVFX(scene, camera);
+    const gore = createDoomGoreFX(scene);
 
     const fpGun = createFirstPersonWeaponRig();
     camera.add(fpGun);
 
     function makeWeaponSlot(wId, pap = false) {
       const def = WEAPON_BY_ID[wId] || WEAPONS[0];
-      const magMax = pap ? Math.ceil(def.mag * 1.5) : def.mag;
-      const resMax = pap ? Math.ceil(def.res * 1.5) : def.res;
+      const magMax = pap ? Math.ceil(def.mag * 1.35) : def.mag;
+      const resMax = pap ? Math.ceil(def.res * 1.35) : def.res;
       return { id: def.id, pap, ammo: magMax, reserve: resMax, magMax, resMax };
     }
 
@@ -733,6 +1232,7 @@ export function mount(container, ctx) {
     let lastInstaUntil = initialState.instaUntil || 0;
     let lastDoubleUntil = initialState.doubleUntil || 0;
     let lastSeenWave = 1, lastNetSync = 0, lastHostSimSync = 0, lastGcAt = 0;
+    let nextZombieGroanAt = performance.now() + 2000;
     let reviveHoldTime = 0, reviveTargetId = null;
     let repairHoldTime = 0, repairTargetId = null, isRepairingNow = false;
     let recordSaved = false;
@@ -756,6 +1256,7 @@ export function mount(container, ctx) {
     let hostWaveTotal = initialState.waveTotal || computeWaveTotal(1, 1, diffCfg);
     let hostWaveSpawned = 0, hostWaveKilled = 0;
     let hostSprintersThisWave = 0, hostSlowsThisWave = 0, hostBossesThisWave = 0;
+    let hostDropsThisWave = 0;
     let hostNextSpawnAt = performance.now() + 1800, hostNextWaveAt = 0;
 
     let toastTimer = null, hitmTimer = null, hurtTimer = null, flashTimer = null;
@@ -786,6 +1287,23 @@ export function mount(container, ctx) {
     function triggerCamShake(amount = 0.04, durMs = 450) {
       camShakeAmt = Math.max(camShakeAmt, amount);
       camShakeUntil = Math.max(camShakeUntil, performance.now() + durMs);
+    }
+
+    function computeSpatialParams(worldPt) {
+      const toPt = new THREE.Vector3().subVectors(worldPt, camera.position);
+      const dist = toPt.length();
+      if (dist < 0.001) return { dist: 0, pan: 0 };
+      const rightVec = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+      const pan = toPt.normalize().dot(rightVec);
+      return { dist, pan };
+    }
+
+    function triggerDoomZombieDeathAt(worldPos, isBoss, isHeadshot) {
+      gore.spawnDoomDeath(worldPos, isBoss, isHeadshot);
+      const { dist, pan } = computeSpatialParams(worldPos);
+      chaosAudio.playZombieDeathGore(dist, pan, isBoss, isHeadshot);
+      if (isBoss && dist < 24) triggerCamShake(0.055, 650);
+      else if (dist < 5.5) triggerCamShake(0.014, 150);
     }
 
     function updateWeaponUI() {
@@ -822,10 +1340,32 @@ export function mount(container, ctx) {
       const pList = [];
       if (perks.revive) pList.push(`<span class="zm-perk-ic" style="--pc:#38bdf8;">💙 Revive</span>`);
       if (perks.jugg) pList.push(`<span class="zm-perk-ic" style="--pc:#ef4444;">❤️ 250 HP</span>`);
-      if (perks.double) pList.push(`<span class="zm-perk-ic" style="--pc:#f97316;">🔥 Dégâts x2</span>`);
+      if (perks.double) pList.push(`<span class="zm-perk-ic" style="--pc:#f97316;">🔥 Dégâts +45%</span>`);
       if (perks.speed) pList.push(`<span class="zm-perk-ic" style="--pc:#10b981;">🔄 Recharge</span>`);
       if (perks.stamina) pList.push(`<span class="zm-perk-ic" style="--pc:#22c55e;">⚡ Vitesse</span>`);
       hudPerks.innerHTML = pList.join("");
+    }
+
+    function updateBossHud() {
+      let bossCount = 0;
+      let totalHp = 0;
+      let totalMax = 0;
+      for (const zm of zombieMeshes.values()) {
+        if (!zm.visible || !zm.userData.isBoss) continue;
+        bossCount++;
+        totalHp += Math.max(0, zm.userData.hp ?? 0);
+        totalMax += Math.max(1, zm.userData.maxHp ?? 1);
+      }
+      if (bossCount > 0 && !matchEnded) {
+        hudBoss.classList.add("show");
+        const pct = Math.max(0, Math.min(100, (totalHp / totalMax) * 100));
+        hudBossLbl.textContent = bossCount > 1
+          ? `👹 ${bossCount} BOSS BLINDÉS (${Math.round(totalHp)} HP)`
+          : `👹 BOSS BLINDÉ — ${Math.round(totalHp)} / ${Math.round(totalMax)} HP`;
+        hudBossFill.style.width = `${pct}%`;
+      } else {
+        hudBoss.classList.remove("show");
+      }
     }
 
     function syncMyStats() {
@@ -879,9 +1419,12 @@ export function mount(container, ctx) {
       updateWeaponUI();
     }
 
-    // --- GESTION UNIFIÉE DES DÉGÂTS ZOMBIES ---
-    function maybeSpawnDrop(x, y, z, force = false) {
-      if (!force && Math.random() > diffCfg.dropChance) return;
+    // --- GESTION UNIFIÉE DES DÉGÂTS ZOMBIES & DROPS DÉGRESSIFS ---
+    function maybeSpawnDrop(x, y, z, isBoss = false) {
+      if (hostDropsThisWave >= diffCfg.maxDropsPerWave) return;
+      const chance = isBoss ? diffCfg.bossDropChance : diffCfg.dropChance;
+      if (Math.random() > chance) return;
+      hostDropsThisWave++;
       const types = ["maxammo", "insta", "double", "nuke"];
       const type = types[Math.floor(Math.random() * types.length)];
       const did = `dr_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
@@ -890,29 +1433,51 @@ export function mount(container, ctx) {
         x: Math.round(x * 10) / 10,
         y: Math.round(y * 10) / 10,
         z: Math.round(z * 10) / 10,
-        exp: Date.now() + 20000
+        exp: Date.now() + diffCfg.dropLifetimeMs
       });
     }
 
-    function applyZombieDamageOnHost(zId, fromId, dmg, headshot, special, px = null, pz = null) {
+    function applyZombieDamageOnHost(zId, fromId, dmg, headshot, special, px = null, pz = null, isInsta = false) {
       const z = hostZombies.get(zId);
       if (!z) return;
-      if (special === "freeze" || special === "toxic") z.slowUntil = Date.now() + 4000;
-      if (special === "vortex" && typeof px === "number" && z.phase === "walk") {
-        z.x = Math.max(mapBounds.minX, Math.min(mapBounds.maxX, z.x + (px - z.x) * 0.65));
-        z.z = Math.max(mapBounds.minZ, Math.min(mapBounds.maxZ, z.z + (pz - z.z) * 0.65));
+
+      // IMMUNITÉ TOTALE DES BOSS À LA BOMBE NUCLÉAIRE
+      if (z.isBoss && special === "nuke") return;
+
+      if (special === "freeze" || special === "toxic") {
+        z.slowUntil = Date.now() + (z.isBoss ? 1500 : 4000);
+      }
+      if (special === "vortex" && !z.isBoss && typeof px === "number" && z.phase === "walk") {
+        z.x = Math.max(mapBounds.minX, Math.min(mapBounds.maxX, z.x + (px - z.x) * 0.55));
+        z.z = Math.max(mapBounds.minZ, Math.min(mapBounds.maxZ, z.z + (pz - z.z) * 0.55));
         z.toNodeId = null;
       }
-      z.hp -= (dmg || 30);
+
+      // IMMUNITÉ TOTALE DES BOSS À LA MORT INSTANTANÉE (garde-fou serveur/hôte)
+      let appliedDmg = dmg || 30;
+      if (z.isBoss && (isInsta || appliedDmg >= 5000)) {
+        appliedDmg = Math.min(appliedDmg, 180);
+      }
+
+      z.hp -= appliedDmg;
+      const zmRef = zombieMeshes.get(zId);
+      if (zmRef && z.isBoss) {
+        zmRef.userData.hp = Math.max(0, z.hp);
+        zmRef.userData.maxHp = z.maxHp;
+      }
+
       if (z.hp <= 0) {
+        const deathPos = new THREE.Vector3(z.x, z.y, z.z);
+        const wasBoss = z.isBoss;
         hostZombies.delete(zId);
-        const zm = zombieMeshes.get(zId);
-        if (zm) { scene.remove(zm); zombieMeshes.delete(zId); }
+        if (zmRef) { scene.remove(zmRef); zombieMeshes.delete(zId); }
+        triggerDoomZombieDeathAt(deathPos, wasBoss, headshot);
+
         hostWaveKilled++;
-        if (z.phase === "walk" && special !== "nuke") maybeSpawnDrop(z.x, z.y, z.z, z.isBoss);
+        if (z.phase === "walk" && special !== "nuke") maybeSpawnDrop(z.x, z.y, z.z, wasBoss);
         const mult = (latestState?.doubleUntil || 0) > Date.now() ? 2 : 1;
         const baseKillPts = special === "knife" ? 130 : (headshot ? 100 : 60);
-        const bonus = baseKillPts * (z.isBoss ? 5 : (z.kind === "sprinter" ? 1.5 : 1)) * mult;
+        const bonus = baseKillPts * (wasBoss ? 8 : (z.kind === "sprinter" ? 1.5 : 1)) * mult;
         if (fromId === ctx.myId) {
           myKills++; myPoints += Math.round(bonus); syncMyStats();
         } else {
@@ -925,22 +1490,23 @@ export function mount(container, ctx) {
       }
     }
 
-    function sendZombieDamage(zId, dmg, headshot, special, pullPos = null) {
+    function sendZombieDamage(zId, dmg, headshot, special, pullPos = null, isInsta = false) {
       if (ctx.isHost()) {
-        applyZombieDamageOnHost(zId, ctx.myId, Math.round(dmg), headshot, special, pullPos?.x ?? null, pullPos?.z ?? null);
+        applyZombieDamageOnHost(zId, ctx.myId, Math.round(dmg), headshot, special, pullPos?.x ?? null, pullPos?.z ?? null, isInsta);
         return;
       }
       const hid = `zh_${ctx.myId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       ctx.setData(`zHits/${hid}`, {
         id: hid, zId, fromId: ctx.myId, dmg: Math.round(dmg),
         headshot: Boolean(headshot), special: special || null,
+        insta: Boolean(isInsta),
         px: pullPos ? Math.round(pullPos.x * 10) / 10 : null,
         pz: pullPos ? Math.round(pullPos.z * 10) / 10 : null,
         ts: Date.now()
       });
     }
 
-    // --- TIR HITSCAN + EFFETS VISUELS & AUDIO ---
+    // --- TIR HITSCAN + EFFETS VISUELS & AUDIO + SYNCHRO MULTI CHAOS ---
     function fireWeapon() {
       const nowPerf = performance.now();
       if (!isLocked || matchEnded || myStatus === "dead" || nowPerf < reloadUntil || isRepairingNow) return;
@@ -948,7 +1514,8 @@ export function mount(container, ctx) {
       const isDowned = myStatus === "down";
       const s = curSlot();
       const d = isDowned ? WEAPON_BY_ID.m1911 : curDef();
-      const rpm = d.rpm * (perks.double ? 1.2 : 1.0);
+      const isPapActive = s.pap && !isDowned;
+      const rpm = d.rpm * (perks.double ? 1.15 : 1.0);
       if (nowPerf - lastFireAt < (60000 / rpm)) return;
 
       if (!isDowned) {
@@ -965,11 +1532,14 @@ export function mount(container, ctx) {
       flashUntil = nowPerf + 60;
       fpGun.userData.triggerShotFlip();
 
-      fx.shoot(d, s.pap && !isDowned);
-      vfx.flashMuzzle(s.pap && !isDowned ? "#e879f9" : (d.special ? d.tr : "#ff5500"), 12 + powerFactor * 10);
+      fx.shoot(d, isPapActive);
+      vfx.flashMuzzle(isPapActive ? "#e879f9" : (d.special ? d.tr : "#ff5500"), 12 + powerFactor * 10);
 
+      const waveNow = latestState?.wave || hostWave || 1;
       const insta = (latestState?.instaUntil || 0) > Date.now();
-      const baseDmg = insta ? 9999 : d.dmg * (s.pap && !isDowned ? 2.2 : 1.0) * (perks.double ? 2.0 : 1.0);
+      const normalDmg = computeBalancedWeaponDamage(d, isPapActive, perks.double, waveNow, false);
+      const bossNormalDmg = computeBalancedWeaponDamage(d, isPapActive, perks.double, waveNow, true);
+
       const maxRange = d.range || 85;
       const spread = isAiming ? d.spr * 0.35 : d.spr;
       const origin = camera.position.clone();
@@ -1011,8 +1581,8 @@ export function mount(container, ctx) {
           if (tB < 0 || tB > wallDist) continue;
           const dHead = origin.clone().addScaledVector(dir, Math.max(0, headC.clone().sub(origin).dot(dir))).distanceTo(headC);
           const dBody = origin.clone().addScaledVector(dir, tB).distanceTo(bodyC);
-          if (dHead <= 0.42 * sc) hits.push({ zid, dist: tB, head: true, pt: headC });
-          else if (dBody <= 0.65 * sc) hits.push({ zid, dist: tB, head: false, pt: bodyC });
+          if (dHead <= 0.42 * sc) hits.push({ zid, dist: tB, head: true, pt: headC, isBoss: Boolean(zm.userData.isBoss) });
+          else if (dBody <= 0.65 * sc) hits.push({ zid, dist: tB, head: false, pt: bodyC, isBoss: Boolean(zm.userData.isBoss) });
         }
         hits.sort((a, b) => a.dist - b.dist);
 
@@ -1024,23 +1594,31 @@ export function mount(container, ctx) {
           const h = hits[hIdx];
           hitPt = h.pt;
           hitZombie = true;
-          const dmg = h.head ? baseDmg * 1.85 : baseDmg;
+          const useInsta = insta && !h.isBoss;
+          const baseForTarget = useInsta ? 9999 : (h.isBoss ? bossNormalDmg : normalDmg);
+          const dmg = h.head ? baseForTarget * 1.55 : baseForTarget;
+
           triggerHitm(h.head || Boolean(d.special));
           vfx.spawnImpact(h.pt, true, h.head ? 0xff0033 : 0xb91c1c);
+          gore.spawnBloodSpray(h.pt, h.head ? 11 : 6, h.head);
+
           if (!damagedThisShot.has(h.zid)) {
             damagedThisShot.add(h.zid);
             addPoints(10);
           }
-          sendZombieDamage(h.zid, dmg, h.head, d.special);
+          sendZombieDamage(h.zid, dmg, h.head, d.special, null, useInsta);
 
           if (d.special === "chain") {
             let chainCount = 0;
             for (const [ozId, ozm] of zombieMeshes.entries()) {
-              if (!ozm.visible || ozId === h.zid || chainCount >= 5) continue;
+              if (!ozm.visible || ozId === h.zid || chainCount >= 4) continue;
               const op = ozm.position.clone().add(new THREE.Vector3(0, 1.1, 0));
-              if (op.distanceTo(h.pt) <= 8.5) {
+              if (op.distanceTo(h.pt) <= 8.0) {
                 vfx.spawnChainLightning(h.pt, op);
-                sendZombieDamage(ozId, baseDmg * 0.9, false, "chain");
+                const ozBoss = Boolean(ozm.userData.isBoss);
+                const chainUseInsta = insta && !ozBoss;
+                const chainDmg = chainUseInsta ? 9999 : (ozBoss ? bossNormalDmg : normalDmg) * 0.55;
+                sendZombieDamage(ozId, chainDmg, false, "chain", null, chainUseInsta);
                 chainCount++;
               }
             }
@@ -1052,32 +1630,42 @@ export function mount(container, ctx) {
         }
 
         if (d.splash) {
-          vfx.spawnExplosion(hitPt, d.splash * 0.6, s.pap ? "#e879f9" : d.tr, d.special);
+          vfx.spawnExplosion(hitPt, d.splash * 0.6, isPapActive ? "#e879f9" : d.tr, d.special);
           if (p === 0) fx.explode(d.special === "vortex" ? "vortex" : "fire");
           for (const [ozId, ozm] of zombieMeshes.entries()) {
             if (!ozm.visible) continue;
             const op = ozm.position.clone().add(new THREE.Vector3(0, 1.0, 0));
             const dist = op.distanceTo(hitPt);
             if (dist <= d.splash) {
-              const factor = Math.max(0.4, 1 - dist / (d.splash + 1));
+              const ozBoss = Boolean(ozm.userData.isBoss);
+              const factor = Math.max(0.32, (1 - dist / (d.splash + 1)) * 0.72);
+              const splashUseInsta = insta && !ozBoss;
+              const spDmg = splashUseInsta ? 9999 : (ozBoss ? bossNormalDmg : normalDmg) * factor;
               triggerHitm(d.special === "vortex");
-              sendZombieDamage(ozId, baseDmg * factor, false, d.special, d.special === "vortex" ? hitPt : null);
+              gore.spawnBloodSpray(op, 5, false);
+              sendZombieDamage(ozId, spDmg, false, d.special, d.special === "vortex" ? hitPt : null, splashUseInsta);
             }
           }
         }
 
-        vfx.spawnShotFX(gunMuzzleStart, hitPt, d, s.pap && !isDowned);
+        vfx.spawnShotFX(gunMuzzleStart, hitPt, d, isPapActive);
       }
 
+      // DIFFUSION DES TIRS AUX AUTRES JOUEURS (VISUEL + SON SPATIALISÉ)
       const nbOnline = Object.keys(ctx.getPlayers()).length;
-      if (nbOnline > 1 && firstEnd && Math.random() < (d.rpm > 700 ? 0.3 : 0.85)) {
-        const tid = `t_${ctx.myId}_${Date.now()}_${Math.random().toString(36).slice(2, 4)}`;
+      if (nbOnline > 1 && firstEnd && (d.rpm <= 850 || Math.random() < 0.65)) {
+        const tid = `t_${ctx.myId}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
         ctx.setData(`tracers/${tid}`, {
           id: tid, fromId: ctx.myId,
+          wId: d.id,
+          pap: isPapActive ? 1 : 0,
+          sp: d.splash || 0,
+          spc: d.special || "",
+          pel: Math.min(4, d.pel || 1),
           x1: Math.round(gunMuzzleStart.x * 10) / 10, y1: Math.round(gunMuzzleStart.y * 10) / 10, z1: Math.round(gunMuzzleStart.z * 10) / 10,
           x2: Math.round(firstEnd.x * 10) / 10, y2: Math.round(firstEnd.y * 10) / 10, z2: Math.round(firstEnd.z * 10) / 10,
-          col: s.pap ? "#e879f9" : (d.special ? d.tr : "#ff4500"),
-          rad: d.dmg >= 180 ? 0.05 : 0.028,
+          col: isPapActive ? "#e879f9" : (d.special ? d.tr : "#ff6a00"),
+          rad: d.dmg >= 150 ? 0.055 : 0.032,
           ts: Date.now()
         });
       }
@@ -1085,7 +1673,7 @@ export function mount(container, ctx) {
 
     function performKnife() {
       const nowPerf = performance.now();
-      if (!isLocked || myStatus !== "alive" || matchEnded || nowPerf - lastKnifeAt < 550) return;
+      if (!isLocked || myStatus !== "alive" || matchEnded || nowPerf - lastKnifeAt < 580) return;
       lastKnifeAt = nowPerf; knifeProg = 1.0; fx.knife();
       const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
       const insta = (latestState?.instaUntil || 0) > Date.now();
@@ -1094,10 +1682,13 @@ export function mount(container, ctx) {
         const zc = zm.position.clone().add(new THREE.Vector3(0, 1.0, 0));
         const toZ = zc.clone().sub(camera.position);
         if (toZ.length() <= 3.3 && fwd.dot(toZ.normalize()) > 0.45) {
+          const isBoss = Boolean(zm.userData.isBoss);
+          const useInsta = insta && !isBoss;
           triggerHitm(true);
           vfx.spawnImpact(zc, true, 0xdc2626);
+          gore.spawnBloodSpray(zc, 10, true);
           addPoints(15);
-          sendZombieDamage(zid, insta ? 9999 : 145, true, "knife");
+          sendZombieDamage(zid, useInsta ? 9999 : 105, true, "knife", null, useInsta);
           break;
         }
       }
@@ -1171,8 +1762,8 @@ export function mount(container, ctx) {
         if (!spendPoints(st.cost)) return;
         const heldIds = new Set(weaponSlots.map((w) => w.id));
         const pool = WEAPONS.filter((w) => w.id !== "m1911" && !heldIds.has(w.id));
-        const picked = pool[Math.floor(Math.random() * pool.length)] || WEAPONS[1];
-        const isWonder = ["Miracle", "Spécial", "Brainrot", "AD+"].includes(picked.cat);
+        const picked = pickWeightedBoxWeapon(pool);
+        const isWonder = RARE_WEAPON_CATS.has(picked.cat) || picked.dmg >= 220;
         fx.mysteryBox(isWonder);
         vfx.spawnSparkleBurst(stPos, picked.tr || "#facc15", isWonder ? 28 : 16);
         if (isWonder) triggerScreenFlash("power", "rgba(250,204,21,0.42)");
@@ -1182,7 +1773,10 @@ export function mount(container, ctx) {
         else { weaponSlots[activeSlot] = newSlot; }
         reloadUntil = 0;
         updateWeaponUI();
-        showToast(`🎁 BOÎTE MYSTÈRE : ${picked.name} (${picked.cat}) !`, picked.tr || "#facc15");
+        showToast(
+          `${isWonder ? "🌟 TIRAGE RARE — " : "🎁 BOÎTE MYSTÈRE : "}${picked.name} (${picked.cat}) !`,
+          picked.tr || "#facc15"
+        );
       } else if (st.type === "perk") {
         if (perks[st.perk]) { showToast(`✅ Tu as déjà ${st.name} !`, "#94a3b8"); return; }
         if (st.perk === "revive" && Object.keys(latestState?.roster || {}).length === 1 && soloRevivesUsed >= 3) {
@@ -1215,7 +1809,7 @@ export function mount(container, ctx) {
         weaponSlots[activeSlot] = makeWeaponSlot(s.id, true);
         reloadUntil = 0;
         updateWeaponUI();
-        showToast(`✨ ${curDef().name} PACK-A-PUNCH ! Dégâts x2,2 !`, "#e879f9");
+        showToast(`✨ ${curDef().name} PACK-A-PUNCH ! Dégâts x1,65 !`, "#e879f9");
       }
     }
 
@@ -1309,6 +1903,7 @@ export function mount(container, ctx) {
       lastHitAt = now;
       myHp = Math.max(0, myHp - dmg);
       flashHurt(); fx.hurt();
+      triggerCamShake(0.024, 180);
       if (myHp <= 0) {
         myStatus = "down"; downAt = now; myDowns++; isAiming = false;
         syncMyStats();
@@ -1350,7 +1945,6 @@ export function mount(container, ctx) {
       return false;
     }
 
-    // Ne sélectionne JAMAIS un nœud derrière une porte fermée ou derrière un mur !
     function findNearestNavNode(x, y, z, openZones) {
       let best = null, bestScore = Infinity;
       for (const n of navNodes) {
@@ -1434,6 +2028,7 @@ export function mount(container, ctx) {
           hostSprintersThisWave = 0;
           hostSlowsThisWave = 0;
           hostBossesThisWave = 0;
+          hostDropsThisWave = 0;
           hostWaveTotal = computeWaveTotal(hostWave, activePlayers.length, diffCfg);
           hostNextWaveAt = 0;
           hostZombies.clear();
@@ -1447,7 +2042,7 @@ export function mount(container, ctx) {
         return;
       }
 
-      // Spawn progressif adapté à la difficulté & aux manches de Boss
+      // Spawn progressif adapté à la difficulté & aux manches de Boss blindés
       if (hostZombies.size < diffCfg.maxActive && hostWaveSpawned < hostWaveTotal && nowPerf >= hostNextSpawnAt) {
         const bossesNeeded = (hostWave % 5 === 0) ? diffCfg.bossCount(hostWave) : 0;
         const bossesLeft = bossesNeeded - hostBossesThisWave;
@@ -1463,12 +2058,12 @@ export function mount(container, ctx) {
         if (isBoss) {
           hostBossesThisWave++;
           fx.sprintScream();
-          showToast(`👹 BOSS ZOMBIE EN APPROCHE (${hostBossesThisWave}/${bossesNeeded}) !`, "#ef4444");
+          showToast(`👹 BOSS BLINDÉ EN APPROCHE (${hostBossesThisWave}/${bossesNeeded}) !`, "#ef4444");
         } else {
           const maxSprinters = diffCfg.maxSprinters(hostWave);
           const maxSlows = diffCfg.maxSlows(hostWave);
           const sprintersLeft = maxSprinters - hostSprintersThisWave;
-          if (sprintersLeft > 0 && (Math.random() < 0.22 || remainingSpawns - bossesLeft <= sprintersLeft)) {
+          if (sprintersLeft > 0 && (Math.random() < 0.28 || remainingSpawns - bossesLeft <= sprintersLeft)) {
             kind = "sprinter";
             hostSprintersThisWave++;
             fx.sprintScream();
@@ -1480,14 +2075,24 @@ export function mount(container, ctx) {
         }
 
         const barDef = pickActiveBarricadeDef(unlockedDoors);
-        const baseHp = Math.round((65 + (hostWave - 1) * 38) * diffCfg.hpMult);
-        const baseSpd = (3.3 + Math.min(3.4, (hostWave - 1) * 0.25)) * diffCfg.spdMult;
+        // Courbe de PV non linéaire après la manche 4 pour que les armes ne restent pas OP
+        const expBoost = hostWave > 4 ? Math.pow(hostWave - 4, 1.45) * 28 : 0;
+        const baseHp = Math.round((68 + (hostWave - 1) * 42 + expBoost) * diffCfg.hpMult);
+        const baseSpd = (3.4 + Math.min(3.8, (hostWave - 1) * 0.27)) * diffCfg.spdMult;
 
         let hp = baseHp;
         let speed = baseSpd * (0.92 + Math.random() * 0.16);
-        if (isBoss) { hp = Math.round(baseHp * diffCfg.bossHpMult); speed = Math.min(7.2, baseSpd * 1.10); }
-        else if (kind === "sprinter") { hp = Math.round(baseHp * 0.78); speed = Math.min(8.6, baseSpd * 1.68); }
-        else if (kind === "slow") { hp = Math.round(baseHp * 1.45); speed = Math.max(1.1, baseSpd * 0.38); }
+        if (isBoss) {
+          const coopBossScale = 1 + Math.max(0, activePlayers.length - 1) * 0.45;
+          hp = Math.round(baseHp * diffCfg.bossHpMult * coopBossScale);
+          speed = Math.min(7.8, baseSpd * 1.12);
+        } else if (kind === "sprinter") {
+          hp = Math.round(baseHp * 0.80);
+          speed = Math.min(9.5, baseSpd * 1.68);
+        } else if (kind === "slow") {
+          hp = Math.round(baseHp * 1.50);
+          speed = Math.max(1.1, baseSpd * 0.38);
+        }
 
         const zid = `z_${hostWave}_${hostWaveSpawned}`;
         hostZombies.set(zid, {
@@ -1509,6 +2114,7 @@ export function mount(container, ctx) {
           z: barDef.spawnPos.z + (Math.random() - 0.5) * 1.4,
           yaw: 0,
           hp,
+          maxHp: hp,
           speed,
           isBoss,
           slowUntil: 0,
@@ -1518,12 +2124,12 @@ export function mount(container, ctx) {
           lastCheckZ: barDef.spawnPos.z
         });
         hostWaveSpawned++;
-        const rawDelay = Math.max(420, 1400 - hostWave * 60) * diffCfg.spawnDelayMult;
-        hostNextSpawnAt = nowPerf + Math.max(320, rawDelay);
+        const rawDelay = Math.max(380, 1380 - hostWave * 62) * diffCfg.spawnDelayMult;
+        hostNextSpawnAt = nowPerf + Math.max(240, rawDelay);
       }
 
       for (const z of hostZombies.values()) {
-        const spd = z.speed * (nowDate < (z.slowUntil || 0) ? 0.32 : 1.0);
+        const spd = z.speed * (nowDate < (z.slowUntil || 0) ? (z.isBoss ? 0.65 : 0.32) : 1.0);
         const barObj = barricadeObjects.get(z.barId);
         const barDef = barObj?.def;
 
@@ -1553,7 +2159,7 @@ export function mount(container, ctx) {
           } else {
             z.animState = "rip";
             z.ripAccum += dt * diffCfg.ripMult * (nowDate < (z.slowUntil || 0) ? 0.35 : 1.0);
-            const ripTime = z.isBoss ? 0.65 : (z.kind === "sprinter" ? 0.85 : (z.kind === "slow" ? 2.1 : 1.35));
+            const ripTime = z.isBoss ? 0.55 : (z.kind === "sprinter" ? 0.80 : (z.kind === "slow" ? 2.1 : 1.30));
             if (z.ripAccum >= ripTime) {
               z.ripAccum = 0;
               const nextP = Math.max(0, planks - 1);
@@ -1598,7 +2204,6 @@ export function mount(container, ctx) {
           : findNearestNavNode(z.x, z.y, z.z, openZones);
         const tgtNode = findNearestNavNode(bestT.x, bestT.y, bestT.z, openZones);
 
-        // Si le zombie suit une arête (escalier, colline, échelle ou passage entre nœuds), il la termine proprement
         if (z.toNodeId) {
           const toN = navNodeById.get(z.toNodeId);
           if (!toN) { z.toNodeId = null; continue; }
@@ -1651,7 +2256,6 @@ export function mount(container, ctx) {
           continue;
         }
 
-        // Poursuite directe si même étage + ligne de vue dégagée (ou sur la même pente de colline)
         const onSameSlope = Boolean(curNode?.isStair && tgtNode && curNode.id === tgtNode.id && Math.abs(bestT.y - z.y) < 1.35);
         const sameFloorClear = curNode && tgtNode &&
           Math.abs(bestT.y - z.y) < 0.75 &&
@@ -1687,7 +2291,6 @@ export function mount(container, ctx) {
           }
           z.x = Math.max(mapBounds.minX, Math.min(mapBounds.maxX, z.x));
           z.z = Math.max(mapBounds.minZ, Math.min(mapBounds.maxZ, z.z));
-          // Met à jour le nœud de référence quand le zombie se déplace librement
           const freshNode = findNearestNavNode(z.x, z.y, z.z, openZones);
           if (freshNode && Math.abs(freshNode.y - z.y) < 0.6) z.fromNodeId = freshNode.id;
         } else if (curNode && tgtNode) {
@@ -1702,14 +2305,12 @@ export function mount(container, ctx) {
             z.segStartZ = z.z;
             z.segLen = Math.max(0.2, Math.hypot(chosen.x - z.x, chosen.z - z.z));
           } else {
-            // Même nœud mais un obstacle central (fontaine, puits, bus) coupe la vue : on contourne via le nœud !
             const distToCur = Math.hypot(curNode.x - z.x, curNode.z - z.z);
             if (distToCur > 0.6) {
               z.toNodeId = curNode.id;
               z.segStartX = z.x; z.segStartY = z.y; z.segStartZ = z.z;
               z.segLen = distToCur;
             } else {
-              // Contournement latéral autour de l'obstacle proche
               const dx = bestT.x - z.x, dz = bestT.z - z.z;
               const d = Math.hypot(dx, dz) || 1;
               const side = (z.variant % 2 === 0 ? 1 : -1);
@@ -1722,7 +2323,6 @@ export function mount(container, ctx) {
           }
         }
 
-        // Chien de garde anti-blocage
         if (nowPerf - z.lastCheckAt > 2400) {
           const moved = Math.hypot(z.x - z.lastCheckX, z.z - z.lastCheckZ);
           z.lastCheckAt = nowPerf;
@@ -1758,13 +2358,17 @@ export function mount(container, ctx) {
         zm.userData.targetYaw = z.yaw;
         zm.userData.state = z.animState;
         zm.userData.frozen = nowDate < (z.slowUntil || 0);
+        if (z.isBoss) {
+          zm.userData.hp = Math.max(0, z.hp);
+          zm.userData.maxHp = z.maxHp;
+        }
       }
 
       if (nowPerf - lastHostSimSync >= 140) {
         lastHostSimSync = nowPerf;
         const zOut = {};
         for (const [id, z] of hostZombies.entries()) {
-          zOut[id] = {
+          const entry = {
             id, v: z.variant, k: z.kind === "sprinter" ? "s" : (z.kind === "slow" ? "l" : "n"),
             x: Math.round(z.x * 10) / 10,
             y: Math.round(z.y * 10) / 10,
@@ -1774,13 +2378,18 @@ export function mount(container, ctx) {
             b: z.isBoss ? 1 : 0,
             f: nowDate < (z.slowUntil || 0) ? 1 : 0
           };
+          if (z.isBoss) {
+            entry.hp = Math.max(0, Math.round(z.hp));
+            entry.mhp = Math.round(z.maxHp);
+          }
+          zOut[id] = entry;
         }
         const patch = { zombies: zOut, waveSpawned: hostWaveSpawned, waveKilled: hostWaveKilled };
 
-        if (nowPerf - lastGcAt > 3000) {
+        if (nowPerf - lastGcAt > 2200) {
           lastGcAt = nowPerf;
           Object.entries(latestState?.tracers || {}).forEach(([tid, t]) => {
-            if (nowDate - (t?.ts || 0) > 2000) patch[`tracers/${tid}`] = null;
+            if (nowDate - (t?.ts || 0) > 1800) patch[`tracers/${tid}`] = null;
           });
           Object.entries(latestState?.revives || {}).forEach(([rid, r]) => {
             if (nowDate - (r?.ts || 0) > 9000) patch[`revives/${rid}`] = null;
@@ -1856,7 +2465,8 @@ export function mount(container, ctx) {
         lastCdShown = null;
       }
 
-      if (st.wave && st.wave !== lastSeenWave) {
+      const waveChanged = Boolean(st.wave && st.wave !== lastSeenWave);
+      if (waveChanged) {
         lastSeenWave = st.wave;
         repairPtsThisWave = 0;
         fx.wave();
@@ -1864,7 +2474,7 @@ export function mount(container, ctx) {
         const nbBoss = isBossWave ? diffCfg.bossCount(st.wave) : 0;
         showToast(
           isBossWave
-            ? `👹 MANCHE ${st.wave} — ALERTE ${nbBoss > 1 ? nbBoss + " BOSS" : "BOSS"} !`
+            ? `👹 MANCHE ${st.wave} — ALERTE ${nbBoss > 1 ? nbBoss + " BOSS BLINDÉS" : "BOSS BLINDÉ"} !`
             : `🧟 MANCHE ${st.wave}`,
           isBossWave ? "#ef4444" : "#facc15"
         );
@@ -1894,22 +2504,27 @@ export function mount(container, ctx) {
         triggerCamShake(0.065, 900);
         const np = st.nukePos ? new THREE.Vector3(st.nukePos.x, st.nukePos.y || 0.5, st.nukePos.z) : pos.clone();
         vfx.spawnNukeShockwave(np);
-        showToast("☢️ KABOOOOOM ! +400 PTS !", "#4ade80");
+        const hasBoss = [...zombieMeshes.values()].some((zm) => zm.visible && zm.userData.isBoss);
+        showToast(
+          hasBoss ? "☢️ KABOOOOOM ! +400 PTS (Les Boss résistent !)" : "☢️ KABOOOOOM ! +400 PTS !",
+          "#4ade80"
+        );
         addPoints(400);
       }
 
+      const buffSec = Math.round(diffCfg.buffDurationMs / 1000);
       if (st.instaUntil && st.instaUntil > lastInstaUntil + 1000) {
         lastInstaUntil = st.instaUntil;
         fx.powerup("insta");
         triggerScreenFlash("power", "rgba(239,68,68,0.5)");
-        showToast("💀 MORT INSTANTANÉE (20s) !", "#ef4444");
+        showToast(`💀 MORT INSTANTANÉE (${buffSec}s — hors Boss) !`, "#ef4444");
       }
 
       if (st.doubleUntil && st.doubleUntil > lastDoubleUntil + 1000) {
         lastDoubleUntil = st.doubleUntil;
         fx.powerup("double");
         triggerScreenFlash("power", "rgba(56,189,248,0.48)");
-        showToast("✨ DOUBLE POINTS (20s) !", "#38bdf8");
+        showToast(`✨ DOUBLE POINTS (${buffSec}s) !`, "#38bdf8");
       }
 
       const unlocked = st.unlockedDoors || {};
@@ -1967,14 +2582,21 @@ export function mount(container, ctx) {
         const zMap = st.zombies || {};
         const zIds = new Set(Object.keys(zMap));
         for (const [zid, zm] of zombieMeshes.entries()) {
-          if (!zIds.has(zid)) { scene.remove(zm); zombieMeshes.delete(zid); }
+          if (!zIds.has(zid)) {
+            if (!waveChanged && st.phase === "playing") {
+              triggerDoomZombieDeathAt(zm.position.clone(), Boolean(zm.userData.isBoss), false);
+            }
+            scene.remove(zm);
+            zombieMeshes.delete(zid);
+          }
         }
         for (const [zid, z] of Object.entries(zMap)) {
           let zm = zombieMeshes.get(zid);
           const kind = z.k === "s" ? "sprinter" : (z.k === "l" ? "slow" : "normal");
+          const isB = Boolean(z.b || z.isBoss);
           if (!zm) {
             zm = createStyledZombieMesh({
-              isBoss: Boolean(z.b || z.isBoss),
+              isBoss: isB,
               mapId: mapCfg.zombieTheme || "bunker",
               variant: z.v || 0,
               kind
@@ -1987,6 +2609,10 @@ export function mount(container, ctx) {
           zm.userData.targetYaw = z.yaw || 0;
           zm.userData.state = z.st || "walk";
           zm.userData.frozen = Boolean(z.f || z.frozen);
+          if (isB) {
+            zm.userData.hp = z.hp ?? zm.userData.hp ?? 1;
+            zm.userData.maxHp = z.mhp ?? zm.userData.maxHp ?? 1;
+          }
         }
       }
 
@@ -1999,7 +2625,7 @@ export function mount(container, ctx) {
           hasCleanup = true;
           if (seenZHits.has(h.id)) return;
           seenZHits.add(h.id);
-          applyZombieDamageOnHost(h.zId, h.fromId, h.dmg, h.headshot, h.special, h.px, h.pz);
+          applyZombieDamageOnHost(h.zId, h.fromId, h.dmg, h.headshot, h.special, h.px, h.pz, Boolean(h.insta));
         });
         if (hasCleanup) ctx.updateData("", cleanupHits);
       } else if (!ctx.isHost() && st.stats?.[ctx.myId]) {
@@ -2031,16 +2657,43 @@ export function mount(container, ctx) {
         }
       }
 
+      // RÉCEPTION DES TIRS ALLIÉS : TRACEURS + FLASH CANON + IMPACTS + AUDIO SPATIALISÉ
       Object.values(st.tracers || {}).forEach((t) => {
         if (seenTracers.has(t.id) || t.fromId === ctx.myId) return;
         seenTracers.add(t.id);
-        if (Date.now() - (t.ts || 0) < 1500) {
-          vfx.spawnRemoteTracer(
-            new THREE.Vector3(t.x1, t.y1, t.z1),
-            new THREE.Vector3(t.x2, t.y2, t.z2),
-            t.col,
-            t.rad || 0.032
-          );
+        if (Date.now() - (t.ts || 0) < 1600) {
+          const startPt = new THREE.Vector3(t.x1, t.y1, t.z1);
+          const endPt = new THREE.Vector3(t.x2, t.y2, t.z2);
+          const wDef = t.wId ? WEAPON_BY_ID[t.wId] : null;
+          const isPap = Boolean(t.pap);
+
+          vfx.spawnRemoteTracer(startPt, endPt, t.col, t.rad || 0.036);
+          if ((t.pel || 1) > 1) {
+            for (let k = 1; k < Math.min(4, t.pel); k++) {
+              const jitterEnd = endPt.clone().add(new THREE.Vector3(
+                (Math.random() - 0.5) * 1.1,
+                (Math.random() - 0.5) * 0.9,
+                (Math.random() - 0.5) * 1.1
+              ));
+              vfx.spawnRemoteTracer(startPt, jitterEnd, t.col, 0.022);
+            }
+          }
+
+          gore.spawnRemoteMuzzleFlash(startPt, t.col, (t.rad || 0.032) * 32);
+
+          if (t.sp && t.sp > 0) {
+            vfx.spawnExplosion(endPt, t.sp * 0.55, t.col, t.spc || null);
+            const expSp = computeSpatialParams(endPt);
+            chaosAudio.playRemoteExplosion(expSp.dist, expSp.pan, t.spc === "vortex");
+          } else {
+            vfx.spawnImpact(endPt, false, t.col);
+          }
+
+          const shooterSp = computeSpatialParams(startPt);
+          chaosAudio.playRemoteShot(shooterSp.dist, shooterSp.pan, wDef, isPap);
+
+          const rm = remoteMeshes.get(t.fromId);
+          if (rm) rm.userData.shootKick = 1.0;
         }
       });
 
@@ -2386,21 +3039,46 @@ export function mount(container, ctx) {
             ctx.updateData("", { maxAmmoPulse: Date.now() });
           } else if (d.type === "insta") {
             vfx.spawnSparkleBurst(dropPt, 0xef4444, 24);
-            ctx.updateData("", { instaUntil: Date.now() + 20000 });
+            ctx.updateData("", { instaUntil: Date.now() + diffCfg.buffDurationMs });
           } else if (d.type === "double") {
             vfx.spawnSparkleBurst(dropPt, 0x38bdf8, 24);
-            ctx.updateData("", { doubleUntil: Date.now() + 20000 });
+            ctx.updateData("", { doubleUntil: Date.now() + diffCfg.buffDurationMs });
           } else if (d.type === "nuke") {
             ctx.updateData("", {
               nukePulse: Date.now(),
               nukePos: { x: Math.round(dropPt.x * 10) / 10, y: Math.round(dropPt.y * 10) / 10, z: Math.round(dropPt.z * 10) / 10 }
             });
-            for (const zid of [...zombieMeshes.keys()]) sendZombieDamage(zid, 99999, false, "nuke");
+            // Les Boss sont totalement immunisés à la Bombe Nucléaire
+            for (const [zid, zm] of zombieMeshes.entries()) {
+              if (zm.userData.isBoss) continue;
+              sendZombieDamage(zid, 99999, false, "nuke");
+            }
           }
         }
       }
 
       hostTickZombies(now, dt);
+
+      // GROGNEMENTS / HURLEMENTS SPATIALISÉS DES ZOMBIES PROCHES
+      if (!matchEnded && now >= nextZombieGroanAt && zombieMeshes.size > 0) {
+        let closestZm = null;
+        let closestD = 26;
+        for (const zm of zombieMeshes.values()) {
+          if (!zm.visible) continue;
+          const d = zm.position.distanceTo(camera.position);
+          const priorityDist = zm.userData.isBoss ? d * 0.65 : d;
+          if (priorityDist < closestD) {
+            closestD = priorityDist;
+            closestZm = zm;
+          }
+        }
+        if (closestZm) {
+          const sp = computeSpatialParams(closestZm.position);
+          chaosAudio.playZombieGroan(sp.dist, sp.pan, closestZm.userData.kind, Boolean(closestZm.userData.isBoss));
+        }
+        const crowdFactor = Math.max(0.45, 1.3 - zombieMeshes.size * 0.04);
+        nextZombieGroanAt = now + (950 + Math.random() * 1450) * crowdFactor;
+      }
 
       const lerpFactor = ctx.isHost() ? 1.0 : Math.min(1, dt * 11);
       for (const zm of zombieMeshes.values()) {
@@ -2415,9 +3093,11 @@ export function mount(container, ctx) {
         animateZombieMesh(zm, dt * (zm.userData.animSpeed || 1.0));
 
         if (myStatus === "alive" && now - lastZombieBiteAt > diffCfg.biteCd) {
-          const reach = zm.userData.isBoss ? 2.0 : 1.45;
+          const reach = zm.userData.isBoss ? 2.1 : 1.45;
           if (Math.hypot(zm.position.x - pos.x, zm.position.z - pos.z) <= reach && Math.abs(zm.position.y - pos.y) < 1.55) {
             lastZombieBiteAt = now;
+            const sp = computeSpatialParams(zm.position);
+            chaosAudio.playZombieGroan(sp.dist, sp.pan, zm.userData.kind, Boolean(zm.userData.isBoss));
             takeZombieHit(zm.userData.isBoss ? diffCfg.bossDmg : diffCfg.dmg);
           }
         }
@@ -2430,9 +3110,17 @@ export function mount(container, ctx) {
         while (d > Math.PI) d -= Math.PI * 2;
         while (d < -Math.PI) d += Math.PI * 2;
         rm.rotation.y += d * Math.min(1, dt * 12);
+        if (rm.userData.shootKick > 0) {
+          rm.userData.shootKick = Math.max(0, rm.userData.shootKick - dt * 10);
+          if (rm.userData.torso) rm.userData.torso.rotation.x = -rm.userData.shootKick * 0.22;
+        } else if (rm.userData.torso) {
+          rm.userData.torso.rotation.x = 0;
+        }
       }
 
+      updateBossHud();
       vfx.update(dt, now);
+      gore.update(dt);
       syncMyPose(false);
       renderer.render(scene, camera);
     }
@@ -2459,6 +3147,8 @@ export function mount(container, ctx) {
         window.removeEventListener("resize", onResize);
         clearTimeout(toastTimer); clearTimeout(hitmTimer); clearTimeout(hurtTimer); clearTimeout(flashTimer);
         vfx.dispose();
+        gore.dispose();
+        chaosAudio.dispose();
         renderer.dispose(); scene.clear();
       }
     };
@@ -2475,7 +3165,7 @@ export function mount(container, ctx) {
 
     const recordsByDiff = { facile: [], moyen: [], difficile: [], impossible: [] };
     Object.values(allRecords || {}).forEach((r) => {
-      const dKey = DIFFICULTIES[r?.difficulty] ? r.difficulty : "moyen";
+      const dKey = DIFFICULTIES[r?.difficulty] ? r.difficulty : "facile";
       recordsByDiff[dKey].push(r);
     });
     DIFF_ORDER.forEach((k) => {
@@ -2491,9 +3181,9 @@ export function mount(container, ctx) {
         <div class="zm-toolbar">
           <div class="zm-keys">
             <span class="zm-key"><strong>33 armes</strong> 3D + FX</span>
+            <span class="zm-key"><strong>🩸 Gore DOOM</strong> & Audio 3D</span>
+            <span class="zm-key"><strong>👹 Boss blindés</strong> immunes Nuke/Insta</span>
             <span class="zm-key"><strong>🪵 Barricades</strong> 5 planches</span>
-            <span class="zm-key"><strong>👹 Boss</strong> tous les 5 niveaux</span>
-            <span class="zm-key"><strong>🪜 Échelles</strong> & Collines</span>
             <span class="zm-key"><strong>E</strong> Acheter / Réparer</span>
           </div>
           <button type="button" id="zm-setup-fs" class="btn-ghost btn-mini">⛶ Plein écran</button>
