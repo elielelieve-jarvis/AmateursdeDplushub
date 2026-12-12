@@ -24,9 +24,51 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
- // --- CATALOGUE DES CARTOUCHES ---
+// ==========================================
+// CURATION DU SYSTÈME DE CLASSEMENT
+// ==========================================
+// Jeux mis en avant dans le classement compétitif (les espaces chill / sans enjeu sont exclus)
+const UNRANKED_GAMES = new Set(["deeptalk", "pictionary"]);
+
+/**
+ * Vérifie si un score ou un record doit être enregistré dans le classement du Hub.
+ * Bloque notamment les espaces chill (DeepTalk) et les modes non compétitifs (Bow Royale PvE / Chasse).
+ */
+function isScoreAllowed(gameId, payload = null) {
+  if (!gameId || UNRANKED_GAMES.has(gameId)) return false;
+
+  if (gameId === "bowroyale" && payload) {
+    try {
+      const serialized = JSON.stringify(payload).toLowerCase();
+      if (
+        payload.mode === "pve" ||
+        payload.subMode === "pve" ||
+        payload.record?.mode === "pve" ||
+        /\b(pve|chasse|hunt|bot|bots|coop)\b/i.test(serialized)
+      ) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+// --- CATALOGUE DES CARTOUCHES ---
 const GAMES_CATALOG = [
-  // === JOUABLES ===
+  // === ESPACE CHILL / SALON 3D ===
+  {
+    id: "deeptalk",
+    title: "DeepTalk · Le Refuge",
+    icon: "🏔️",
+    desc: "Chalet 3D alpin en multi : balade chill, boussole du temps, constellations, studio audio nature & tableau blanc coop.",
+    ready: true,
+    noScore: true,
+    badge: "CHILL 3D"
+  },
+
+  // === JOUABLES COMPÉTITIFS ===
   {
     id: "zombies",
     title: "Zombies 3D",
@@ -38,7 +80,7 @@ const GAMES_CATALOG = [
     id: "bowroyale",
     title: "Bow Royale 3D",
     icon: "🏹",
-    desc: "FPS 3D en forêt à l'arc : Match à mort, Équipes, Chasse PvE & tags libres.",
+    desc: "FPS 3D en forêt à l'arc : Match à mort, Équipes (classé PvP), Chasse PvE & tags libres.",
     ready: true
   },
   {
@@ -53,7 +95,8 @@ const GAMES_CATALOG = [
     title: "Pictionary Live",
     icon: "🎨",
     desc: "Gartic Phone maison avec zoom tactile, pot de peinture et idées aléatoires Sheets.",
-    ready: true
+    ready: true,
+    noScore: true
   },
   {
     id: "testqi",
@@ -70,8 +113,6 @@ const GAMES_CATALOG = [
     desc: "Clique dès le flash néon. Le plus rapide rafle la mise.",
     ready: true
   },
-
-  // === À VENIR (PASSERELLE SCORES PRÉ-CONFIGURÉE) ===
   {
     id: "geographie",
     title: "Géographie Games",
@@ -97,6 +138,16 @@ const GAMES_CATALOG = [
     scoreMeta: { unit: "victoires", mode: "high" }
   },
   {
+    id: "chess",
+    title: "Échecs (Chess)",
+    icon: "♟️",
+    desc: "Duels d'échecs en ligne avec pendule, coups légaux et classement Elo de la soirée.",
+    ready: true,
+    scoreMeta: { unit: "victoires", mode: "high" }
+  },
+
+  // === À VENIR ===
+  {
     id: "loupgarou",
     title: "Loup-Garou",
     icon: "🐺",
@@ -111,17 +162,12 @@ const GAMES_CATALOG = [
     desc: "Cache-cache 3D survolté : planque-toi dans le décor avant la fin du chrono.",
     ready: false,
     scoreMeta: { unit: "victoires", mode: "high" }
-  },
-  {
-    id: "chess",
-    title: "Échecs (Chess)",
-    icon: "♟️",
-    desc: "Duels d'échecs en ligne avec pendule, coups légaux et classement Elo de la soirée.",
-    ready: true,
-    scoreMeta: { unit: "victoires", mode: "high" }
   }
 ];
 
+const FEATURED_RANKED_GAMES = GAMES_CATALOG
+  .filter((g) => g.ready && !g.noScore && !UNRANKED_GAMES.has(g.id))
+  .map((g) => g.id);
 
 // --- PANOPLIE BRAINROT / CRINGE ---
 const MASCOT_PARTS = {
@@ -255,7 +301,8 @@ const scoreManager = createScoreManager({
   db,
   esc,
   getRoomCode: () => roomCode,
-  isHost: () => hostId === myId
+  isHost: () => hostId === myId,
+  featuredGames: FEATURED_RANKED_GAMES
 });
 
 // Bouton Grand Tableau dans la barre du Lobby
@@ -284,7 +331,7 @@ if (elLobbyScoresStrip) {
   scoreManager.mountLobbyDashboard(elLobbyScoresStrip);
 }
 
-// Encart permanent des scores au-dessus de la zone de jeu
+// Encart permanent des scores au-dessus de la zone de jeu (masqué automatiquement pour les jeux chill)
 let elGameScoresPanel = document.getElementById("game-scores-panel");
 if (!elGameScoresPanel && elGameStage) {
   elGameScoresPanel = document.createElement("div");
@@ -690,6 +737,7 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
   localStorage.setItem("dplus_pseudo", myPseudo);
   localStorage.setItem("dplus_room", roomCode);
   myAvatar = exportAvatarPNG();
+  try { sessionStorage.setItem("dplus_avatar", myAvatar); } catch {}
 
   await joinRoom();
 });
@@ -837,9 +885,10 @@ function renderLobby() {
 
   elGamesGrid.innerHTML = GAMES_CATALOG.map((g) => {
     const cls = g.ready ? `playable ${isHost ? "host-can-click" : ""}` : "locked";
+    const label = g.badge || (g.ready ? "JOUABLE" : "BIENTÔT");
     const tag = g.ready
-      ? `<span class="game-tag tag-ready">JOUABLE</span>`
-      : `<span class="game-tag tag-soon">BIENTÔT</span>`;
+      ? `<span class="game-tag tag-ready">${esc(label)}</span>`
+      : `<span class="game-tag tag-soon">${esc(label)}</span>`;
     return `
       <div class="game-card ${cls}" data-game="${g.id}">
         <div class="game-icon">${g.icon}</div>
@@ -876,8 +925,14 @@ async function syncActiveGame(targetGameId) {
   const meta = GAMES_CATALOG.find((g) => g.id === targetGameId);
   elGameTitle.textContent = meta ? `${meta.icon} ${meta.title}` : targetGameId;
   elGameStage.innerHTML = `<div class="card" style="text-align:center">Chargement de la cartouche...</div>`;
+
+  // Masque l'encart des scores pour les espaces chill / non classés (ex: DeepTalk, Pictionary)
   if (elGameScoresPanel) {
-    scoreManager.mountGamePanel(elGameScoresPanel, targetGameId);
+    const hideScores = Boolean(meta?.noScore || UNRANKED_GAMES.has(targetGameId));
+    elGameScoresPanel.style.display = hideScores ? "none" : "";
+    if (!hideScores) {
+      scoreManager.mountGamePanel(elGameScoresPanel, targetGameId);
+    }
   }
   showScreen("game");
 
@@ -890,33 +945,50 @@ async function syncActiveGame(targetGameId) {
       myPseudo,
       myColor,
       myAvatar,
+      roomCode,
+      firebaseConfig,
       esc,
       safeAvatar,
       now: () => Date.now() + serverTimeOffset,
       isHost: () => hostId === myId,
+      getHostId: () => hostId,
       getPlayers: () => players,
       onPlayersChange: (cb) => { playerListeners.push(cb); },
+      backToLobby: () => {
+        if (hostId === myId) {
+          update(ref(db, `rooms/${roomCode}`), { activeGame: null, gameData: null });
+        }
+      },
       setData: (subPath, val) => set(ref(db, `rooms/${roomCode}/gameData${subPath ? "/" + subPath : ""}`), val),
       updateData: (subPath, val) => update(ref(db, `rooms/${roomCode}/gameData${subPath ? "/" + subPath : ""}`), val),
+      removeData: (subPath) => remove(ref(db, `rooms/${roomCode}/gameData${subPath ? "/" + subPath : ""}`)),
+      onDisconnectRemove: (subPath) => onDisconnect(ref(db, `rooms/${roomCode}/gameData${subPath ? "/" + subPath : ""}`)).remove(),
       listenData: (subPath, callback) => {
         const unsub = onValue(ref(db, `rooms/${roomCode}/gameData${subPath ? "/" + subPath : ""}`), (s) => callback(s.val()));
         gameUnsubs.push(unsub);
         return unsub;
       },
-      // API Scores V2 (Soirée, All-Time & Anciennes soirées)
-      recordMatch: (gameId, payload) => scoreManager.recordMatch(gameId, payload),
+      // API Scores V2 filtrée (exclut DeepTalk, Pictionary & Bow Royale PvE)
+      recordMatch: (gameId, payload) => {
+        if (!isScoreAllowed(gameId, payload)) return;
+        return scoreManager.recordMatch(gameId, payload);
+      },
       openScoresModal: (tab) => scoreManager.openModal(tab),
-      // Passerelle générique pour brancher chaque future cartouche au Tableau des scores en 1 ligne
       publishScore: (roundId, playersPayload, record = null) => {
         if (hostId !== myId || !roundId) return;
-        scoreManager.recordMatch(targetGameId, {
+        const payload = {
           matchKey: `${targetGameId}_${roundId}`,
           players: playersPayload,
           ...(record ? { record } : {})
-        });
+        };
+        if (!isScoreAllowed(targetGameId, payload)) return;
+        scoreManager.recordMatch(targetGameId, payload);
       },
-      // Compatibilité descendante
-      saveRecord: (gameId, recordId, payload) => set(ref(db, `leaderboards/${gameId}/${recordId}`), payload),
+      // Compatibilité descendante (également filtrée contre les records PvE)
+      saveRecord: (gameId, recordId, payload) => {
+        if (!isScoreAllowed(gameId, { recordId, ...(payload || {}) })) return;
+        return set(ref(db, `leaderboards/${gameId}/${recordId}`), payload);
+      },
       listenRecords: (gameId, callback) => {
         const unsub = onValue(ref(db, `leaderboards/${gameId}`), (s) => callback(s.val() || {}));
         gameUnsubs.push(unsub);
@@ -935,6 +1007,7 @@ function unmountCurrentGame() {
   gameUnsubs = [];
   playerListeners = [];
   scoreManager.unmountGamePanel();
+  if (elGameScoresPanel) elGameScoresPanel.style.display = "";
   if (activeCartridge && typeof activeCartridge.unmount === "function") {
     activeCartridge.unmount();
   }
