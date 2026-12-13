@@ -9,10 +9,11 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CHALET_FLOOR_Y, getWalkableHeight, resolveCollisions, lerp } from './terrain.js';
+import { CHALET_FLOOR_Y, LAKE_Y, getWalkableHeight, resolveCollisions, lerp } from './terrain.js';
 import { createSkySystem } from './sky.js';
 import { createWorld, QUALITY } from './world.js';
 import { createChaletAndLandmarks } from './chalet.js';
+import { createExplorationSystem, LANDMARKS } from './exploration.js';
 import { createEaselSystem } from './easels.js';
 import { createAudioStudio } from './audio.js';
 import {
@@ -31,7 +32,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'hi
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+renderer.toneMappingExposure = 0.86;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -40,7 +41,7 @@ container.appendChild(renderer.domElement);
 const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.12, 1100);
 camera.rotation.order = 'YXZ'; // Verrouillage horizontal absolu (zéro roulis/retournement)
 
-// Reflets d'environnement procéduraux PMREM (subliment le laiton, les vitres et le bois à 0 FPS)
+// Reflets d'environnement procéduraux PMREM (dosés bas pour garder des ombres profondes & une nuit feutrée)
 try {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
@@ -50,9 +51,9 @@ try {
     vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `varying vec3 vD; void main(){
       float h = clamp(vD.y * 0.5 + 0.5, 0.0, 1.0);
-      vec3 gnd = vec3(0.24, 0.30, 0.18);
-      vec3 hor = vec3(0.82, 0.88, 0.96);
-      vec3 zen = vec3(0.28, 0.55, 0.92);
+      vec3 gnd = vec3(0.06, 0.08, 0.05);
+      vec3 hor = vec3(0.24, 0.28, 0.34);
+      vec3 zen = vec3(0.09, 0.18, 0.34);
       vec3 c = mix(gnd, hor, smoothstep(0.35, 0.52, h));
       c = mix(c, zen, smoothstep(0.52, 0.92, h));
       gl_FragColor = vec4(c, 1.0);
@@ -82,9 +83,9 @@ try {
 
   bloomPass = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.26, // force
-    0.58, // rayon
-    0.88  // seuil HDR
+    0.10, // force douce pour éviter tout éblouissement
+    0.50, // rayon
+    1.05  // seuil HDR élevé (seules les flammes, lanternes et étoiles rayonnent)
   );
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
@@ -113,6 +114,13 @@ const interactables = [];
 const sky = createSkySystem(scene);
 const world = createWorld(scene, sky.skyUniforms);
 const chalet = createChaletAndLandmarks(scene, interactables, world.rockMat);
+const exploration = createExplorationSystem({
+  scene,
+  interactables,
+  rockMat: world.rockMat,
+  onOpenQuote: (egg, isNew, count, total) => openQuoteModal(egg, isNew, count, total),
+  showToast
+});
 const audio = createAudioStudio({
   getNightFactor: sky.getNightFactor,
   getWindStrength: world.getWind,
@@ -144,6 +152,11 @@ let lookTouchLastY = 0;
 
 const playerPos = new THREE.Vector3(-0.6, CHALET_FLOOR_Y + 1.68, -4.6);
 let playerFootY = CHALET_FLOOR_Y;
+let playerVelY = 0;
+let isGrounded = true;
+let coyoteTimer = 0;
+let jumpBufferTimer = 0;
+let wasInLake = false;
 let playerYaw = 0.08;
 let playerPitch = -0.04;
 let isMovingLocal = false;
@@ -332,7 +345,68 @@ function switchInventoryTab(tabName) {
   document.querySelectorAll('.inv-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabName));
   document.querySelectorAll('.inv-panel').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${tabName}`));
   if (tabName === 'easel') easels.renderInventoryEaselsList();
+  if (tabName === 'explore') exploration.updateDiscoveryUI();
   if (tabName === 'settings') mp.renderFriendsUI();
+}
+
+function openQuoteModal(egg, isNew, count, total) {
+  if (currentMode === 'inventory') closeInventory();
+  if (isPointerLocked) document.exitPointerLock?.();
+  if (currentMode !== 'quote') previousMode = currentMode;
+  currentMode = 'quote';
+
+  document.getElementById('quote-icon').textContent = egg.icon;
+  document.getElementById('quote-title').textContent = egg.title;
+  document.getElementById('quote-place').textContent = egg.place;
+  document.getElementById('quote-text').textContent = `« ${egg.quote} »`;
+  document.getElementById('quote-author').textContent = `— ${egg.author}`;
+  document.getElementById('quote-progress').textContent = isNew
+    ? `✨ Nouvelle découverte · ${count} / ${total}`
+    : `✨ Carnet des pensées · ${count} / ${total}`;
+
+  const m = document.getElementById('quote-modal');
+  m.classList.remove('hidden');
+  m.classList.add('flex');
+  document.getElementById('crosshair').classList.remove('visible');
+  refreshActionButtonsUI();
+}
+
+function closeQuoteModal() {
+  const m = document.getElementById('quote-modal');
+  m.classList.add('hidden');
+  m.classList.remove('flex');
+  if (currentMode === 'quote') {
+    currentMode = previousMode === 'quote' || previousMode === 'inventory' ? 'walk' : previousMode;
+  }
+  lastMouseX = null;
+  lastMouseY = null;
+  document.getElementById('crosshair').classList.toggle('visible', currentMode === 'walk');
+  refreshActionButtonsUI();
+}
+
+function triggerJump() {
+  if (currentMode === 'sit') {
+    switchToWalkMode('Vous vous êtes levé');
+    return;
+  }
+  if (currentMode === 'cinematic') switchToWalkMode();
+  if (currentMode === 'walk') {
+    jumpBufferTimer = 0.16;
+  }
+}
+
+function teleportToLandmark(landmarkId) {
+  const lm = LANDMARKS.find((l) => l.id === landmarkId);
+  if (!lm) return;
+  switchToWalkMode();
+  playerFootY = getWalkableHeight(lm.x, lm.z, null);
+  playerVelY = 0;
+  isGrounded = true;
+  playerPos.set(lm.x, playerFootY + 1.68, lm.z);
+  playerYaw = lm.yaw;
+  playerPitch = -0.03;
+  mp.pushPresence(true);
+  showToast(`🧭 Téléporté : ${lm.name}`);
 }
 
 function openInventory(tabName = null) {
@@ -363,6 +437,7 @@ function closeInventory() {
 
 function switchToWalkMode(msg) {
   if (currentMode === 'inventory') closeInventory();
+  if (currentMode === 'quote') closeQuoteModal();
   if (currentMode === 'telescope') exitTelescope();
   if (currentMode === 'compass') exitCompassMode();
   if (currentMode === 'edit') easels.exitEditMode();
@@ -370,11 +445,11 @@ function switchToWalkMode(msg) {
   if (currentMode === 'cinematic') {
     const dir = new THREE.Vector3();
     camera.getWorldDirection(dir);
-    playerYaw = Math.atan2(-dir.x, -dir.z);
-    playerPitch = Math.max(-1.0, Math.min(1.0, Math.asin(Math.max(-0.98, Math.min(0.98, dir.y)))));
-    playerFootY = getWalkableHeight(camera.position.x, camera.position.z);
+    playerFootY = getWalkableHeight(camera.position.x, camera.position.z, null);
     playerPos.set(camera.position.x, playerFootY + 1.68, camera.position.z);
   }
+  playerVelY = 0;
+  isGrounded = true;
   currentMode = 'walk';
   lastMouseX = null;
   lastMouseY = null;
@@ -476,7 +551,8 @@ function updateHoveredInteractable(ndcX = 0, ndcY = 0) {
 
 function triggerInteract(d) {
   if (!d) return;
-  if (d.interactType === 'easel') easels.enterEditMode(d.easelId);
+  if (d.interactType === 'easter_egg') exploration.inspectEasterEgg(d.eggId);
+  else if (d.interactType === 'easel') easels.enterEditMode(d.easelId);
   else if (d.interactType === 'compass') enterCompassMode();
   else if (d.interactType === 'door') {
     chalet.setDoorOpen(!chalet.state.isDoorOpen);
@@ -517,7 +593,7 @@ renderer.domElement.addEventListener('contextmenu', (e) => {
 });
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (currentMode === 'inventory') return;
+  if (currentMode === 'inventory' || currentMode === 'quote') return;
   if (currentMode === 'telescope') {
     exitTelescope();
     return;
@@ -582,7 +658,7 @@ window.addEventListener(
 );
 
 window.addEventListener('pointermove', (e) => {
-  if (currentMode === 'inventory') return;
+  if (currentMode === 'inventory' || currentMode === 'quote') return;
 
   if (currentMode === 'compass' && isDraggingLook && lastMouseX !== null) {
     const dx = e.clientX - lastMouseX;
@@ -716,12 +792,40 @@ joyZone.addEventListener('pointercancel', resetJoystick);
 document.getElementById('mob-btn-interact').addEventListener('click', () => {
   if (hoveredObj) triggerInteract(hoveredObj);
 });
+document.getElementById('mob-btn-jump').addEventListener('click', triggerJump);
 document.getElementById('mob-btn-sit').addEventListener('click', toggleSitAnywhere);
 document.getElementById('mob-btn-view').addEventListener('click', toggleViewPerson);
 document.getElementById('mob-btn-easel').addEventListener('click', () => easels.createNewEaselInFront(false));
 
 document.getElementById('btn-toggle-viewperson').addEventListener('click', toggleViewPerson);
 document.getElementById('btn-sit-anywhere').addEventListener('click', toggleSitAnywhere);
+document.getElementById('hud-secrets-pill').addEventListener('click', () => openInventory('explore'));
+document.getElementById('btn-close-quote').addEventListener('click', closeQuoteModal);
+document.getElementById('quote-modal').addEventListener('click', (e) => {
+  if (e.target.id === 'quote-modal') closeQuoteModal();
+});
+
+// Liste des points de téléportation rapide & relecture des citations dans l'onglet Exploration
+const lmGrid = document.getElementById('inv-landmarks-grid');
+if (lmGrid) {
+  lmGrid.innerHTML = LANDMARKS.map(
+    (lm) => `
+      <button data-lm-id="${lm.id}" class="lm-tp-btn hud-btn p-2.5 rounded-xl bg-white/10 text-left">
+        <div class="text-xs font-semibold text-white truncate">${lm.name}</div>
+        <div class="text-[10px] text-white/60 truncate">${lm.desc}</div>
+      </button>
+    `
+  ).join('');
+  lmGrid.addEventListener('click', (e) => {
+    const btn = e.target.closest('.lm-tp-btn');
+    if (btn) teleportToLandmark(btn.dataset.lmId);
+  });
+}
+
+document.getElementById('inv-secrets-list')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.read-egg-btn');
+  if (btn) exploration.inspectEasterEgg(btn.dataset.readEgg);
+});
 
 const chkForceMobile = document.getElementById('chk-force-mobile');
 chkForceMobile.checked = showMobileHUD;
@@ -819,22 +923,26 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (e.code === 'KeyE') {
-    currentMode === 'inventory' ? closeInventory() : openInventory();
-  } else if (e.code === 'KeyV' && currentMode !== 'edit' && currentMode !== 'inventory') {
+    if (currentMode === 'quote') closeQuoteModal();
+    else currentMode === 'inventory' ? closeInventory() : openInventory();
+  } else if (e.code === 'KeyV' && currentMode !== 'edit' && currentMode !== 'inventory' && currentMode !== 'quote') {
     toggleViewPerson();
-  } else if (e.code === 'KeyC' && currentMode !== 'edit' && currentMode !== 'inventory') {
+  } else if (e.code === 'KeyC' && currentMode !== 'edit' && currentMode !== 'inventory' && currentMode !== 'quote') {
     toggleSitAnywhere();
   } else if (e.code === 'Escape') {
-    if (currentMode === 'inventory') closeInventory();
+    if (currentMode === 'quote') closeQuoteModal();
+    else if (currentMode === 'inventory') closeInventory();
     else if (currentMode === 'telescope') exitTelescope();
     else if (currentMode === 'compass') exitCompassMode();
     else if (currentMode === 'edit') easels.exitEditMode();
-  } else if (e.code === 'KeyT' && currentMode !== 'edit') {
+  } else if (e.code === 'KeyT' && currentMode !== 'edit' && currentMode !== 'quote') {
     easels.createNewEaselInFront(false);
-  } else if (e.code === 'KeyF' && hoveredObj && currentMode !== 'inventory') {
+  } else if (e.code === 'KeyF' && hoveredObj && currentMode !== 'inventory' && currentMode !== 'quote') {
     triggerInteract(hoveredObj);
-  } else if (e.code === 'Space' && currentMode === 'sit') {
-    switchToWalkMode('Vous vous êtes levé');
+  } else if (e.code === 'Space' && currentMode !== 'edit' && currentMode !== 'inventory') {
+    e.preventDefault();
+    if (currentMode === 'quote') closeQuoteModal();
+    else triggerJump();
   }
 });
 
@@ -892,22 +1000,22 @@ function animate() {
   // 1. Ciel, Soleil, Nuit & Constellations
   const { nightFactor, goldenFactor, sunAngle } = sky.update(dt, elapsed);
 
-  // Calibrage dynamique du Bloom cinéma & de l'exposition selon l'heure
+  // Calibrage dynamique du Bloom & de l'exposition : reposant le jour, vif au crépuscule, feutré la nuit
   if (bloomPass) {
-    const targetStrength = lerp(lerp(0.24, 0.36, goldenFactor), 0.46, nightFactor);
-    const targetThreshold = lerp(lerp(0.90, 0.80, goldenFactor), 0.68, nightFactor);
-    const targetRadius = lerp(lerp(0.55, 0.68, goldenFactor), 0.72, nightFactor);
+    const targetStrength = lerp(lerp(0.08, 0.16, goldenFactor), 0.34, nightFactor);
+    const targetThreshold = lerp(lerp(1.08, 0.98, goldenFactor), 0.82, nightFactor);
+    const targetRadius = lerp(lerp(0.45, 0.58, goldenFactor), 0.68, nightFactor);
     bloomPass.strength = lerp(bloomPass.strength, targetStrength, Math.min(1, dt * 4));
     bloomPass.threshold = lerp(bloomPass.threshold, targetThreshold, Math.min(1, dt * 4));
     bloomPass.radius = lerp(bloomPass.radius, targetRadius, Math.min(1, dt * 4));
   }
-  renderer.toneMappingExposure = lerp(lerp(1.05, 1.12, goldenFactor), 1.08, nightFactor);
+  renderer.toneMappingExposure = lerp(lerp(0.86, 0.91, goldenFactor), 0.84, nightFactor);
 
   // 2. Monde, Lac, Herbe, Particules & Pluie 3D
   world.update(dt, elapsed, playerPos, audio.getRainVolume(), nightFactor);
-
-  // 3. Chalet, Boussole, Feux & Fumées
+  // 3. Chalet, Boussole, Feux & Fumées + Exploration & Easter Eggs
   chalet.update(dt, elapsed, wind, nightFactor, sunAngle);
+  exploration.update(dt, elapsed);
 
   // 4. Chevalets 3D & Multijoueur Firebase
   easels.update(dt);
@@ -996,7 +1104,7 @@ function animate() {
   } else if (currentMode === 'walk') {
     const joyMag = joyState.active ? Math.hypot(joyState.x, joyState.y) : 0;
     const isSprinting = keys['ShiftLeft'] || keys['ShiftRight'] || joyMag > 0.88;
-    const spd = isSprinting ? 8.6 : 4.4;
+    const spd = isSprinting ? 10.2 : 4.8;
     const dx = -Math.sin(playerYaw) * fwd + Math.cos(playerYaw) * rgt;
     const dz = -Math.cos(playerYaw) * fwd - Math.sin(playerYaw) * rgt;
     const len = Math.hypot(dx, dz);
@@ -1014,14 +1122,59 @@ function animate() {
       playerPos.z = res.z;
     }
 
-    const targetFoot = getWalkableHeight(playerPos.x, playerPos.z);
-    playerFootY = lerp(playerFootY, targetFoot, Math.min(1, dt * 12));
+    // Physique verticale : Saut, Coyote Time, Gravité & Surfaces Multi-Niveaux (Ponts / Pierres Sautées)
+    if (isGrounded) coyoteTimer = 0.14;
+    else coyoteTimer = Math.max(0, coyoteTimer - dt);
+    if (jumpBufferTimer > 0) jumpBufferTimer = Math.max(0, jumpBufferTimer - dt);
+
+    if (jumpBufferTimer > 0 && coyoteTimer > 0) {
+      playerVelY = 8.05;
+      isGrounded = false;
+      coyoteTimer = 0;
+      jumpBufferTimer = 0;
+    }
+
+    const groundY = getWalkableHeight(playerPos.x, playerPos.z, playerFootY + 0.35);
+
+    if (isGrounded && playerVelY <= 0) {
+      const deltaG = groundY - playerFootY;
+      if (deltaG >= -0.65 && deltaG <= 1.25) {
+        // Suivi fluide des pentes montantes et descendantes
+        playerFootY = lerp(playerFootY, groundY, Math.min(1, dt * 18));
+        if (Math.abs(playerFootY - groundY) < 0.03) playerFootY = groundY;
+        playerVelY = 0;
+      } else if (deltaG > 1.25) {
+        playerFootY = lerp(playerFootY, groundY, Math.min(1, dt * 14));
+        playerVelY = 0;
+      } else {
+        // Quitte une falaise, un pont ou une pierre sautée -> chute naturelle
+        isGrounded = false;
+      }
+    }
+
+    if (!isGrounded) {
+      playerVelY -= 19.8 * dt;
+      playerFootY += playerVelY * dt;
+      if (playerFootY <= groundY && playerVelY <= 0) {
+        playerFootY = groundY;
+        playerVelY = 0;
+        isGrounded = true;
+      }
+    }
+
+    // Flottabilité dans l'eau glaciaire du lac
+    const inLakeNow = playerFootY <= LAKE_Y - 0.5 && Math.abs(playerPos.z + 108) < 75;
+    if (inLakeNow && !wasInLake) {
+      showToast('💧 Eau glaciaire du lac · Appuyez sur Espace (🦘) pour sauter sur une pierre !');
+    }
+    wasInLake = inLakeNow;
+
     playerPos.y = playerFootY + 1.68;
 
     localAvatar.group.position.set(playerPos.x, playerFootY, playerPos.z);
     localAvatar.group.rotation.y = playerYaw;
     localAvatar.group.visible = viewPerson === 'third';
-    animateAlpineAvatar(localAvatar, dt, isMovingLocal, 'walk', playerPitch);
+    animateAlpineAvatar(localAvatar, dt, isMovingLocal && isGrounded, 'walk', playerPitch);
 
     if (viewPerson === 'third') {
       positionThirdPersonCamera(playerPos.x, playerFootY, playerPos.z, dt);
