@@ -1,11 +1,11 @@
 /**
- * DeepTalk · Le Refuge — Socle Mathématique, Relief Alpin & Collisions
- * Module pur sans dépendance cyclique : importable par world.js, chalet.js, easels.js et main.js.
+ * DeepTalk · Le Refuge — Socle Mathématique, Relief Alpin & Collisions (V9.2 Corrigé)
+ * Module pur sans dépendance cyclique : importable par world.js, chalet.js, easels.js, exploration.js et main.js.
  */
 
 import * as THREE from 'three';
 
-// Constantes d'altitude du plateau et du plancher du chalet
+// Constantes d'altitude du plateau, du plancher du chalet et du lac glaciaire
 export const PLATEAU_Y = 12.0;
 export const CHALET_FLOOR_Y = PLATEAU_Y + 0.58;
 export const LAKE_Y = -32.0;
@@ -51,11 +51,77 @@ function grad2(h, x, y) {
 }
 
 /**
+ * Bruit de Perlin 2D déterministe.
+ */
+export function noise2D(x, y) {
+  const X = Math.floor(x) & 255;
+  const Y = Math.floor(y) & 255;
+  const xf = x - Math.floor(x);
+  const yf = y - Math.floor(y);
+  const u = fade(xf);
+  const v = fade(yf);
+  const aa = PERM[PERM[X] + Y];
+  const ab = PERM[PERM[X] + Y + 1];
+  const ba = PERM[PERM[X + 1] + Y];
+  const bb = PERM[PERM[X + 1] + Y + 1];
+  return (
+    lerp(
+      lerp(grad2(aa, xf, yf), grad2(ba, xf - 1, yf), u),
+      lerp(grad2(ab, xf, yf - 1), grad2(bb, xf - 1, yf - 1), u),
+      v
+    ) * 0.45
+  );
+}
+
+/**
+ * Bruit fractal multi-octaves (FBM) pour les ondulations naturelles du terrain et des bouquets de fleurs.
+ */
+export function fbm(x, y, oct = 4) {
+  let val = 0;
+  let amp = 0.5;
+  let freq = 1;
+  for (let i = 0; i < oct; i++) {
+    val += amp * noise2D(x * freq, y * freq);
+    freq *= 2.04;
+    amp *= 0.5;
+  }
+  return val;
+}
+
+/**
+ * Bruit de crêtes acérées (Ridged Multifractal) pour les pics alpins.
+ */
+export function ridgeNoise(x, y, oct = 4) {
+  let val = 0;
+  let amp = 0.5;
+  let freq = 1;
+  for (let i = 0; i < oct; i++) {
+    const n = 1.0 - Math.abs(noise2D(x * freq, y * freq));
+    val += amp * n * n;
+    freq *= 2.05;
+    amp *= 0.5;
+  }
+  return val;
+}
+
+/**
+ * Distance euclidienne 2D entre un point (px, pz) et le segment [A, B].
+ */
+export function distSeg(px, pz, ax, az, bx, bz) {
+  const vx = bx - ax;
+  const vz = bz - az;
+  const denom = vx * vx + vz * vz;
+  if (denom < 1e-8) return Math.hypot(px - ax, pz - az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / denom));
+  return Math.hypot(px - (ax + t * vx), pz - (az + t * vz));
+}
+
+/**
  * Distance au sentier qui relie le chalet, le Belvédère, le feu de camp
  * et les grands circuits d'exploration (pont, tunnel, lac, sommets, sanctuaires).
  */
 export function distToPath(x, z) {
-  let d = Math.min(
+  return Math.min(
     distSeg(x, z, 0, -7.2, -13.5, -16.5),
     distSeg(x, z, 0, -7.2, 8.8, -8.2),
     // Vers le Pont Suspendu & le Tunnel
@@ -80,13 +146,12 @@ export function distToPath(x, z) {
     distSeg(x, z, 8.8, -8.2, 28, -22),
     distSeg(x, z, 28, -22, 48, -32)
   );
-  return d;
 }
 
 /**
  * Retourne l'altitude exacte du terrain naturel à la position (x, z).
- * V9 : Ajoute le ravin creusé sous le Pont Suspendu, le couloir du Tunnel des Cristaux,
- * les berges aménagées pour les Pierres Sautées et le Ponton du Lac.
+ * Inclut le massif alpin sculpté, le bassin du lac, le ravin sous le Pont Suspendu,
+ * le couloir du Tunnel des Cristaux et les berges des Pierres Sautées & Ponton.
  */
 export function getTerrainHeight(x, z) {
   const rCenter = Math.hypot(x, z - 0.5);
@@ -136,8 +201,7 @@ export function getTerrainHeight(x, z) {
   h = lerp(h, PLATEAU_Y, 1.0 - smoothstep(13.5, 24.0, rCenter));
   h = lerp(h, 10.6, 1.0 - smoothstep(3.8, 9.2, rBelv));
 
-  // V9.1 — Ravin creusé sous le Grand Pont Suspendu (centre vers -48, -41)
-  // Donne un vrai vertige sur le pont et abrite un passage secret dessous !
+  // Ravin creusé sous le Grand Pont Suspendu (centre vers -48, -41)
   const rGorge = Math.hypot((x + 48) / 13.5, (z + 41) / 13.5);
   if (rGorge < 1.25) {
     h -= (1.0 - smoothstep(0.15, 1.25, rGorge)) * 11.5;
@@ -149,7 +213,7 @@ export function getTerrainHeight(x, z) {
   const rBridgeB = Math.hypot(x + 62, z + 56);
   if (rBridgeB < 8.5) h = lerp(h, -4.8, 1.0 - smoothstep(3.2, 8.5, rBridgeB));
 
-  // V9.2 — Couloir du Tunnel de la Galerie des Cristaux (x = -72, z = -84..-114)
+  // Couloir du Tunnel de la Galerie des Cristaux (x = -72, z = -84..-114)
   if (x > -84 && x < -60 && z < -78 && z > -120) {
     const tTun = Math.max(0, Math.min(1, (-84 - z) / 30));
     const dxTun = Math.abs(x + 72);
@@ -161,7 +225,7 @@ export function getTerrainHeight(x, z) {
     }
   }
 
-  // V9.3 — Rives accueillantes pour les Pierres Sautées du Lac & le Ponton Sud
+  // Rives accueillantes pour les Pierres Sautées du Lac & le Ponton Sud
   const rJumpStart = Math.hypot(x + 58, z + 118);
   if (rJumpStart < 8.5) h = lerp(h, LAKE_Y + 0.85, 1.0 - smoothstep(3.0, 8.5, rJumpStart));
 
