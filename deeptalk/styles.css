@@ -299,3 +299,30 @@ background: #f5b942;
 color: #0f172a;
 font-weight: 700;
 }
+/* ... existing code ... */
+.pi-size-btn.active {
+background: #f5b942;
+color: #0f172a;
+font-weight: 700;
+}
+
+.mob-jump-btn {
+border-color: rgba(251, 191, 36, 0.55);
+background: rgba(245, 185, 66, 0.24);
+}
+
+@keyframes quoteReveal {
+from {
+opacity: 0;
+transform: translateY(10px) scale(0.97);
+}
+to {
+opacity: 1;
+transform: translateY(0) scale(1);
+}
+}
+
+.quote-card {
+animation: quoteReveal 0.28s ease-out;
+border-color: rgba(251, 191, 36, 0.28);
+}
