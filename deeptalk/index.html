@@ -86,6 +86,16 @@
             <span>DeepTalk · Le Refuge</span>
             <span id="hud-clock" class="text-[11px] font-mono text-amber-300 bg-white/10 px-1.5 py-0.5 rounded-md">12:30</span>
             <button id="hud-players-pill" class="text-[11px] font-medium text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 px-2 py-0.5 rounded-full hover:bg-emerald-500/25 transition" title="Voir les amis connectés dans le salon">
+              👥 <span id="hud-players-count">1</span> · <span id="hud-room-code">DPLUS</span>
+            </button>
+          </div>
+          <div class="text-[11px] text-white/70 leading-tight mt-0.5 hidden sm:block" id="mode-subtitle">Vue Belvédère · ZQSD marcher · V Vue 3P · C S'asseoir · E Inventaire</div>
+        </div>
+        <div class="h-6 w-px bg-white/15 hidden sm:block"></div>
+        <div class="text-xs font-mono text-white/75 hidden sm:block" id="fps-counter">60 FPS</div>
+      </div>
+    </div>
+
     <!-- Haut Droite : Vue 1P/3P + S'asseoir + Audio / Mix + Inventaire (E) -->
     <div class="fixed top-3.5 right-3.5 z-30 flex items-center gap-1.5 sm:gap-2">
       <button id="btn-toggle-viewperson" class="glass hud-btn text-white px-2.5 sm:px-3 py-2 rounded-2xl text-xs sm:text-sm font-medium hidden sm:flex items-center gap-1.5" title="Basculer Vue 1ère / 3ème personne (V)">
@@ -110,6 +120,16 @@
     </div>
 
     <!-- Bas Gauche : Petit bandeau discret "Morceau en cours" -->
+    <div id="now-playing-pill" class="fixed bottom-4 left-4 z-30 hidden">
+      <div class="glass text-white px-3 py-1.5 rounded-full flex items-center gap-2.5 text-xs">
+        <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse" id="np-dot"></span>
+        <span class="text-white/90 font-medium max-w-[180px] truncate" id="np-title">Samedi Soir (L'Infini)</span>
+        <div class="h-3.5 w-px bg-white/15"></div>
+        <button id="np-playpause" class="hover:text-amber-300 px-1" title="Lecture / Pause">⏸️</button>
+        <button id="np-next" class="hover:text-amber-300 px-1" title="Morceau suivant">⏭️</button>
+      </div>
+    </div>
+
     <!-- Bas Droite : Rappel discret raccourcis (Desktop) -->
     <div class="fixed bottom-4 right-4 z-30 hidden md:flex items-center gap-2">
       <button id="btn-quick-easel" class="glass hud-btn text-white/90 px-3 py-1.5 rounded-full text-xs flex items-center gap-1.5">
