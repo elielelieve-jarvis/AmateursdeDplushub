@@ -72,14 +72,14 @@ const CONSTELLATIONS = [
  * Crée et attache tout le système céleste et lumineux V7 ULTRA à la scène.
  */
 export function createSkySystem(scene) {
-  const fog = new THREE.FogExp2(0xa9d4f5, 0.00185);
+  const fog = new THREE.FogExp2(0x9ec4e2, 0.00175);
   scene.fog = fog;
 
-  const hemiLight = new THREE.HemisphereLight(0x9ed6ff, 0x4b6b3c, 0.92);
+  const hemiLight = new THREE.HemisphereLight(0x88c4f4, 0x3e5932, 0.58);
   scene.add(hemiLight);
 
   // Lumière directionnelle principale (Soleil le jour, bascule en vrai Clair de Lune la nuit !)
-  const sunLight = new THREE.DirectionalLight(0xfff4d6, 2.65);
+  const sunLight = new THREE.DirectionalLight(0xffefd0, 1.88);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 6;
@@ -99,12 +99,12 @@ export function createSkySystem(scene) {
   const skyUniforms = {
     uTime: { value: 0 },
     uSunDir: { value: new THREE.Vector3(0.45, 0.62, -0.64).normalize() },
-    uZenithColor: { value: new THREE.Color(0x165ec7) },
-    uMidColor: { value: new THREE.Color(0x5eb8f2) },
-    uHorizonColor: { value: new THREE.Color(0xdaf0ff) },
-    uSunColor: { value: new THREE.Color(0xfff6dc) },
-    uCloudColor: { value: new THREE.Color(0xffffff) },
-    uCloudShadow: { value: new THREE.Color(0xa6c4e2) },
+    uZenithColor: { value: new THREE.Color(0x114ea8) },
+    uMidColor: { value: new THREE.Color(0x4599dc) },
+    uHorizonColor: { value: new THREE.Color(0xaed3ee) },
+    uSunColor: { value: new THREE.Color(0xffefd0) },
+    uCloudColor: { value: new THREE.Color(0xf4f6f9) },
+    uCloudShadow: { value: new THREE.Color(0x88a7c8) },
     uGoldenAlpha: { value: 0.0 },
     uNightAlpha: { value: 0.0 },
     uLightning: { value: 0.0 }
@@ -155,20 +155,20 @@ export function createSkySystem(scene) {
         vec3 sky = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.28, h));
         sky = mix(sky, uZenithColor, smoothstep(0.22, 0.85, h));
 
-        // Diffusion atmosphérique solaire (Mie) + ceinture rose d'alpenglow à l'horizon
+        // Diffusion atmosphérique solaire (Mie) + ceinture vive d'alpenglow à l'horizon
         float sd = max(dot(d, sDir), 0.0);
         float antiSun = max(dot(d, -sDir), 0.0);
         float dayVis = 1.0 - uNightAlpha * 0.92;
 
-        // Halo solaire doux + cœur HDR pour déclencher un Bloom cinéma naturel
-        sky += uSunColor * (pow(sd, 5.0) * 0.22 + pow(sd, 24.0) * 0.42 + pow(sd, 160.0) * 0.95) * dayVis;
-        float sunDisc = smoothstep(0.9983, 0.99935, sd);
-        sky = mix(sky, uSunColor * 1.95, sunDisc * (1.0 - uNightAlpha * 0.98));
+        // Halo solaire velouté & disque calibré sans éblouir les yeux
+        sky += uSunColor * (pow(sd, 6.0) * 0.14 + pow(sd, 28.0) * 0.26 + pow(sd, 150.0) * 0.55) * dayVis;
+        float sunDisc = smoothstep(0.9984, 0.9994, sd);
+        sky = mix(sky, uSunColor * 1.38, sunDisc * (1.0 - uNightAlpha * 0.98));
 
-        // Lueur rose-violette alpine à l'aube / coucher du soleil
-        float horBand = exp(-h * 7.5);
-        sky += vec3(0.95, 0.42, 0.34) * horBand * (0.28 + 0.45 * pow(sd, 2.0)) * uGoldenAlpha;
-        sky += vec3(0.58, 0.34, 0.62) * horBand * pow(antiSun, 1.6) * uGoldenAlpha * 0.45;
+        // Lueur pourpre-ambrée saturée à l'aube / coucher du soleil
+        float horBand = exp(-h * 6.8);
+        sky += vec3(0.84, 0.24, 0.18) * horBand * (0.24 + 0.38 * pow(sd, 2.0)) * uGoldenAlpha;
+        sky += vec3(0.42, 0.18, 0.54) * horBand * pow(antiSun, 1.5) * uGoldenAlpha * 0.52;
 
         // Voie Lactée cosmique détaillée la nuit (bande inclinée + poussières + nuance indigo/turquoise)
         if (uNightAlpha > 0.02 && d.y > 0.03) {
@@ -205,7 +205,7 @@ export function createSkySystem(scene) {
           vec2 sunStep = sDir.xz * 0.085;
           float nTowardSun = cfbm(uv + sunStep);
           float selfShadow = clamp(1.0 - (nTowardSun - nBase) * 2.4, 0.18, 1.0);
-          float silverLining = pow(sd, 5.0) * (1.0 - dens * 0.45) * 0.65 * dayVis;
+          float silverLining = pow(sd, 5.0) * (1.0 - dens * 0.45) * 0.38 * dayVis;
 
           vec3 cLit = mix(uCloudShadow, uCloudColor, clamp(selfShadow * 0.78 + nDetail * 0.22, 0.0, 1.0));
           cLit += uSunColor * silverLining;
@@ -416,32 +416,32 @@ export function createSkySystem(scene) {
     const scaleX = 52 + Math.random() * 44;
     sp.position.set(baseX, baseY, baseZ);
     sp.scale.set(scaleX, scaleX * 0.34, 1);
-    scene.add(sp);
-    valleyMistSprites.push({ sp, baseX, baseY, baseZ, speed: 0.55 + Math.random() * 0.5, phase: Math.random() * 6.28 });
-  }
+  // Palettes horaires cinéma (Jour reposant, Coucher de soleil vif & riche, Nuit feutrée & lisible)
+  const cZenDay = new THREE.Color(0x114ea8);
+  const cMidDay = new THREE.Color(0x4599dc);
+  const cHorDay = new THREE.Color(0xaed3ee);
+  const cZenGold = new THREE.Color(0x1a2254);
+  const cMidGold = new THREE.Color(0xc24838);
+  const cHorGold = new THREE.Color(0xf08a38);
+  const cZenNight = new THREE.Color(0x02050f);
+  const cMidNight = new THREE.Color(0x060e22);
+  const cHorNight = new THREE.Color(0x0c1934);
 
-  // Palettes horaires riches (Jour alpin, Golden Hour chaleureuse, Nuit lunaire)
-  const cZenDay = new THREE.Color(0x165ec7);
-  const cMidDay = new THREE.Color(0x5eb8f2);
-  const cHorDay = new THREE.Color(0xdaf0ff);
-  const cZenGold = new THREE.Color(0x233463);
-  const cMidGold = new THREE.Color(0xcf6a54);
-  const cHorGold = new THREE.Color(0xffb56e);
-  const cZenNight = new THREE.Color(0x030713);
-  const cMidNight = new THREE.Color(0x081329);
-  const cHorNight = new THREE.Color(0x10203d);
-
-  const cCloudGold = new THREE.Color(0xffb27d);
-  const cCloudNight = new THREE.Color(0x283c60);
-  const cCloudShGold = new THREE.Color(0x6e4a66);
-  const cCloudShNight = new THREE.Color(0x0d172a);
-  const cSunDay = new THREE.Color(0xfff4d6);
-  const cSunGold = new THREE.Color(0xff9248);
-  const cMoonLight = new THREE.Color(0x88b4ff);
-  const cHemiDay = new THREE.Color(0x9ed6ff);
-  const cHemiNight = new THREE.Color(0x243a6d);
-  const cGndDay = new THREE.Color(0x4b6b3c);
-  const cGndNight = new THREE.Color(0x0e1824);
+  const cCloudDay = new THREE.Color(0xf4f6f9);
+  const cCloudGold = new THREE.Color(0xff8e5c);
+  const cCloudNight = new THREE.Color(0x203252);
+  const cCloudShDay = new THREE.Color(0x88a7c8);
+  const cCloudShGold = new THREE.Color(0x4d2a4c);
+  const cCloudShNight = new THREE.Color(0x0a1324);
+  const cSunDay = new THREE.Color(0xffefd0);
+  const cSunGold = new THREE.Color(0xff7a30);
+  const cMoonLight = new THREE.Color(0x7ca8f8);
+  const cHemiDay = new THREE.Color(0x88c4f4);
+  const cHemiGold = new THREE.Color(0xd98468);
+  const cHemiNight = new THREE.Color(0x1f3360);
+  const cGndDay = new THREE.Color(0x3e5932);
+  const cGndGold = new THREE.Color(0x4a2f2a);
+  const cGndNight = new THREE.Color(0x0b131e);
 
   let currentHour = 12.5;
   let targetHour = 12.5;
@@ -493,13 +493,13 @@ export function createSkySystem(scene) {
 
     if (sunY >= -0.04) {
       sunLight.position.copy(sunDir).multiplyScalar(92);
-      sunLight.intensity = Math.max(0.12, smoothstep(-0.06, 0.34, sunY) * 2.72);
+      sunLight.intensity = Math.max(0.10, smoothstep(-0.06, 0.34, sunY) * 1.92);
       sunLight.color.copy(cSunDay).lerp(cSunGold, goldenFactor);
     } else {
       // Vrai clair de lune directionnel avec ombres douces sur la montagne et le chalet
       sunLight.position.copy(moonDir).multiplyScalar(92);
       const moonElev = smoothstep(-0.04, -0.24, sunY);
-      sunLight.intensity = 0.12 + moonElev * 0.56;
+      sunLight.intensity = 0.09 + moonElev * 0.40;
       sunLight.color.copy(cMoonLight);
     }
 
@@ -507,13 +507,13 @@ export function createSkySystem(scene) {
     skyUniforms.uMidColor.value.copy(cMidDay).lerp(cMidGold, goldenFactor).lerp(cMidNight, nightFactor);
     skyUniforms.uHorizonColor.value.copy(cHorDay).lerp(cHorGold, goldenFactor).lerp(cHorNight, nightFactor);
     skyUniforms.uSunColor.value.copy(cSunDay).lerp(cSunGold, goldenFactor);
-    skyUniforms.uCloudColor.value.set(0xffffff).lerp(cCloudGold, goldenFactor).lerp(cCloudNight, nightFactor);
-    skyUniforms.uCloudShadow.value.set(0xa6c4e2).lerp(cCloudShGold, goldenFactor).lerp(cCloudShNight, nightFactor);
+    skyUniforms.uCloudColor.value.copy(cCloudDay).lerp(cCloudGold, goldenFactor).lerp(cCloudNight, nightFactor);
+    skyUniforms.uCloudShadow.value.copy(cCloudShDay).lerp(cCloudShGold, goldenFactor).lerp(cCloudShNight, nightFactor);
 
     fog.color.copy(skyUniforms.uHorizonColor.value);
-    hemiLight.intensity = lerp(0.92, 0.34, nightFactor);
-    hemiLight.color.copy(cHemiDay).lerp(cHemiNight, nightFactor);
-    hemiLight.groundColor.copy(cGndDay).lerp(cGndNight, nightFactor);
+    hemiLight.intensity = lerp(lerp(0.58, 0.46, goldenFactor), 0.22, nightFactor);
+    hemiLight.color.copy(cHemiDay).lerp(cHemiGold, goldenFactor).lerp(cHemiNight, nightFactor);
+    hemiLight.groundColor.copy(cGndDay).lerp(cGndGold, goldenFactor).lerp(cGndNight, nightFactor);
 
     // Étoiles scintillantes & constellations
     const starVis = smoothstep(0.22, 0.84, nightFactor);
