@@ -1,11 +1,10 @@
 /**
- * DeepTalk · Le Refuge — Système Atmosphérique V7 ULTRA
+ * DeepTalk · Le Refuge — Système Atmosphérique V9.2 Corrigé
  *
  * Contient :
- *  - Dôme de ciel GLSL à diffusion atmosphérique (bande d'alpenglow à l'aube/crépuscule,
- *    nuages cumulus + cirrus multi-couches avec rim-lighting solaire, Voie Lactée cosmique,
- *    disque solaire HDR qui nourrit naturellement le Bloom).
- *  - Vrai clair de lune directionnel avec ombres portées la nuit (transition fluide soleil -> lune).
+ *  - Dôme de ciel GLSL à diffusion atmosphérique (coucher de soleil vif, jour équilibré,
+ *    nuages cumulus + cirrus multi-couches, Voie Lactée cosmique).
+ *  - Vrai clair de lune directionnel avec ombres portées la nuit.
  *  - Lune texturée avec cratères + halo lunaire doux.
  *  - 2 800 étoiles scintillantes en ShaderMaterial + 6 vraies constellations lumineuses.
  *  - Bancs de brume douce dérivant au-dessus du lac glaciaire.
@@ -69,7 +68,7 @@ const CONSTELLATIONS = [
 ];
 
 /**
- * Crée et attache tout le système céleste et lumineux V7 ULTRA à la scène.
+ * Crée et attache tout le système céleste et lumineux à la scène.
  */
 export function createSkySystem(scene) {
   const fog = new THREE.FogExp2(0x9ec4e2, 0.00175);
@@ -78,7 +77,7 @@ export function createSkySystem(scene) {
   const hemiLight = new THREE.HemisphereLight(0x88c4f4, 0x3e5932, 0.58);
   scene.add(hemiLight);
 
-  // Lumière directionnelle principale (Soleil le jour, bascule en vrai Clair de Lune la nuit !)
+  // Lumière directionnelle principale (Soleil le jour, bascule en vrai Clair de Lune la nuit)
   const sunLight = new THREE.DirectionalLight(0xffefd0, 1.88);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
@@ -94,7 +93,7 @@ export function createSkySystem(scene) {
   scene.add(sunLight);
 
   // -------------------------------------------------------------------------
-  // 1. DÔME DE CIEL GLSL V7 ULTRA (DIFFUSION, ALPENGLOW, NUAGES 2 COUCHES, VOIE LACTÉE)
+  // 1. DÔME DE CIEL GLSL (DIFFUSION, ALPENGLOW, NUAGES 2 COUCHES, VOIE LACTÉE)
   // -------------------------------------------------------------------------
   const skyUniforms = {
     uTime: { value: 0 },
@@ -170,7 +169,7 @@ export function createSkySystem(scene) {
         sky += vec3(0.84, 0.24, 0.18) * horBand * (0.24 + 0.38 * pow(sd, 2.0)) * uGoldenAlpha;
         sky += vec3(0.42, 0.18, 0.54) * horBand * pow(antiSun, 1.5) * uGoldenAlpha * 0.52;
 
-        // Voie Lactée cosmique détaillée la nuit (bande inclinée + poussières + nuance indigo/turquoise)
+        // Voie Lactée cosmique détaillée la nuit
         if (uNightAlpha > 0.02 && d.y > 0.03) {
           float mwCoord = d.x * 0.62 + d.z * 0.56 - d.y * 0.36;
           float band = exp(-pow(mwCoord * 3.4, 2.0));
@@ -182,18 +181,16 @@ export function createSkySystem(scene) {
           sky += mwCol * mwMask * 0.52;
         }
 
-        // Nuages 2 couches : fins cirrus d'altitude + cumulus sculptés avec rim-lighting
+        // Nuages 2 couches : fins cirrus + cumulus sculptés avec rim-lighting
         if (d.y > 0.015) {
           float fadeHor = smoothstep(0.015, 0.24, d.y);
 
-          // Couche 1 : Cirrus légers haute altitude
           vec2 uvCir = d.xz / (d.y + 0.28) * 1.65;
           uvCir.x += uTime * 0.0038;
           uvCir.y -= uTime * 0.0012;
           float cir = smoothstep(0.56, 0.80, cfbm(vec2(uvCir.x * 1.4, uvCir.y * 0.65)));
           sky = mix(sky, mix(uCloudColor, uSunColor, 0.35), cir * fadeHor * (0.24 - uNightAlpha * 0.14));
 
-          // Couche 2 : Cumulus alpins volumétriques à auto-ombrage
           vec2 uv = d.xz / (d.y + 0.17) * 1.05;
           uv.x += uTime * 0.0062;
           uv.y -= uTime * 0.0020;
@@ -201,7 +198,6 @@ export function createSkySystem(scene) {
           float nDetail = cfbm(uv * 2.15 - vec2(uTime * 0.0035, 0.0));
           float dens = smoothstep(0.49, 0.74, nBase * 0.76 + nDetail * 0.26);
 
-          // Échantillonnage décalé vers le soleil pour un vrai relief d'ombre/lumière dans le nuage
           vec2 sunStep = sDir.xz * 0.085;
           float nTowardSun = cfbm(uv + sunStep);
           float selfShadow = clamp(1.0 - (nTowardSun - nBase) * 2.4, 0.18, 1.0);
@@ -416,6 +412,16 @@ export function createSkySystem(scene) {
     const scaleX = 52 + Math.random() * 44;
     sp.position.set(baseX, baseY, baseZ);
     sp.scale.set(scaleX, scaleX * 0.34, 1);
+    scene.add(sp);
+    valleyMistSprites.push({
+      sp,
+      baseX,
+      baseY,
+      speed: 0.6 + Math.random() * 0.9,
+      phase: Math.random() * Math.PI * 2
+    });
+  }
+
   // Palettes horaires cinéma (Jour reposant, Coucher de soleil vif & riche, Nuit feutrée & lisible)
   const cZenDay = new THREE.Color(0x114ea8);
   const cMidDay = new THREE.Color(0x4599dc);
@@ -485,7 +491,7 @@ export function createSkySystem(scene) {
     skyUniforms.uGoldenAlpha.value = goldenFactor;
     skyUniforms.uNightAlpha.value = nightFactor;
 
-    // Position de la lune & transition fluide des ombres Soleil -> Clair de Lune !
+    // Position de la lune & transition fluide des ombres Soleil -> Clair de Lune
     const moonDir = sunDir.clone().negate();
     moonGroup.position.copy(moonDir).multiplyScalar(425);
     moonGroup.visible = sunY < 0.16;
@@ -496,7 +502,6 @@ export function createSkySystem(scene) {
       sunLight.intensity = Math.max(0.10, smoothstep(-0.06, 0.34, sunY) * 1.92);
       sunLight.color.copy(cSunDay).lerp(cSunGold, goldenFactor);
     } else {
-      // Vrai clair de lune directionnel avec ombres douces sur la montagne et le chalet
       sunLight.position.copy(moonDir).multiplyScalar(92);
       const moonElev = smoothstep(-0.04, -0.24, sunY);
       sunLight.intensity = 0.09 + moonElev * 0.40;
