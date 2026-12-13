@@ -245,6 +245,7 @@ export function createWorld(scene, skyUniforms) {
     uSunDir: skyUniforms.uSunDir,
     uHorizonColor: skyUniforms.uHorizonColor,
     uZenithColor: skyUniforms.uZenithColor,
+    uGoldenAlpha: skyUniforms.uGoldenAlpha,
     uNightAlpha: skyUniforms.uNightAlpha,
     uRainWetness: { value: 0 }
   };
@@ -281,6 +282,7 @@ export function createWorld(scene, skyUniforms) {
         '#include <common>',
         `#include <common>
         uniform float uTime;
+        uniform float uGoldenAlpha;
         uniform float uNightAlpha;
         uniform float uRainWetness;
         uniform vec3 uSunDir;
@@ -369,15 +371,15 @@ export function createWorld(scene, skyUniforms) {
 
         // 3. NEIGE ÉTERNELLE & NÉVÉS ALPINS (s'accroche sur les replats et faces nord)
         float snowLine = 38.0 + (nMacro - 0.5) * 18.0 - (1.0 - slope) * 10.0;
-        float snowSlope = smoothstep(0.38, 0.70, slope + (nMid - 0.5) * 0.20);
-        float snowMask = smoothstep(snowLine - 4.0, snowLine + 11.0, alt) * snowSlope;
-        float northFace = smoothstep(-0.15, 0.70, wn.z);
-        snowMask = clamp(snowMask + smoothstep(28.0, 44.0, alt) * snowSlope * northFace * 0.45, 0.0, 1.0);
-
-        vec3 snowPure  = vec3(0.84, 0.89, 0.96);
-        vec3 snowShade = vec3(0.50, 0.63, 0.82);
-        vec3 snowCol = mix(snowShade, snowPure, 0.52 + 0.48 * smoothstep(0.22, 0.80, nFine));
+        vec3 snowPure  = vec3(0.70, 0.76, 0.85);
+        vec3 snowShade = vec3(0.36, 0.48, 0.68);
+        vec3 snowCol = mix(snowShade, snowPure, 0.50 + 0.50 * smoothstep(0.22, 0.80, nFine));
+        // Alpenglow rose-orangé sur les cimes enneigées au lever / coucher du soleil
+        float sunFacing = clamp(dot(wn, normalize(uSunDir)) * 0.5 + 0.5, 0.0, 1.0);
+        snowCol = mix(snowCol, snowCol * vec3(1.22, 0.78, 0.64), uGoldenAlpha * (0.35 + 0.55 * sunFacing));
         col = mix(col, snowCol, snowMask);
+        // Légère chaleur crépusculaire sur les falaises hautes exposées
+        col = mix(col, col * vec3(1.14, 0.88, 0.80), uGoldenAlpha * rockMask * sunFacing * 0.35);
 
         // 4. RIVE DU LAC ALPIN (galets clairs puis roche/sable mouillés près de y = -32)
         float shoreDry = 1.0 - smoothstep(-31.8, -22.5, alt + (nMid - 0.5) * 3.8);
@@ -413,10 +415,10 @@ export function createWorld(scene, skyUniforms) {
         '#include <fog_fragment>',
         `// Brume d'altitude dans la vallée & perspective atmosphérique douce sur les sommets lointains
         float terrDist = length(vTerrWorldPos - cameraPosition);
-        float valleyMist = smoothstep(-2.0, -34.0, vTerrWorldPos.y) * smoothstep(32.0, 140.0, terrDist) * 0.50;
-        float aerialHaze = smoothstep(105.0, 390.0, terrDist) * 0.46;
-        float mistAmt = clamp(valleyMist + aerialHaze, 0.0, 0.76);
-        vec3 mistTint = mix(uHorizonColor, uZenithColor, 0.20);
+        float valleyMist = smoothstep(-2.0, -34.0, vTerrWorldPos.y) * smoothstep(36.0, 150.0, terrDist) * 0.40;
+        float aerialHaze = smoothstep(115.0, 410.0, terrDist) * 0.38;
+        float mistAmt = clamp(valleyMist + aerialHaze, 0.0, 0.68);
+        vec3 mistTint = mix(uHorizonColor, uZenithColor, 0.24);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, mistTint, mistAmt);
         #include <fog_fragment>`
       );
@@ -506,10 +508,10 @@ export function createWorld(scene, skyUniforms) {
           vec3 skyRefl = mix(uZenithColor, uHorizonColor, clamp(0.35 + fresnel * 0.65, 0.0, 1.0));
           vec3 col = mix(waterBase, skyRefl * 0.95, clamp(0.16 + fresnel * 0.78, 0.0, 0.92));
 
-          // Miroitement solaire le jour + reflet lunaire argenté la nuit
+          // Miroitement solaire le jour + reflet lunaire argenté la nuit (doux pour les yeux)
           vec3 Lsun = normalize(uSunDir);
           vec3 Hsun = normalize(Lsun + V);
-          float specSun = pow(max(dot(N, Hsun), 0.0), 160.0) * 1.45 + pow(max(dot(N, Hsun), 0.0), 28.0) * 0.16;
+          float specSun = pow(max(dot(N, Hsun), 0.0), 140.0) * 0.92 + pow(max(dot(N, Hsun), 0.0), 26.0) * 0.14;
           col += uSunColor * specSun * (1.0 - uNightAlpha * 0.92);
 
           vec3 Lmoon = normalize(-uSunDir);
@@ -771,6 +773,7 @@ export function createWorld(scene, skyUniforms) {
     uPlayerPos: { value: new THREE.Vector3(0, 12, 0) },
     uSunDir: skyUniforms.uSunDir,
     uSunColor: skyUniforms.uSunColor,
+    uGoldenAlpha: skyUniforms.uGoldenAlpha,
     uNightAlpha: skyUniforms.uNightAlpha
   };
 
@@ -816,7 +819,7 @@ export function createWorld(scene, skyUniforms) {
       }
     `,
     fragmentShader: `
-      uniform float uNightAlpha;
+      uniform float uNightAlpha, uGoldenAlpha;
       uniform vec3 uSunDir, uSunColor;
       varying float vH;
       varying float vShade;
@@ -824,18 +827,19 @@ export function createWorld(scene, skyUniforms) {
       varying float vPatch;
 
       void main() {
-        vec3 rootC = vec3(0.11, 0.27, 0.08);
-        vec3 tipLush = vec3(0.46, 0.72, 0.20);
-        vec3 tipGold = vec3(0.66, 0.77, 0.26);
+        vec3 rootC = vec3(0.09, 0.23, 0.07);
+        vec3 tipLush = vec3(0.37, 0.61, 0.16);
+        vec3 tipGold = vec3(0.56, 0.63, 0.20);
         vec3 tipC = mix(tipLush, tipGold, vPatch * 0.65);
 
         vec3 col = mix(rootC, tipC, smoothstep(0.0, 1.0, vH)) * vShade;
-        // Reflet lumineux subtil quand une rafale couche les pointes au soleil
-        float sunGlow = smoothstep(0.45, 1.0, vH) * (0.18 + vGust * 0.22) * (1.0 - uNightAlpha * 0.92);
-        col += uSunColor * sunGlow * 0.24;
+        // Chaleur dorée subtile au coucher du soleil & léger reflet de rafale
+        col = mix(col, col * vec3(1.16, 0.88, 0.72), uGoldenAlpha * 0.48);
+        float sunGlow = smoothstep(0.48, 1.0, vH) * (0.12 + vGust * 0.16) * (1.0 - uNightAlpha * 0.92);
+        col += uSunColor * sunGlow * 0.15;
 
-        // Ambiance bleutée nocturne
-        col = mix(col, col * vec3(0.22, 0.33, 0.56), uNightAlpha * 0.86);
+        // Ambiance bleutée nocturne profonde
+        col = mix(col, col * vec3(0.18, 0.28, 0.50), uNightAlpha * 0.88);
         gl_FragColor = vec4(col, 1.0);
       }
     `
