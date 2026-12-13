@@ -5,6 +5,10 @@
  */
 
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CHALET_FLOOR_Y, getWalkableHeight, resolveCollisions, lerp } from './terrain.js';
 import { createSkySystem } from './sky.js';
 import { createWorld, QUALITY } from './world.js';
@@ -20,7 +24,7 @@ const container = document.getElementById('canvas-container');
 const scene = new THREE.Scene();
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
@@ -31,6 +35,59 @@ container.appendChild(renderer.domElement);
 
 const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.12, 1100);
 camera.rotation.order = 'YXZ'; // Verrouillage horizontal absolu (zéro roulis/retournement)
+
+// Reflets d'environnement procéduraux PMREM (subliment le laiton, les vitres et le bois à 0 FPS)
+try {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  const envGeo = new THREE.SphereGeometry(20, 20, 12);
+  const envMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec3 vD; void main(){
+      float h = clamp(vD.y * 0.5 + 0.5, 0.0, 1.0);
+      vec3 gnd = vec3(0.24, 0.30, 0.18);
+      vec3 hor = vec3(0.82, 0.88, 0.96);
+      vec3 zen = vec3(0.28, 0.55, 0.92);
+      vec3 c = mix(gnd, hor, smoothstep(0.35, 0.52, h));
+      c = mix(c, zen, smoothstep(0.52, 0.92, h));
+      gl_FragColor = vec4(c, 1.0);
+    }`
+  });
+  envScene.add(new THREE.Mesh(envGeo, envMat));
+  scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+  envGeo.dispose();
+  envMat.dispose();
+  pmrem.dispose();
+} catch {}
+
+// Pipeline Post-Processing Cinéma (HalfFloat HDR + MSAA + UnrealBloom + OutputPass ACES)
+let composer = null;
+let bloomPass = null;
+let usePostProcessing = true;
+
+try {
+  const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
+    type: THREE.HalfFloatType,
+    samples: 4
+  });
+  composer = new EffectComposer(renderer, rt);
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(window.innerWidth, window.innerHeight);
+  composer.addPass(new RenderPass(scene, camera));
+
+  bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    0.26, // force
+    0.58, // rayon
+    0.88  // seuil HDR
+  );
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+} catch {
+  composer = null;
+  usePostProcessing = false;
+}
 
 let toastTimer = null;
 function showToast(msg) {
@@ -76,11 +133,11 @@ const seatPos = new THREE.Vector3();
 let teleYaw = 0.12;
 let telePitch = 0.04;
 
-// Étiquettes 3D sommets & constellations (mode Longue-vue)
+// Étiquettes 3D sommets & constellations (mode Longue-vue aligné avec les sommets V7)
 const SKY_LABELS = [
-  { name: '🏔️ Pic du D+ · 3 420 m', pos: new THREE.Vector3(-68, 72, -235), isNightOnly: false },
-  { name: '🏔️ Aiguille des Crêtes · 3 185 m', pos: new THREE.Vector3(45, 68, -245), isNightOnly: false },
-  { name: '🏔️ Col du Printemps · 2 410 m', pos: new THREE.Vector3(-5, 42, -220), isNightOnly: false },
+  { name: '🏔️ Pic du D+ · 3 420 m', pos: new THREE.Vector3(-74, 92, -238), isNightOnly: false },
+  { name: '🏔️ Aiguille des Crêtes · 3 185 m', pos: new THREE.Vector3(58, 86, -246), isNightOnly: false },
+  { name: '🏔️ Col du Printemps · 2 410 m', pos: new THREE.Vector3(-5, 48, -215), isNightOnly: false },
   ...sky.constLabelPoints
 ];
 const skyLabelsContainer = document.getElementById('sky-labels-container');
@@ -472,7 +529,13 @@ document.querySelectorAll('.quality-btn').forEach((b) => {
     document.querySelectorAll('.quality-btn').forEach((x) => x.classList.remove('active'));
     b.classList.add('active');
     document.getElementById('grass-count-label').textContent = q.label;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pr));
+    const pr = Math.min(window.devicePixelRatio, q.pr);
+    renderer.setPixelRatio(pr);
+    usePostProcessing = b.dataset.quality !== 'eco' && Boolean(composer);
+    if (composer) {
+      composer.setPixelRatio(pr);
+      composer.setSize(window.innerWidth, window.innerHeight);
+    }
     world.buildGrass(q.count);
   });
 });
@@ -549,6 +612,9 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  if (composer) {
+    composer.setSize(window.innerWidth, window.innerHeight);
+  }
 });
 
 // =========================================================================
@@ -568,7 +634,18 @@ function animate() {
   const wind = world.getWind();
 
   // 1. Ciel, Soleil, Nuit & Constellations
-  const { nightFactor, sunAngle } = sky.update(dt, elapsed);
+  const { nightFactor, goldenFactor, sunAngle } = sky.update(dt, elapsed);
+
+  // Calibrage dynamique du Bloom cinéma & de l'exposition selon l'heure
+  if (bloomPass) {
+    const targetStrength = lerp(lerp(0.24, 0.36, goldenFactor), 0.46, nightFactor);
+    const targetThreshold = lerp(lerp(0.90, 0.80, goldenFactor), 0.68, nightFactor);
+    const targetRadius = lerp(lerp(0.55, 0.68, goldenFactor), 0.72, nightFactor);
+    bloomPass.strength = lerp(bloomPass.strength, targetStrength, Math.min(1, dt * 4));
+    bloomPass.threshold = lerp(bloomPass.threshold, targetThreshold, Math.min(1, dt * 4));
+    bloomPass.radius = lerp(bloomPass.radius, targetRadius, Math.min(1, dt * 4));
+  }
+  renderer.toneMappingExposure = lerp(lerp(1.05, 1.12, goldenFactor), 1.08, nightFactor);
 
   // 2. Monde, Lac, Herbe, Particules & Pluie 3D
   world.update(dt, elapsed, playerPos, audio.getRainVolume(), nightFactor);
@@ -657,11 +734,11 @@ function animate() {
       playerPos.z = res.z;
     }
     playerPos.y = lerp(playerPos.y, getWalkableHeight(playerPos.x, playerPos.z) + 1.68, Math.min(1, dt * 12));
-    camera.position.copy(playerPos);
-    camera.rotation.set(playerPitch, playerYaw, 0, 'YXZ');
+  if (usePostProcessing && composer) {
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
   }
-
-  renderer.render(scene, camera);
 
   fpsFrames++;
   const now = performance.now();
