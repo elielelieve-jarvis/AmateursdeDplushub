@@ -8,6 +8,17 @@ import * as THREE from 'three';
 // Constantes d'altitude du plateau et du plancher du chalet
 export const PLATEAU_Y = 12.0;
 export const CHALET_FLOOR_Y = PLATEAU_Y + 0.58;
+export const LAKE_Y = -32.0;
+
+// Registre de surfaces praticables surélevées (pont suspendu, ponton, pierres sautées, passerelles)
+const WALKABLE_SURFACES = [];
+
+/**
+ * Enregistre une surface praticable (fn(x, z) -> hauteur Y ou null si hors zone).
+ */
+export function registerWalkableSurface(fn) {
+  WALKABLE_SURFACES.push(fn);
+}
 
 // Table de permutation déterministe (graine fixe = relief identique chez tous les joueurs)
 const PERM = new Uint8Array(512);
@@ -40,84 +51,42 @@ function grad2(h, x, y) {
 }
 
 /**
- * Bruit de gradient 2D déterministe.
- */
-export function noise2D(x, y) {
-  const X = Math.floor(x) & 255;
-  const Y = Math.floor(y) & 255;
-  const xf = x - Math.floor(x);
-  const yf = y - Math.floor(y);
-  const u = fade(xf);
-  const v = fade(yf);
-  const aa = PERM[PERM[X] + Y];
-  const ab = PERM[PERM[X] + Y + 1];
-  const ba = PERM[PERM[X + 1] + Y];
-  const bb = PERM[PERM[X + 1] + Y + 1];
-  return (
-    lerp(
-      lerp(grad2(aa, xf, yf), grad2(ba, xf - 1, yf), u),
-      lerp(grad2(ab, xf, yf - 1), grad2(bb, xf - 1, yf - 1), u),
-      v
-    ) * 0.45
-  );
-}
-
-/**
- * Fractional Brownian Motion (relief naturel multi-octaves).
- */
-export function fbm(x, y, oct = 4) {
-  let val = 0;
-  let amp = 0.5;
-  let freq = 1;
-  for (let i = 0; i < oct; i++) {
-    val += amp * noise2D(x * freq, y * freq);
-    freq *= 2.04;
-    amp *= 0.5;
-  }
-  return val;
-}
-
-/**
- * Bruit de crêtes acérées (sommets alpins).
- */
-export function ridgeNoise(x, y, oct = 4) {
-  let val = 0;
-  let amp = 0.5;
-  let freq = 1;
-  for (let i = 0; i < oct; i++) {
-    const n = 1.0 - Math.abs(noise2D(x * freq, y * freq));
-    val += amp * n * n;
-    freq *= 2.05;
-    amp *= 0.5;
-  }
-  return val;
-}
-
-/**
- * Distance d'un point (px, pz) à un segment 2D [a, b].
- */
-export function distSeg(px, pz, ax, az, bx, bz) {
-  const vx = bx - ax;
-  const vz = bz - az;
-  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / (vx * vx + vz * vz)));
-  return Math.hypot(px - (ax + t * vx), pz - (az + t * vz));
-}
-
-/**
- * Distance au sentier qui relie le chalet, le Belvédère et le feu de camp.
+ * Distance au sentier qui relie le chalet, le Belvédère, le feu de camp
+ * et les grands circuits d'exploration (pont, tunnel, lac, sommets, sanctuaires).
  */
 export function distToPath(x, z) {
-  return Math.min(
+  let d = Math.min(
     distSeg(x, z, 0, -7.2, -13.5, -16.5),
-    distSeg(x, z, 0, -7.2, 8.8, -8.2)
+    distSeg(x, z, 0, -7.2, 8.8, -8.2),
+    // Vers le Pont Suspendu & le Tunnel
+    distSeg(x, z, -13.5, -16.5, -34, -26),
+    distSeg(x, z, -62, -56, -72, -84),
+    distSeg(x, z, -72, -84, -72, -114),
+    distSeg(x, z, -72, -114, -58, -118),
+    // Descente vers le Ponton du Lac
+    distSeg(x, z, -13.5, -16.5, -8, -42),
+    distSeg(x, z, -8, -42, 2, -68),
+    // Montée vers le Col du Printemps & les deux sommets d'en face
+    distSeg(x, z, -20, -152, 6, -170),
+    distSeg(x, z, 6, -170, -24, -192),
+    distSeg(x, z, -24, -192, -5, -212),
+    distSeg(x, z, -5, -212, -40, -224),
+    distSeg(x, z, -40, -224, -74, -236),
+    distSeg(x, z, -5, -212, 26, -226),
+    distSeg(x, z, 26, -226, 58, -242),
+    // Forêt secrète derrière le chalet & Promontoire Est
+    distSeg(x, z, 8.8, -8.2, 18, 12),
+    distSeg(x, z, 18, 12, 24, 44),
+    distSeg(x, z, 8.8, -8.2, 28, -22),
+    distSeg(x, z, 28, -22, 48, -32)
   );
+  return d;
 }
 
 /**
  * Retourne l'altitude exacte du terrain naturel à la position (x, z).
- * V7 : Cirque glaciaire sculpté, crêtes acérées (domain warping),
- * bassin naturel pour le lac alpin et contreforts en étages,
- * tout en préservant strictement le plateau du chalet, le feu et le Belvédère.
+ * V9 : Ajoute le ravin creusé sous le Pont Suspendu, le couloir du Tunnel des Cristaux,
+ * les berges aménagées pour les Pierres Sautées et le Ponton du Lac.
  */
 export function getTerrainHeight(x, z) {
   const rCenter = Math.hypot(x, z - 0.5);
@@ -167,6 +136,47 @@ export function getTerrainHeight(x, z) {
   h = lerp(h, PLATEAU_Y, 1.0 - smoothstep(13.5, 24.0, rCenter));
   h = lerp(h, 10.6, 1.0 - smoothstep(3.8, 9.2, rBelv));
 
+  // V9.1 — Ravin creusé sous le Grand Pont Suspendu (centre vers -48, -41)
+  // Donne un vrai vertige sur le pont et abrite un passage secret dessous !
+  const rGorge = Math.hypot((x + 48) / 13.5, (z + 41) / 13.5);
+  if (rGorge < 1.25) {
+    h -= (1.0 - smoothstep(0.15, 1.25, rGorge)) * 11.5;
+  }
+
+  // Ancrages stables aux deux extrémités du Pont Suspendu
+  const rBridgeA = Math.hypot(x + 34, z + 26);
+  if (rBridgeA < 8.5) h = lerp(h, 5.2, 1.0 - smoothstep(3.2, 8.5, rBridgeA));
+  const rBridgeB = Math.hypot(x + 62, z + 56);
+  if (rBridgeB < 8.5) h = lerp(h, -4.8, 1.0 - smoothstep(3.2, 8.5, rBridgeB));
+
+  // V9.2 — Couloir du Tunnel de la Galerie des Cristaux (x = -72, z = -84..-114)
+  if (x > -84 && x < -60 && z < -78 && z > -120) {
+    const tTun = Math.max(0, Math.min(1, (-84 - z) / 30));
+    const dxTun = Math.abs(x + 72);
+    const zPad = z > -84 ? z + 84 : z < -114 ? -114 - z : 0;
+    const distTun = Math.hypot(dxTun, zPad);
+    if (distTun < 7.5) {
+      const floorTarget = lerp(-15.5, -27.5, tTun);
+      h = lerp(h, floorTarget, 1.0 - smoothstep(2.8, 7.5, distTun));
+    }
+  }
+
+  // V9.3 — Rives accueillantes pour les Pierres Sautées du Lac & le Ponton Sud
+  const rJumpStart = Math.hypot(x + 58, z + 118);
+  if (rJumpStart < 8.5) h = lerp(h, LAKE_Y + 0.85, 1.0 - smoothstep(3.0, 8.5, rJumpStart));
+
+  const rJumpEnd = Math.hypot(x + 20, z + 152);
+  if (rJumpEnd < 9.5) h = lerp(h, LAKE_Y + 1.35, 1.0 - smoothstep(3.5, 9.5, rJumpEnd));
+
+  const rPierShore = Math.hypot(x - 2, z + 68);
+  if (rPierShore < 8.5) h = lerp(h, LAKE_Y + 1.4, 1.0 - smoothstep(3.0, 8.5, rPierShore));
+
+  // Creusement garanti de la crique turquoise sous les Pierres Sautées (-58,-118 -> -20,-152)
+  const dCove = distSeg(x, z, -52, -123, -25, -147);
+  if (dCove < 9.5) {
+    h = Math.min(h, lerp(LAKE_Y - 3.6, h, smoothstep(3.8, 9.5, dCove)));
+  }
+
   const dp = distToPath(x, z);
   if (dp < 2.0) {
     h -= (1.0 - smoothstep(0.6, 2.0, dp)) * 0.12;
@@ -187,22 +197,41 @@ export function getTerrainSlope(x, z) {
 }
 
 /**
- * Retourne l'altitude praticable (incluant la terrasse, le plancher du chalet et les marches).
+ * Retourne l'altitude praticable (terrain + chalet + ponts/plateformes surélevées + flottabilité lac).
+ * @param {number} x
+ * @param {number} z
+ * @param {number|null} refFootY Altitude actuelle des pieds (permet de passer SOUS un pont sans se téléporter dessus).
  */
-export function getWalkableHeight(x, z) {
+export function getWalkableHeight(x, z, refFootY = null) {
   let y = getTerrainHeight(x, z);
+
+  // Flottabilité douce sur le lac glaciaire (impossible de couler au fond)
+  y = Math.max(y, LAKE_Y - 0.55);
+
   if (x >= -5.85 && x <= 5.85 && z >= -5.65 && z <= 6.45) {
-    y = Math.max(y, CHALET_FLOOR_Y);
+    if (refFootY === null || refFootY >= CHALET_FLOOR_Y - 1.35) {
+      y = Math.max(y, CHALET_FLOOR_Y);
+    }
   }
   if (x >= -1.55 && x <= 1.55 && z < -5.65 && z >= -7.5) {
     const stairT = Math.max(0, Math.min(1, (z + 7.5) / 1.85));
-    y = Math.max(y, lerp(getTerrainHeight(x, -7.5), CHALET_FLOOR_Y, stairT));
+    const stairY = lerp(getTerrainHeight(x, -7.5), CHALET_FLOOR_Y, stairT);
+    y = Math.max(y, stairY);
+  }
+
+  // Surfaces surélevées enregistrées (Pont Suspendu, Ponton, Pierres Sautées, Passerelles)
+  for (let i = 0; i < WALKABLE_SURFACES.length; i++) {
+    const sy = WALKABLE_SURFACES[i](x, z);
+    if (sy !== null && (refFootY === null || refFootY >= sy - 1.35)) {
+      y = Math.max(y, sy);
+    }
   }
   return y;
 }
 
 /**
- * Empêche le joueur de traverser les murs du chalet (avec passage par la porte ouverte) et la limite du monde.
+ * Empêche le joueur de traverser les murs du chalet (avec passage par la porte ouverte)
+ * tout en ouvrant tout le massif alpin jusqu'aux grands sommets (-275..+275).
  */
 export function resolveCollisions(nx, nz, playerPos, isDoorOpen) {
   const m = 0.36;
@@ -224,7 +253,7 @@ export function resolveCollisions(nx, nz, playerPos, isDoorOpen) {
     nx = playerPos.x < 4.5 ? 4.5 - m - 0.16 : 4.5 + m + 0.16;
   }
   return {
-    x: Math.max(-72, Math.min(72, nx)),
-    z: Math.max(-72, Math.min(72, nz))
+    x: Math.max(-275, Math.min(275, nx)),
+    z: Math.max(-275, Math.min(275, nz))
   };
 }
