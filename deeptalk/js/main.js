@@ -15,7 +15,11 @@ import { createWorld, QUALITY } from './world.js';
 import { createChaletAndLandmarks } from './chalet.js';
 import { createEaselSystem } from './easels.js';
 import { createAudioStudio } from './audio.js';
-import { createMultiplayerSystem } from './multiplayer.js';
+import {
+  createMultiplayerSystem,
+  createAlpineAvatar,
+  animateAlpineAvatar
+} from './multiplayer.js';
 
 // =========================================================================
 // 1. MOTEUR WEBGL, CAMÉRA VERROUILLÉE YXZ & TOAST UTILITAIRE
@@ -120,18 +124,43 @@ const audio = createAudioStudio({
 let currentMode = 'cinematic'; // 'cinematic' | 'walk' | 'sit' | 'telescope' | 'edit' | 'compass' | 'inventory'
 let previousMode = 'cinematic';
 let cinematicType = 'belvedere';
+let viewPerson = 'first'; // 'first' | 'third'
 let isPointerLocked = false;
 let isDraggingLook = false;
 let mouseSens = 1.0;
 let lastMouseX = null;
 let lastMouseY = null;
 
+// État mobile (détecté automatiquement sur écran tactile + option forcée dans Réglages)
+const isCoarseTouch =
+  window.matchMedia?.('(pointer: coarse)').matches ||
+  'ontouchstart' in window ||
+  navigator.maxTouchPoints > 0;
+let showMobileHUD = isCoarseTouch;
+const joyState = { active: false, pointerId: null, x: 0, y: 0 };
+let lookTouchPointerId = null;
+let lookTouchLastX = 0;
+let lookTouchLastY = 0;
+
 const playerPos = new THREE.Vector3(-0.6, CHALET_FLOOR_Y + 1.68, -4.6);
+let playerFootY = CHALET_FLOOR_Y;
 let playerYaw = 0.08;
 let playerPitch = -0.04;
+let isMovingLocal = false;
 const seatPos = new THREE.Vector3();
+let seatFootY = CHALET_FLOOR_Y;
 let teleYaw = 0.12;
 let telePitch = 0.04;
+
+// Avatar 3D du joueur local (visible en 3ème personne pour exister dans le monde avec ses amis)
+const localAvatar = createAlpineAvatar({
+  name: 'Toi',
+  color: '#f5b942',
+  avatarUrl: '',
+  showBadge: true
+});
+localAvatar.group.visible = false;
+scene.add(localAvatar.group);
 
 // Étiquettes 3D sommets & constellations (mode Longue-vue aligné avec les sommets V7)
 const SKY_LABELS = [
@@ -180,9 +209,10 @@ const easels = createEaselSystem({
   onTeleportToEasel: (ea) => {
     switchToWalkMode();
     const fwd = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), ea.targetYaw);
-    const tx = ea.targetPos.x + fwd.x * 3.2;
-    const tz = ea.targetPos.z + fwd.z * 3.2;
-    playerPos.set(tx, getWalkableHeight(tx, tz) + 1.68, tz);
+    const tx = ea.targetPos.x + fwd.x * 3.4;
+    const tz = ea.targetPos.z + fwd.z * 3.4;
+    playerFootY = getWalkableHeight(tx, tz);
+    playerPos.set(tx, playerFootY + 1.68, tz);
     playerYaw = ea.targetYaw;
     playerPitch = -0.02;
     mp?.pushPresence(true);
@@ -195,11 +225,17 @@ mp = createMultiplayerSystem({
   scene,
   getLocalPlayerState: () => ({
     playerPos,
+    footY: currentMode === 'sit' ? seatFootY : playerFootY,
     playerYaw,
+    playerPitch,
     currentMode,
     activeEaselId: easels.getActiveEaselId()
   }),
   easelSystem: easels,
+  onLocalIdentityChange: (id) => {
+    const st = currentMode === 'edit' ? '🎨' : currentMode === 'sit' ? '🪑' : '';
+    localAvatar.updateAppearance(id.myPseudo, id.myColor, id.myAvatar, st);
+  },
   onRemoteWorldPatch: (w) => {
     if (typeof w.hour === 'number') {
       sky.setTargetHour(w.hour);
@@ -221,7 +257,8 @@ mp = createMultiplayerSystem({
     switchToWalkMode();
     const tx = rp.targetPos.x + 1.8;
     const tz = rp.targetPos.z + 1.8;
-    playerPos.set(tx, getWalkableHeight(tx, tz) + 1.68, tz);
+    playerFootY = getWalkableHeight(tx, tz);
+    playerPos.set(tx, playerFootY + 1.68, tz);
     mp.pushPresence(true);
     showToast(`📍 Vous avez rejoint ${rp.data.name || 'votre ami'}`);
   },
@@ -229,8 +266,68 @@ mp = createMultiplayerSystem({
 });
 
 // =========================================================================
-// 3. GESTION DES MODES (INVENTAIRE, BALADE, CINÉMATIQUE, BOUSSOLE, LONGUE-VUE)
+// 3. GESTION DES MODES, VUE 1P/3P, S'ASSEOIR PARTOUT & HUD MOBILE
 // =========================================================================
+function refreshActionButtonsUI() {
+  const isSit = currentMode === 'sit';
+  const sitBtn = document.getElementById('btn-sit-anywhere');
+  const sitLbl = document.getElementById('sit-btn-label');
+  const mobSit = document.getElementById('mob-btn-sit');
+  if (sitBtn) sitBtn.classList.toggle('active', isSit);
+  if (sitLbl) sitLbl.textContent = isSit ? 'Se lever' : "S'asseoir";
+  if (mobSit) mobSit.classList.toggle('active', isSit);
+
+  const isThird = viewPerson === 'third';
+  const vpBtn = document.getElementById('btn-toggle-viewperson');
+  const vpLbl = document.getElementById('viewperson-label');
+  const mobVp = document.getElementById('mob-btn-view');
+  if (vpBtn) vpBtn.classList.toggle('active', isThird);
+  if (vpLbl) vpLbl.textContent = isThird ? '3ème P.' : '1ère P.';
+  if (mobVp) mobVp.classList.toggle('active', isThird);
+
+  const mobWrap = document.getElementById('mobile-controls');
+  if (mobWrap) {
+    const shouldShow =
+      showMobileHUD &&
+      (currentMode === 'walk' || currentMode === 'sit' || currentMode === 'cinematic');
+    mobWrap.classList.toggle('hidden', !shouldShow);
+  }
+
+  const id = mp.getIdentity();
+  const st = currentMode === 'edit' ? '🎨' : currentMode === 'sit' ? '🪑' : '';
+  localAvatar.updateAppearance(id.myPseudo, id.myColor, id.myAvatar, st);
+}
+
+function toggleViewPerson() {
+  if (currentMode === 'cinematic') switchToWalkMode();
+  viewPerson = viewPerson === 'first' ? 'third' : 'first';
+  refreshActionButtonsUI();
+  showToast(viewPerson === 'third' ? '📷 Vue 3ème personne · Tu peux voir ton avatar !' : '📷 Vue 1ère personne');
+}
+
+/**
+ * Permet de s'asseoir n'importe où (herbe, rocher, falaise, terrasse, chalet) ou de se lever.
+ */
+function toggleSitAnywhere() {
+  if (currentMode === 'inventory') closeInventory();
+  if (currentMode === 'edit' || currentMode === 'telescope' || currentMode === 'compass') return;
+
+  if (currentMode === 'sit') {
+    switchToWalkMode('Vous vous êtes levé');
+    return;
+  }
+  if (currentMode === 'cinematic') switchToWalkMode();
+
+  const groundY = getWalkableHeight(playerPos.x, playerPos.z);
+  seatFootY = groundY;
+  seatPos.set(playerPos.x, groundY + 1.05, playerPos.z);
+  playerPos.copy(seatPos);
+  currentMode = 'sit';
+  refreshActionButtonsUI();
+  mp.pushPresence(true);
+  showToast('🪑 Assis ici · Appuyez sur C, Espace ou marchez pour vous lever');
+}
+
 function switchInventoryTab(tabName) {
   document.querySelectorAll('.inv-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabName));
   document.querySelectorAll('.inv-panel').forEach((p) => p.classList.toggle('hidden', p.id !== `tab-${tabName}`));
@@ -250,6 +347,7 @@ function openInventory(tabName = null) {
   document.getElementById('inventory-modal').classList.remove('hidden');
   document.getElementById('inventory-modal').classList.add('flex');
   document.getElementById('crosshair').classList.remove('visible');
+  refreshActionButtonsUI();
   if (tabName) switchInventoryTab(tabName);
 }
 
@@ -260,6 +358,7 @@ function closeInventory() {
   lastMouseX = null;
   lastMouseY = null;
   document.getElementById('crosshair').classList.toggle('visible', currentMode === 'walk');
+  refreshActionButtonsUI();
 }
 
 function switchToWalkMode(msg) {
@@ -273,19 +372,17 @@ function switchToWalkMode(msg) {
     camera.getWorldDirection(dir);
     playerYaw = Math.atan2(-dir.x, -dir.z);
     playerPitch = Math.max(-1.0, Math.min(1.0, Math.asin(Math.max(-0.98, Math.min(0.98, dir.y)))));
-    playerPos.set(
-      camera.position.x,
-      getWalkableHeight(camera.position.x, camera.position.z) + 1.68,
-      camera.position.z
-    );
+    playerFootY = getWalkableHeight(camera.position.x, camera.position.z);
+    playerPos.set(camera.position.x, playerFootY + 1.68, camera.position.z);
   }
   currentMode = 'walk';
   lastMouseX = null;
   lastMouseY = null;
   document.querySelectorAll('.view-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'balade'));
   document.getElementById('mode-subtitle').textContent =
-    'Mode Balade · ZQSD marcher · E Inventaire · T Nouveau chevalet';
+    'Mode Balade · ZQSD · V Vue 3P · C S\'asseoir · E Inventaire';
   document.getElementById('crosshair').classList.add('visible');
+  refreshActionButtonsUI();
   mp.pushPresence(true);
   if (msg) showToast(msg);
 }
@@ -298,6 +395,7 @@ function startCinematic(type) {
   document.querySelectorAll('.view-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === type));
   document.getElementById('crosshair').classList.remove('visible');
   document.getElementById('mode-subtitle').textContent = `Vue ${type} · ZQSD marcher · E Inventaire`;
+  refreshActionButtonsUI();
 }
 
 function enterCompassMode() {
@@ -305,12 +403,14 @@ function enterCompassMode() {
   currentMode = 'compass';
   document.getElementById('compass-banner').classList.remove('hidden');
   document.getElementById('crosshair').classList.remove('visible');
+  refreshActionButtonsUI();
 }
 
 function exitCompassMode() {
   currentMode = 'walk';
   document.getElementById('compass-banner').classList.add('hidden');
   document.getElementById('crosshair').classList.add('visible');
+  refreshActionButtonsUI();
 }
 
 function enterTelescope() {
@@ -320,6 +420,7 @@ function enterTelescope() {
   document.getElementById('telescope-overlay').classList.add('active');
   document.getElementById('hud-root').classList.add('hud-hidden');
   document.getElementById('crosshair').classList.remove('visible');
+  refreshActionButtonsUI();
   mp.pushPresence(true);
 }
 
@@ -329,15 +430,49 @@ function exitTelescope() {
   camera.updateProjectionMatrix();
   document.getElementById('telescope-overlay').classList.remove('active');
   document.getElementById('hud-root').classList.remove('hud-hidden');
+  refreshActionButtonsUI();
   mp.pushPresence(true);
 }
 
 // =========================================================================
-// 4. INTERACTIONS 3D, POINTEUR, MOLETTE & RACCOURCIS CLAVIER
+// 4. INTERACTIONS 3D, POINTEUR, JOYSTICK MOBILE, MOLETTE & CLAVIER
 // =========================================================================
 const raycaster = new THREE.Raycaster();
 const mouseNDC = new THREE.Vector2();
 let hoveredObj = null;
+
+function updateHoveredInteractable(ndcX = 0, ndcY = 0) {
+  if (currentMode !== 'walk' && currentMode !== 'sit' && currentMode !== 'cinematic') {
+    hoveredObj = null;
+    document.getElementById('interact-prompt').style.opacity = '0';
+    document.getElementById('crosshair').classList.remove('interact');
+    document.getElementById('mob-btn-interact')?.classList.add('hidden');
+    return;
+  }
+
+  mouseNDC.set(ndcX, ndcY);
+  raycaster.setFromCamera(mouseNDC, camera);
+  const hits = raycaster.intersectObjects(interactables, false);
+  const maxDist = viewPerson === 'third' ? 19.5 : 16;
+
+  if (hits.length > 0 && hits[0].distance < maxDist) {
+    hoveredObj = hits[0].object.userData;
+    document.getElementById('interact-text').textContent = hoveredObj.label;
+    document.getElementById('interact-prompt').style.opacity = showMobileHUD ? '0' : '1';
+    document.getElementById('crosshair').classList.add('interact');
+    const mobBtn = document.getElementById('mob-btn-interact');
+    const mobLbl = document.getElementById('mob-interact-label');
+    if (mobBtn && mobLbl) {
+      mobLbl.textContent = hoveredObj.label.replace(/\s*\[.*?\]/g, '');
+      mobBtn.classList.remove('hidden');
+    }
+  } else {
+    hoveredObj = null;
+    document.getElementById('interact-prompt').style.opacity = '0';
+    document.getElementById('crosshair').classList.remove('interact');
+    document.getElementById('mob-btn-interact')?.classList.add('hidden');
+  }
+}
 
 function triggerInteract(d) {
   if (!d) return;
@@ -364,9 +499,11 @@ function triggerInteract(d) {
   } else if (d.interactType === 'sit') {
     currentMode = 'sit';
     seatPos.copy(d.seatPos);
+    seatFootY = d.seatPos.y - 1.15;
     playerPos.copy(d.seatPos);
     playerYaw = d.seatYaw;
     playerPitch = -0.02;
+    refreshActionButtonsUI();
     mp.pushPresence(true);
     showToast(`🪑 ${d.seatMsg}`);
   } else if (d.interactType === 'telescope') {
@@ -374,8 +511,13 @@ function triggerInteract(d) {
   }
 }
 
+// Empêche le menu contextuel sur le canvas (permet le clic droit pour déplacer le tableau zoomé !)
+renderer.domElement.addEventListener('contextmenu', (e) => {
+  if (currentMode === 'edit') e.preventDefault();
+});
+
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || currentMode === 'inventory') return;
+  if (currentMode === 'inventory') return;
   if (currentMode === 'telescope') {
     exitTelescope();
     return;
@@ -389,6 +531,20 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     easels.handlePointerDown(e);
     return;
   }
+
+  // Sur écran tactile : glisser sur le canvas tourne la caméra (sans bloquer le joystick gauche)
+  if (e.pointerType === 'touch') {
+    if (currentMode === 'cinematic') switchToWalkMode();
+    // Tap direct sur un objet interactif (ou on laisse aussi le bouton 🖐️ Interagir)
+    if (lookTouchPointerId === null) {
+      lookTouchPointerId = e.pointerId;
+      lookTouchLastX = e.clientX;
+      lookTouchLastY = e.clientY;
+    }
+    return;
+  }
+
+  if (e.button !== 0) return;
   if (hoveredObj) {
     triggerInteract(hoveredObj);
     return;
@@ -411,6 +567,10 @@ renderer.domElement.addEventListener('dblclick', (e) => {
 window.addEventListener(
   'wheel',
   (e) => {
+    if (currentMode === 'edit') {
+      easels.handleWheel(e);
+      return;
+    }
     if (currentMode === 'compass' || (hoveredObj && hoveredObj.interactType === 'compass')) {
       const nextH = (sky.getTargetHour() + Math.sign(e.deltaY) * 0.45 + 24) % 24;
       sky.setTargetHour(nextH);
@@ -439,6 +599,17 @@ window.addEventListener('pointermove', (e) => {
     return;
   }
 
+  // Rotation tactile de la caméra sur téléphone (multi-touch indépendant du joystick)
+  if (e.pointerType === 'touch' && e.pointerId === lookTouchPointerId) {
+    const dx = (e.clientX - lookTouchLastX) * mouseSens;
+    const dy = (e.clientY - lookTouchLastY) * mouseSens;
+    lookTouchLastX = e.clientX;
+    lookTouchLastY = e.clientY;
+    playerYaw -= dx * 0.0052;
+    playerPitch = Math.max(-1.15, Math.min(1.15, playerPitch - dy * 0.0046));
+    return;
+  }
+
   if (isPointerLocked) {
     const dx = e.movementX * mouseSens;
     const dy = e.movementY * mouseSens;
@@ -452,9 +623,10 @@ window.addEventListener('pointermove', (e) => {
       }
     }
   } else if (
-    (e.target === renderer.domElement &&
+    e.pointerType !== 'touch' &&
+    ((e.target === renderer.domElement &&
       (currentMode === 'walk' || currentMode === 'sit' || currentMode === 'telescope')) ||
-    isDraggingLook
+      isDraggingLook)
   ) {
     if (lastMouseX !== null) {
       const dx = (e.clientX - lastMouseX) * mouseSens;
@@ -473,31 +645,89 @@ window.addEventListener('pointermove', (e) => {
     lastMouseY = e.clientY;
   }
 
-  if (currentMode === 'walk' || currentMode === 'sit' || currentMode === 'cinematic') {
-    mouseNDC.x = isPointerLocked || currentMode === 'walk' ? 0 : (e.clientX / window.innerWidth) * 2 - 1;
-    mouseNDC.y = isPointerLocked || currentMode === 'walk' ? 0 : -(e.clientY / window.innerHeight) * 2 + 1;
-    raycaster.setFromCamera(mouseNDC, camera);
-    const hits = raycaster.intersectObjects(interactables, false);
-    if (hits.length > 0 && hits[0].distance < 16) {
-      hoveredObj = hits[0].object.userData;
-      document.getElementById('interact-text').textContent = hoveredObj.label;
-      document.getElementById('interact-prompt').style.opacity = '1';
-      document.getElementById('crosshair').classList.add('interact');
-    } else {
-      hoveredObj = null;
-      document.getElementById('interact-prompt').style.opacity = '0';
-      document.getElementById('crosshair').classList.remove('interact');
-    }
+  if (e.pointerType !== 'touch' && (currentMode === 'walk' || currentMode === 'sit' || currentMode === 'cinematic')) {
+    const ndcX = isPointerLocked || currentMode === 'walk' ? 0 : (e.clientX / window.innerWidth) * 2 - 1;
+    const ndcY = isPointerLocked || currentMode === 'walk' ? 0 : -(e.clientY / window.innerHeight) * 2 + 1;
+    updateHoveredInteractable(ndcX, ndcY);
   }
 });
 
-window.addEventListener('pointerup', () => {
-  if (currentMode === 'edit') easels.handlePointerUp();
+const handleGlobalPointerUp = (e) => {
+  if (e.pointerId === lookTouchPointerId) lookTouchPointerId = null;
+  if (currentMode === 'edit') easels.handlePointerUp(e);
   isDraggingLook = false;
-});
+};
+window.addEventListener('pointerup', handleGlobalPointerUp);
+window.addEventListener('pointercancel', handleGlobalPointerUp);
 
 document.addEventListener('pointerlockchange', () => {
   isPointerLocked = document.pointerLockElement === renderer.domElement;
+});
+
+// --- JOYSTICK VIRTUEL TACTILE GAUCHE ---
+const joyZone = document.getElementById('joy-zone');
+const joyBase = document.getElementById('joy-base');
+const joyKnob = document.getElementById('joy-knob');
+
+function updateJoystickFromPoint(clientX, clientY) {
+  const rect = joyBase.getBoundingClientRect();
+  const cx = rect.left + rect.width * 0.5;
+  const cy = rect.top + rect.height * 0.5;
+  const maxR = rect.width * 0.42;
+  let dx = clientX - cx;
+  let dy = clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxR) {
+    dx = (dx / dist) * maxR;
+    dy = (dy / dist) * maxR;
+  }
+  joyState.x = dx / maxR;
+  joyState.y = -dy / maxR; // Haut = avancer (+1)
+  joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+}
+
+joyZone.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  joyZone.setPointerCapture?.(e.pointerId);
+  joyState.active = true;
+  joyState.pointerId = e.pointerId;
+  if (currentMode === 'cinematic' || currentMode === 'sit') switchToWalkMode();
+  updateJoystickFromPoint(e.clientX, e.clientY);
+});
+
+joyZone.addEventListener('pointermove', (e) => {
+  if (!joyState.active || e.pointerId !== joyState.pointerId) return;
+  e.stopPropagation();
+  updateJoystickFromPoint(e.clientX, e.clientY);
+});
+
+const resetJoystick = (e) => {
+  if (!joyState.active || (e && e.pointerId !== joyState.pointerId)) return;
+  joyState.active = false;
+  joyState.pointerId = null;
+  joyState.x = 0;
+  joyState.y = 0;
+  joyKnob.style.transform = 'translate(0px, 0px)';
+};
+joyZone.addEventListener('pointerup', resetJoystick);
+joyZone.addEventListener('pointercancel', resetJoystick);
+
+// Boutons tactiles Mobile & HUD
+document.getElementById('mob-btn-interact').addEventListener('click', () => {
+  if (hoveredObj) triggerInteract(hoveredObj);
+});
+document.getElementById('mob-btn-sit').addEventListener('click', toggleSitAnywhere);
+document.getElementById('mob-btn-view').addEventListener('click', toggleViewPerson);
+document.getElementById('mob-btn-easel').addEventListener('click', () => easels.createNewEaselInFront(false));
+
+document.getElementById('btn-toggle-viewperson').addEventListener('click', toggleViewPerson);
+document.getElementById('btn-sit-anywhere').addEventListener('click', toggleSitAnywhere);
+
+const chkForceMobile = document.getElementById('chk-force-mobile');
+chkForceMobile.checked = showMobileHUD;
+chkForceMobile.addEventListener('change', (e) => {
+  showMobileHUD = e.target.checked;
+  refreshActionButtonsUI();
 });
 
 // Boutons HUD & Onglets Inventaire
@@ -590,6 +820,10 @@ window.addEventListener('keydown', (e) => {
 
   if (e.code === 'KeyE') {
     currentMode === 'inventory' ? closeInventory() : openInventory();
+  } else if (e.code === 'KeyV' && currentMode !== 'edit' && currentMode !== 'inventory') {
+    toggleViewPerson();
+  } else if (e.code === 'KeyC' && currentMode !== 'edit' && currentMode !== 'inventory') {
+    toggleSitAnywhere();
   } else if (e.code === 'Escape') {
     if (currentMode === 'inventory') closeInventory();
     else if (currentMode === 'telescope') exitTelescope();
@@ -623,9 +857,31 @@ window.addEventListener('resize', () => {
 const clock = new THREE.Clock();
 const tmpProj = new THREE.Vector3();
 const compassCamTarget = new THREE.Vector3(4.1, CHALET_FLOOR_Y + 1.55, -2.5);
+const thirdPersonTarget = new THREE.Vector3();
+const thirdPersonLook = new THREE.Vector3();
 let fpsFrames = 0;
 let fpsLast = performance.now();
+let mobileRaycastTimer = 0;
 const fpsEl = document.getElementById('fps-counter');
+
+function positionThirdPersonCamera(anchorX, anchorFootY, anchorZ, dt) {
+  const dist = 3.35;
+  const shoulderX = Math.cos(playerYaw) * 0.38;
+  const shoulderZ = -Math.sin(playerYaw) * 0.38;
+  const headH = currentMode === 'sit' ? 1.05 : 1.56;
+
+  thirdPersonLook.set(anchorX + shoulderX * 0.4, anchorFootY + headH, anchorZ + shoulderZ * 0.4);
+
+  const cosP = Math.cos(playerPitch);
+  const camX = anchorX + shoulderX + Math.sin(playerYaw) * cosP * dist;
+  const camZ = anchorZ + shoulderZ + Math.cos(playerYaw) * cosP * dist;
+  const rawCamY = anchorFootY + headH - Math.sin(playerPitch) * dist + 0.22;
+  const minCamY = getWalkableHeight(camX, camZ) + 0.42;
+
+  thirdPersonTarget.set(camX, Math.max(minCamY, rawCamY), camZ);
+  camera.position.lerp(thirdPersonTarget, Math.min(1, dt * 14));
+  camera.rotation.set(playerPitch, playerYaw, 0, 'YXZ');
+}
 
 function animate() {
   requestAnimationFrame(animate);
@@ -660,21 +916,29 @@ function animate() {
   // 5. Synchro douce Audio jour/nuit
   audio.update(dt);
 
-  // 6. Contrôleur Caméra & Déplacement ZQSD
-  const fwd = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
-  const rgt = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0);
-  if ((fwd !== 0 || rgt !== 0) && (currentMode === 'cinematic' || currentMode === 'sit')) {
+  // 6. Contrôleur Caméra, Déplacement ZQSD + Joystick Mobile & Avatar Local
+  const kbFwd = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
+  const kbRgt = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0);
+  const fwd = Math.max(-1, Math.min(1, kbFwd + (joyState.active ? joyState.y : 0)));
+  const rgt = Math.max(-1, Math.min(1, kbRgt + (joyState.active ? joyState.x : 0)));
+
+  if ((Math.abs(fwd) > 0.12 || Math.abs(rgt) > 0.12) && (currentMode === 'cinematic' || currentMode === 'sit')) {
     switchToWalkMode();
   }
 
+  // Pan au clavier en mode édition zoomé
   if (currentMode === 'edit') {
+    if (kbRgt !== 0 || kbFwd !== 0) easels.panByKeys(kbRgt * dt * 1.6, kbFwd * dt * 1.6);
     const { editCamPos, editLookAt } = easels.getEditCameraTargets();
-    camera.position.lerp(editCamPos, Math.min(1, dt * 6));
+    camera.position.lerp(editCamPos, Math.min(1, dt * 7));
     camera.lookAt(editLookAt);
+    localAvatar.group.visible = false;
   } else if (currentMode === 'compass') {
     camera.position.lerp(compassCamTarget, Math.min(1, dt * 6));
     camera.lookAt(4.1, CHALET_FLOOR_Y + 1.18, -4.2);
+    localAvatar.group.visible = false;
   } else if (currentMode === 'telescope') {
+    localAvatar.group.visible = false;
     camera.fov = lerp(camera.fov, 18, Math.min(1, dt * 7));
     camera.updateProjectionMatrix();
     camera.position.set(chalet.telePos.x, chalet.telePos.y + 1.44, chalet.telePos.z);
@@ -694,6 +958,7 @@ function animate() {
       }
     });
   } else if (currentMode === 'cinematic') {
+    localAvatar.group.visible = false;
     if (cinematicType === 'belvedere') {
       const a = elapsed * 0.08;
       camera.position.set(
@@ -716,24 +981,66 @@ function animate() {
       camera.lookAt(0, 11, -90);
     }
   } else if (currentMode === 'sit') {
-    camera.position.lerp(seatPos, Math.min(1, dt * 7));
-    camera.rotation.set(playerPitch, playerYaw, 0, 'YXZ');
+    isMovingLocal = false;
+    localAvatar.group.position.set(seatPos.x, seatFootY, seatPos.z);
+    localAvatar.group.rotation.y = playerYaw;
+    localAvatar.group.visible = viewPerson === 'third';
+    animateAlpineAvatar(localAvatar, dt, false, 'sit', playerPitch);
+
+    if (viewPerson === 'third') {
+      positionThirdPersonCamera(seatPos.x, seatFootY, seatPos.z, dt);
+    } else {
+      camera.position.lerp(seatPos, Math.min(1, dt * 7));
+      camera.rotation.set(playerPitch, playerYaw, 0, 'YXZ');
+    }
   } else if (currentMode === 'walk') {
-    const spd = keys['ShiftLeft'] || keys['ShiftRight'] ? 8.6 : 4.4;
+    const joyMag = joyState.active ? Math.hypot(joyState.x, joyState.y) : 0;
+    const isSprinting = keys['ShiftLeft'] || keys['ShiftRight'] || joyMag > 0.88;
+    const spd = isSprinting ? 8.6 : 4.4;
     const dx = -Math.sin(playerYaw) * fwd + Math.cos(playerYaw) * rgt;
     const dz = -Math.cos(playerYaw) * fwd - Math.sin(playerYaw) * rgt;
     const len = Math.hypot(dx, dz);
-    if (len > 0.01) {
+    isMovingLocal = len > 0.06;
+
+    if (isMovingLocal) {
+      const stepFactor = Math.min(1, len);
       const res = resolveCollisions(
-        playerPos.x + (dx / len) * spd * dt,
-        playerPos.z + (dz / len) * spd * dt,
+        playerPos.x + (dx / len) * spd * stepFactor * dt,
+        playerPos.z + (dz / len) * spd * stepFactor * dt,
         playerPos,
         chalet.state.isDoorOpen
       );
       playerPos.x = res.x;
       playerPos.z = res.z;
     }
-    playerPos.y = lerp(playerPos.y, getWalkableHeight(playerPos.x, playerPos.z) + 1.68, Math.min(1, dt * 12));
+
+    const targetFoot = getWalkableHeight(playerPos.x, playerPos.z);
+    playerFootY = lerp(playerFootY, targetFoot, Math.min(1, dt * 12));
+    playerPos.y = playerFootY + 1.68;
+
+    localAvatar.group.position.set(playerPos.x, playerFootY, playerPos.z);
+    localAvatar.group.rotation.y = playerYaw;
+    localAvatar.group.visible = viewPerson === 'third';
+    animateAlpineAvatar(localAvatar, dt, isMovingLocal, 'walk', playerPitch);
+
+    if (viewPerson === 'third') {
+      positionThirdPersonCamera(playerPos.x, playerFootY, playerPos.z, dt);
+    } else {
+      camera.position.copy(playerPos);
+      camera.rotation.set(playerPitch, playerYaw, 0, 'YXZ');
+    }
+  }
+
+  // Détection automatique d'objet interactif au centre de l'écran (crucial sur téléphone & 3ème personne)
+  mobileRaycastTimer += dt;
+  if (mobileRaycastTimer >= 0.12) {
+    mobileRaycastTimer = 0;
+    if (showMobileHUD || isPointerLocked || currentMode === 'walk') {
+      updateHoveredInteractable(0, 0);
+    }
+  }
+
+  // Rendu Post-Processing Bloom Cinéma (ou direct en mode Éco)
   if (usePostProcessing && composer) {
     composer.render();
   } else {
@@ -751,6 +1058,7 @@ function animate() {
 
 // Démarrage propre
 mp.connect();
+refreshActionButtonsUI();
 animate();
 const loaderEl = document.getElementById('loader');
 if (loaderEl) {
