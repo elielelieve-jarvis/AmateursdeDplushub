@@ -2,8 +2,8 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DeepTalk · Le Refuge — Amateurs de D+ (Modulaire)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DeepTalk · Le Refuge — Amateurs de D+</title>
 
   <!-- Police Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -13,13 +13,13 @@
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
 
-  <!-- jsPDF pour l'export PDF paysage -->
+  <!-- jsPDF pour l'export PDF -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
-  <!-- Feuille de style dédiée -->
-  <link rel="stylesheet" href="./styles.css?v=8.0" />
+  <!-- Feuille de style dédiée (nommée styles.css dans ton dossier deeptalk/) -->
+  <link rel="stylesheet" href="./styles.css?v=9.1" />
 
-  <!-- Import Map Three.js v0.160.0 (prêt pour Post-Processing Bloom & GLTFLoader) -->
+  <!-- Import Map Three.js v0.160.0 (Bloom cinéma & addons) -->
   <script type="importmap">
     {
       "imports": {
@@ -51,7 +51,7 @@
     <p class="text-sm text-slate-300 mt-1">Préparation de l'alpage, des constellations et du Studio Audio Nature...</p>
   </div>
 
-  <!-- Bulle contextuelle d'interaction -->
+  <!-- Bulle contextuelle d'interaction (PC) -->
   <div id="interact-prompt" class="fixed top-1/2 left-1/2 -translate-x-1/2 translate-y-8 z-30 pointer-events-none opacity-0 transition-opacity duration-150">
     <div class="glass text-white text-xs sm:text-sm font-medium px-3.5 py-1.5 rounded-full flex items-center gap-2 whitespace-nowrap">
       <span class="w-2 h-2 rounded-full bg-amber-400"></span>
@@ -77,45 +77,40 @@
 
   <!-- ================= HUD PRINCIPAL ================= -->
   <div id="hud-root" class="hud-layer">
-    <!-- Haut Gauche : Badge Refuge + Heure + Multi + FPS -->
-    <div class="fixed top-3.5 left-3.5 z-30 flex items-center gap-2">
+    <!-- Haut Gauche : Badge Refuge + Heure + Multi + Secrets + FPS -->
+    <div class="fixed top-3.5 left-3.5 z-30 flex items-center gap-2 max-w-[66vw]">
       <div class="glass text-white px-3.5 py-2 rounded-2xl flex items-center gap-3">
-        <div id="mp-status-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]"></div>
-        <div>
-          <div class="text-xs sm:text-sm font-semibold tracking-tight leading-tight flex items-center gap-2 flex-wrap">
+        <div id="mp-status-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] shrink-0"></div>
+        <div class="min-w-0">
+          <div class="text-xs sm:text-sm font-semibold tracking-tight leading-tight flex items-center gap-1.5 sm:gap-2 flex-wrap">
             <span>DeepTalk · Le Refuge</span>
             <span id="hud-clock" class="text-[11px] font-mono text-amber-300 bg-white/10 px-1.5 py-0.5 rounded-md">12:30</span>
             <button id="hud-players-pill" class="text-[11px] font-medium text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 px-2 py-0.5 rounded-full hover:bg-emerald-500/25 transition" title="Voir les amis connectés dans le salon">
               👥 <span id="hud-players-count">1</span> · <span id="hud-room-code">DPLUS</span>
             </button>
+            <button id="hud-secrets-pill" class="text-[11px] font-medium text-amber-200 bg-amber-400/15 border border-amber-400/35 px-2 py-0.5 rounded-full hover:bg-amber-400/25 transition" title="Carnet d'exploration & pensées secrètes">
+              ✨ <span id="hud-secrets-count">0/10</span>
+            </button>
           </div>
-          <div class="text-[11px] text-white/70 leading-tight mt-0.5 hidden sm:block" id="mode-subtitle">Vue Belvédère · ZQSD marcher · V Vue 3P · C S'asseoir · E Inventaire</div>
+          <div class="text-[11px] text-white/70 leading-tight mt-0.5 hidden sm:block" id="mode-subtitle">
+            Vue Belvédère · ZQSD · Espace Sauter · V 3ème P. · C S'asseoir · E Inventaire
+          </div>
         </div>
-        <div class="h-6 w-px bg-white/15 hidden sm:block"></div>
-        <div class="text-xs font-mono text-white/75 hidden sm:block" id="fps-counter">60 FPS</div>
+        <div class="h-6 w-px bg-white/15 hidden lg:block"></div>
+        <div class="text-xs font-mono text-white/75 hidden lg:block" id="fps-counter">60 FPS</div>
       </div>
     </div>
 
-    <!-- Haut Droite : Vue 1P/3P + S'asseoir + Audio / Mix + Inventaire (E) -->
-    <div class="fixed top-3.5 right-3.5 z-30 flex items-center gap-1.5 sm:gap-2">
-      <button id="btn-toggle-viewperson" class="glass hud-btn text-white px-2.5 sm:px-3 py-2 rounded-2xl text-xs sm:text-sm font-medium hidden sm:flex items-center gap-1.5" title="Basculer Vue 1ère / 3ème personne (V)">
-        <span>📷</span>
-        <span id="viewperson-label">1ère P.</span>
-        <kbd class="text-[10px] font-mono bg-white/15 px-1.5 py-0.5 rounded text-amber-300 hidden lg:inline">V</kbd>
-      </button>
-      <button id="btn-sit-anywhere" class="glass hud-btn text-white px-2.5 sm:px-3 py-2 rounded-2xl text-xs sm:text-sm font-medium hidden sm:flex items-center gap-1.5" title="S'asseoir n'importe où / Se lever (C)">
-        <span>🪑</span>
-        <span id="sit-btn-label">S'asseoir</span>
-        <kbd class="text-[10px] font-mono bg-white/15 px-1.5 py-0.5 rounded text-amber-300 hidden lg:inline">C</kbd>
-      </button>
-      <button id="btn-open-audio" class="glass hud-btn text-white px-3 sm:px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-medium flex items-center gap-1.5" title="Ouvrir le Studio Audio & Table de Mixage">
+    <!-- Haut Droite : Bouton Audio / Mix + Bouton Inventaire (E) -->
+    <div class="fixed top-3.5 right-3.5 z-30 flex items-center gap-2">
+      <button id="btn-open-audio" class="glass hud-btn text-white px-3 sm:px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-medium flex items-center gap-2" title="Ouvrir le Studio Audio & Table de Mixage">
         <span id="hud-audio-icon">🔇</span>
         <span class="hidden sm:inline">Audio / Mix</span>
       </button>
-      <button id="btn-open-inventory" class="glass hud-btn text-white px-3 sm:px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-medium flex items-center gap-1.5" title="Ouvrir le Menu Inventaire (E)">
+      <button id="btn-open-inventory" class="glass hud-btn text-white px-3 sm:px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-medium flex items-center gap-2" title="Ouvrir le Menu Inventaire (E)">
         <span>🎒</span>
-        <span>Inventaire</span>
-        <kbd class="text-[10px] font-mono bg-white/15 px-1.5 py-0.5 rounded text-amber-300 hidden sm:inline">E</kbd>
+        <span class="hidden sm:inline">Inventaire</span>
+        <kbd class="hidden sm:inline text-[10px] font-mono bg-white/15 px-1.5 py-0.5 rounded text-amber-300">E</kbd>
       </button>
     </div>
 
@@ -130,33 +125,64 @@
       </div>
     </div>
 
-    <!-- Bas Droite : Rappel discret raccourcis (Desktop) -->
+    <!-- Bas Droite (PC) : Vue 1P/3P, S'asseoir partout & Nouveau Chevalet -->
     <div class="fixed bottom-4 right-4 z-30 hidden md:flex items-center gap-2">
-      <button id="btn-quick-easel" class="glass hud-btn text-white/90 px-3 py-1.5 rounded-full text-xs flex items-center gap-1.5">
-        <span>➕</span><span>Nouveau Chevalet (T)</span>
+      <button id="btn-toggle-viewperson" class="glass hud-btn text-white/90 px-3 py-1.5 rounded-full text-xs flex items-center gap-1.5" title="Basculer Vue 1ère / 3ème personne (V)">
+        <span>📷</span><span id="viewperson-label">1ère P.</span>
+      </button>
+      <button id="btn-sit-anywhere" class="glass hud-btn text-white/90 px-3 py-1.5 rounded-full text-xs flex items-center gap-1.5" title="S'asseoir n'importe où / Se lever (C)">
+        <span>🪑</span><span id="sit-btn-label">S'asseoir</span>
+      </button>
+      <button id="btn-quick-easel" class="glass hud-btn text-white/90 px-3 py-1.5 rounded-full text-xs flex items-center gap-1.5" title="Créer un nouveau Chevalet 3D devant vous (T)">
+        <span>➕</span><span>Chevalet (T)</span>
       </button>
     </div>
 
-    <!-- ================= CONTRÔLES TACTILES MOBILE ================= -->
-    <div id="mobile-controls" class="fixed inset-0 z-30 pointer-events-none hidden">
+    <!-- ================= CONTRÔLES TACTILES MOBILE (JOYSTICK + ACTIONS) ================= -->
+    <div id="mobile-controls" class="fixed inset-x-0 bottom-4 px-4 z-30 hidden pointer-events-none flex items-end justify-between">
       <!-- Joystick virtuel gauche -->
-      <div id="joy-zone" class="pointer-events-auto">
-        <div id="joy-base">
-          <div id="joy-knob"></div>
+      <div id="joy-zone" class="pointer-events-auto relative w-32 h-32 flex items-center justify-center touch-none">
+        <div id="joy-base" class="w-28 h-28 rounded-full glass border border-white/25 flex items-center justify-center">
+          <div id="joy-knob" class="w-12 h-12 rounded-full bg-amber-400/85 border-2 border-white/70 shadow-lg transition-transform duration-75"></div>
         </div>
       </div>
 
       <!-- Boutons d'action tactile droite -->
-      <div id="mobile-actions" class="pointer-events-auto flex flex-col items-end gap-2.5">
-        <button id="mob-btn-interact" type="button" class="mob-action-pill hidden">
-          <span class="text-base">🖐️</span>
-          <span id="mob-interact-label" class="max-w-[170px] truncate">Interagir</span>
+      <div class="pointer-events-auto flex flex-col items-end gap-2.5">
+        <button id="mob-btn-interact" type="button" class="hidden glass hud-btn bg-amber-400/90 text-slate-950 font-semibold px-4 py-2.5 rounded-2xl text-xs flex items-center gap-2 shadow-xl max-w-[230px]">
+          <span>🖐️</span>
+          <span id="mob-interact-label" class="truncate">Interagir</span>
         </button>
         <div class="flex items-center gap-2">
-          <button id="mob-btn-view" type="button" class="mob-circle-btn" title="Vue 1ère / 3ème personne">📷</button>
-          <button id="mob-btn-easel" type="button" class="mob-circle-btn" title="Créer un chevalet devant moi">🎨</button>
-          <button id="mob-btn-sit" type="button" class="mob-circle-btn" title="S'asseoir ici / Se lever">🪑</button>
+          <button id="mob-btn-view" type="button" class="mob-circle-btn glass w-11 h-11 rounded-full text-white text-base flex items-center justify-center" title="Vue 1ère / 3ème personne">📷</button>
+          <button id="mob-btn-easel" type="button" class="mob-circle-btn glass w-11 h-11 rounded-full text-white text-base flex items-center justify-center" title="Créer un chevalet devant moi">🎨</button>
+          <button id="mob-btn-sit" type="button" class="mob-circle-btn glass w-11 h-11 rounded-full text-white text-base flex items-center justify-center" title="S'asseoir ici / Se lever">🪑</button>
+          <button id="mob-btn-jump" type="button" class="mob-circle-btn mob-jump-btn glass w-12 h-12 rounded-full text-white text-lg flex items-center justify-center" title="Sauter">🦘</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= FENÊTRE POÉTIQUE EASTER EGG (CITATION DEEP) ================= -->
+  <div id="quote-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/60">
+    <div class="glass-panel quote-card text-white rounded-3xl p-6 sm:p-8 w-full max-w-lg text-center space-y-4">
+      <div id="quote-icon" class="text-4xl">✨</div>
+      <div>
+        <h3 id="quote-title" class="text-lg font-semibold text-amber-300 tracking-tight">Pensée du Refuge</h3>
+        <div id="quote-place" class="text-xs text-white/60 mt-0.5">Massif Alpin</div>
+      </div>
+      <div class="h-px w-20 mx-auto bg-gradient-to-r from-transparent via-amber-400/60 to-transparent"></div>
+      <blockquote id="quote-text" class="text-sm sm:text-base text-white/95 italic leading-relaxed font-medium px-2">
+        « ... »
+      </blockquote>
+      <div id="quote-author" class="text-xs text-amber-200/80">— Le Refuge</div>
+      <div class="pt-2 flex flex-col items-center gap-3">
+        <span id="quote-progress" class="text-[11px] font-mono text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 px-3 py-1 rounded-full">
+          ✨ 1 / 10
+        </span>
+        <button id="btn-close-quote" class="hud-btn px-5 py-2 rounded-xl bg-amber-400 text-slate-950 font-semibold text-xs">
+          Reprendre la balade
+        </button>
       </div>
     </div>
   </div>
@@ -176,9 +202,10 @@
         <button id="btn-close-inventory" class="hud-btn px-3 py-1.5 rounded-xl bg-white/10 text-xs font-medium">✕ Fermer</button>
       </div>
 
-      <!-- Barre d'onglets -->
+      <!-- Barre des 6 onglets -->
       <div class="px-5 py-2.5 border-b border-white/10 flex flex-wrap items-center gap-1.5 bg-white/[0.02]">
         <button data-tab="audio" class="inv-tab hud-btn active px-3 py-1.5 rounded-xl text-xs bg-white/5">🎧 Studio Audio & Mix</button>
+        <button data-tab="explore" class="inv-tab hud-btn px-3 py-1.5 rounded-xl text-xs bg-white/5">🗺️ Exploration & Secrets</button>
         <button data-tab="views" class="inv-tab hud-btn px-3 py-1.5 rounded-xl text-xs bg-white/5">🌄 Vues & Lieux</button>
         <button data-tab="time" class="inv-tab hud-btn px-3 py-1.5 rounded-xl text-xs bg-white/5">🧭 Temps & Ambiance</button>
         <button data-tab="easel" class="inv-tab hud-btn px-3 py-1.5 rounded-xl text-xs bg-white/5">🎨 Chevalet & Notes</button>
@@ -222,6 +249,7 @@
             </div>
           </div>
 
+          <!-- Lecteur Musique Contemplative -->
           <div class="bg-gradient-to-br from-amber-500/10 via-indigo-500/10 to-slate-900/40 border border-amber-400/20 rounded-2xl p-4 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-center gap-2.5">
@@ -258,20 +286,43 @@
             </div>
           </div>
 
+          <!-- Grille des 10 Pistes Naturelles -->
           <div>
             <div class="text-[11px] uppercase tracking-wider text-white/50 mb-2.5">Table de Mixage Nature (10 pistes indépendantes)</div>
             <div id="mixer-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
           </div>
         </div>
 
-        <!-- ONGLET 2 : VUES & LIEUX -->
+        <!-- ONGLET 2 : EXPLORATION ALPINE, REPÈRES & 10 PENSÉES SECRÈTES -->
+        <div id="tab-explore" class="inv-panel hidden space-y-5">
+          <div class="bg-white/[0.04] border border-white/10 rounded-2xl p-4 space-y-3">
+            <div>
+              <div class="text-xs font-semibold text-amber-300">🧭 Voyages rapides & Étapes du Massif</div>
+              <div class="text-[11px] text-white/60">Explorez tout le massif à pied (suivez les cairns & lanternes), ou téléportez-vous vers un lieu marquant.</div>
+            </div>
+            <div id="inv-landmarks-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+          </div>
+
+          <div class="bg-white/[0.04] border border-white/10 rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-semibold text-amber-300">✨ Carnet des Pensées Secrètes</div>
+                <div class="text-[11px] text-white/60">10 easter eggs poétiques cachés sur la carte. Cliquez sur une découverte pour relire sa citation.</div>
+              </div>
+              <span id="inv-secrets-count" class="text-xs font-mono text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 px-2.5 py-1 rounded-full">0 / 10</span>
+            </div>
+            <div id="inv-secrets-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+          </div>
+        </div>
+
+        <!-- ONGLET 3 : VUES & LIEUX -->
         <div id="tab-views" class="inv-panel hidden space-y-5">
           <div>
             <div class="text-xs font-semibold text-amber-300 mb-2.5">Téléportation & Vues Cinématiques</div>
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               <button data-view="balade" class="view-btn hud-btn p-3.5 rounded-2xl bg-white/10 text-left">
                 <div class="text-base mb-1">🚶 Mode Balade</div>
-                <div class="text-[11px] text-white/65">Exploration libre ZQSD + souris</div>
+                <div class="text-[11px] text-white/65">Exploration libre ZQSD + saut</div>
               </button>
               <button data-view="belvedere" class="view-btn hud-btn active p-3.5 rounded-2xl bg-white/10 text-left">
                 <div class="text-base mb-1">✨ Belvédère</div>
@@ -309,7 +360,7 @@
           </div>
         </div>
 
-        <!-- ONGLET 3 : TEMPS & AMBIANCE -->
+        <!-- ONGLET 4 : TEMPS & AMBIANCE (SYNCHRONISÉ AU SALON) -->
         <div id="tab-time" class="inv-panel hidden space-y-4">
           <div class="bg-white/[0.04] border border-white/10 rounded-2xl p-4 space-y-3">
             <div class="flex items-center justify-between">
@@ -341,7 +392,7 @@
           </div>
         </div>
 
-        <!-- ONGLET 4 : CHEVALETS COOPÉRATIFS & NOTES -->
+        <!-- ONGLET 5 : CHEVALETS COOPÉRATIFS & NOTES (ILLIMITÉS) -->
         <div id="tab-easel" class="inv-panel hidden space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button id="inv-deploy-easel" class="hud-btn p-4 rounded-2xl bg-amber-400 text-slate-950 font-semibold text-left">
@@ -350,20 +401,20 @@
             </button>
             <button id="inv-export-pdf" class="hud-btn p-4 rounded-2xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-left">
               <div class="text-sm font-semibold">📄 Exporter le Chevalet actif en PDF</div>
-              <div class="text-[11px] opacity-80 mt-0.5">Télécharge le tableau, ses post-its et son carnet en A4 paysage</div>
+              <div class="text-[11px] opacity-80 mt-0.5">Télécharge le tableau, ses formes, post-its et carnet en PDF</div>
             </button>
           </div>
 
           <div class="bg-white/[0.04] border border-white/10 rounded-2xl p-4 space-y-3">
             <div>
               <div class="text-xs font-semibold text-amber-300">Chevalets déployés dans le salon (<span id="inv-easels-count">0</span>)</div>
-              <div class="text-[11px] text-white/60">Tout le monde peut éditer, déplacer ou enrichir le chevalet de n'importe qui en direct.</div>
+              <div class="text-[11px] text-white/60">Tout le monde peut éditer, zoomer, changer le format ou déplacer le chevalet de n'importe qui en direct.</div>
             </div>
             <div id="inv-easels-list" class="space-y-2"></div>
           </div>
         </div>
 
-        <!-- ONGLET 5 : MULTI, RÉGLAGES & AIDE -->
+        <!-- ONGLET 6 : MULTI, RÉGLAGES & AIDE -->
         <div id="tab-settings" class="inv-panel hidden space-y-4">
           <div class="bg-white/[0.04] border border-white/10 rounded-2xl p-4 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -388,18 +439,18 @@
             <input id="slider-sens" type="range" min="40" max="200" value="100" class="w-full" />
             <label class="flex items-center gap-2 text-xs text-white/80 cursor-pointer pt-1">
               <input id="chk-force-mobile" type="checkbox" class="accent-amber-400 w-3.5 h-3.5 rounded" />
-              <span>Afficher le joystick et les boutons tactiles mobile</span>
+              <span>Afficher les contrôles tactiles (Joystick & boutons mobile)</span>
             </label>
           </div>
 
           <div class="bg-white/[0.04] border border-white/10 rounded-2xl p-4 space-y-2 text-xs text-white/80 leading-relaxed">
             <div class="font-semibold text-amber-300 mb-1">Raccourcis & Interactions</div>
             <div><strong class="text-white">E :</strong> Ouvrir / Fermer ce Menu Inventaire (libère instantanément la souris).</div>
-            <div><strong class="text-white">V :</strong> Basculer en <strong class="text-amber-300">3ème personne</strong> pour voir ton avatar (avec ta tête du Hub) et tes amis.</div>
-            <div><strong class="text-white">C / Espace :</strong> <strong class="text-amber-300">S'asseoir n'importe où</strong> dans la montagne, sur un rocher ou dans le chalet (ou se lever).</div>
-            <div><strong class="text-white">ZQSD / Joystick :</strong> Marcher librement. <strong class="text-white">Shift :</strong> Courir.</div>
-            <div><strong class="text-white">Clic gauche / F / 🖐️ :</strong> Interagir (feu, sièges, longue-vue, porte, guirlande, Boussole du Temps, Chevalets).</div>
-            <div><strong class="text-white">Mode Chevalet :</strong> Molette ou pincement 2 doigts pour zoomer · Clic droit / 2 doigts pour se déplacer sur le tableau · Bouton <strong class="text-amber-300">✎</strong> sur un post-it pour l'éditer.</div>
+            <div><strong class="text-white">V :</strong> Basculer entre <strong class="text-amber-300">1ère et 3ème personne</strong> pour voir ton avatar 3D avec ta tête du Hub.</div>
+            <div><strong class="text-white">C / Espace :</strong> <strong class="text-amber-300">S'asseoir n'importe où</strong> (C) ou <strong class="text-amber-300">Sauter</strong> (Espace / 🦘) pour les pierres du lac et les crêtes !</div>
+            <div><strong class="text-white">ZQSD / Joystick :</strong> Marcher librement. <strong class="text-white">Shift :</strong> Courir vite en montagne.</div>
+            <div><strong class="text-white">Clic gauche / F / 🖐️ :</strong> Interagir (feu, sièges, porte, guirlande, Boussole du Temps, longue-vue, chevalets, easter eggs).</div>
+            <div><strong class="text-white">Chevalet (T) :</strong> Molette / 2 doigts pour zoomer, clic droit pour se déplacer, icône <strong>✎</strong> pour éditer un post-it.</div>
           </div>
         </div>
 
@@ -407,57 +458,54 @@
     </div>
   </div>
 
-  <!-- ================= BARRE D'OUTILS MODE ÉDITION CHEVALET 3D ================= -->
-  <div id="easel-toolbar" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 hidden w-[96vw] max-w-5xl">
+  <!-- ================= BARRE D'OUTILS MODE ÉDITION CHEVALET 3D PRO ================= -->
+  <div id="easel-toolbar" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-40 hidden w-fit max-w-[97vw]">
     <div class="flex flex-col items-center gap-1.5">
-      <!-- Ligne 1 : Titre, Format du tableau, Zoom & Actions chevalet -->
-      <div class="glass text-white px-3 py-1.5 rounded-2xl flex flex-wrap items-center justify-center gap-2 text-xs w-full sm:w-fit">
-        <span class="font-semibold text-amber-300 max-w-[160px] truncate" id="eb-active-title">🎨 Tableau #1</span>
-        <span class="text-white/60 text-[11px] hidden md:inline" id="eb-active-meta">Créé par Toi</span>
+      <!-- Bandeau supérieur du chevalet actif (titre, format, zoom, éditeurs en direct) -->
+      <div class="glass text-white px-3 py-1.5 rounded-2xl flex flex-wrap items-center justify-center gap-2 text-xs">
+        <span class="font-semibold text-amber-300" id="eb-active-title">🎨 Tableau #1</span>
+        <span class="text-white/60 text-[11px] hidden sm:inline" id="eb-active-meta">Créé par Toi</span>
         <span id="eb-active-editors" class="hidden text-[11px] text-emerald-300 bg-emerald-500/15 border border-emerald-400/25 px-2 py-0.5 rounded-full"></span>
 
-        <div class="h-3.5 w-px bg-white/15 hidden sm:block"></div>
+        <div class="h-3.5 w-px bg-white/15"></div>
 
-        <!-- Format du tableau -->
-        <label class="flex items-center gap-1 text-[11px] text-white/80">
-          <span>📐</span>
-          <select id="eb-format-select" class="bg-slate-900/80 border border-white/20 rounded-lg px-1.5 py-0.5 text-[11px] text-amber-200 focus:outline-none focus:border-amber-400">
-            <option value="classic">Classique (4:3)</option>
-            <option value="wide">Allongé (Panorama)</option>
-            <option value="giant">Très Grand (Mur)</option>
-            <option value="portrait">Portrait (Affiche)</option>
-          </select>
-        </label>
+        <!-- Sélecteur de format du tableau -->
+        <select id="eb-format-select" class="bg-slate-900/90 text-amber-200 border border-white/20 rounded-lg px-2 py-0.5 text-[11px] focus:outline-none focus:border-amber-400" title="Changer le format du tableau">
+          <option value="classic">📐 Classique (4:3)</option>
+          <option value="wide">🖼️ Allongé (Panorama)</option>
+          <option value="giant">🧱 Très Grand (Mur)</option>
+          <option value="portrait">📜 Portrait (Affiche)</option>
+        </select>
 
-        <!-- Zoom sur le tableau -->
-        <div class="flex items-center gap-1 bg-white/5 border border-white/10 rounded-lg px-1.5 py-0.5">
+        <!-- Contrôles de Zoom -->
+        <div class="flex items-center gap-1 bg-white/10 rounded-lg px-1.5 py-0.5">
           <button id="eb-zoom-out" class="hover:text-amber-300 px-1 font-bold" title="Dézoomer">−</button>
-          <button id="eb-zoom-reset" class="font-mono text-[11px] text-amber-300 px-1" title="Réinitialiser le zoom (100%)"><span id="eb-zoom-val">100%</span></button>
+          <button id="eb-zoom-reset" id-alt="zoom" class="text-[11px] font-mono text-amber-300 px-1" title="Réinitialiser le zoom"><span id="eb-zoom-val">100%</span></button>
           <button id="eb-zoom-in" class="hover:text-amber-300 px-1 font-bold" title="Zoomer">+</button>
         </div>
 
         <div class="h-3.5 w-px bg-white/15 hidden sm:block"></div>
-
         <button id="eb-new-easel" class="hover:text-amber-300 text-[11px] font-medium" title="Créer un autre chevalet devant moi">➕ Nouveau</button>
         <button id="eb-delete-easel" class="hover:text-red-300 text-[11px] font-medium text-red-300/85" title="Supprimer ce chevalet du monde 3D">🗑️</button>
       </div>
 
-      <!-- Ligne 2 : Outils de dessin, formes, flèches, texte, post-it & couleurs -->
-      <div class="glass text-white px-2.5 py-2 rounded-2xl flex flex-wrap items-center justify-center gap-1.5 w-full sm:w-fit">
+      <!-- Barre principale d'outils vectoriels, dessin, texte & post-its -->
+      <div class="glass text-white px-2.5 py-2 rounded-2xl flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
         <div class="flex flex-wrap items-center justify-center gap-1">
-          <button data-tool="pen" class="eb-tool hud-btn active px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Stylo libre">✏️ <span class="hidden md:inline">Stylo</span></button>
-          <button data-tool="arrow" class="eb-tool hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Flèche">➡️ <span class="hidden md:inline">Flèche</span></button>
-          <button data-tool="rect" class="eb-tool hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Rectangle">⬜ <span class="hidden lg:inline">Cadre</span></button>
-          <button data-tool="circle" class="eb-tool hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Cercle / Ellipse">⭕ <span class="hidden lg:inline">Cercle</span></button>
-          <button data-tool="line" class="eb-tool hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Ligne droite">📏 <span class="hidden lg:inline">Ligne</span></button>
-          <button data-tool="text" class="eb-tool hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Texte direct sur le tableau">🔤 <span class="hidden md:inline">Texte</span></button>
-          <button data-tool="postit" class="eb-tool hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Ajouter un Post-it">📌 <span class="hidden md:inline">Post-it</span></button>
-          <button data-tool="move" class="eb-tool hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Déplacer les Post-its">✋ <span class="hidden md:inline">Déplacer</span></button>
+          <button data-tool="pen" class="eb-tool hud-btn active px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Stylo libre">✏️</button>
+          <button data-tool="arrow" class="eb-tool hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Flèche">➡️</button>
+          <button data-tool="line" class="eb-tool hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Ligne droite">📏</button>
+          <button data-tool="rect" class="eb-tool hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Rectangle / Cadre">⬜</button>
+          <button data-tool="circle" class="eb-tool hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Cercle / Ellipse">⭕</button>
+          <button data-tool="text" class="eb-tool hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Texte libre">🔤</button>
+          <button data-tool="postit" class="eb-tool hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Créer / Déplacer Post-it">📌</button>
+          <button data-tool="move" class="eb-tool hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Déplacer Post-it">✋</button>
           <button data-tool="eraser" class="eb-tool hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Gomme">🧽</button>
         </div>
 
         <div class="h-5 w-px bg-white/15 hidden sm:block"></div>
 
+        <!-- Couleurs Stylo / Formes / Texte -->
         <div id="pen-colors-group" class="flex items-center gap-1.5">
           <button data-color="#1e293b" class="eb-color w-5 h-5 rounded-full bg-slate-800 ring-2 ring-amber-400"></button>
           <button data-color="#1d6fa5" class="eb-color w-5 h-5 rounded-full bg-sky-600"></button>
@@ -465,9 +513,10 @@
           <button data-color="#c8553d" class="eb-color w-5 h-5 rounded-full bg-orange-600"></button>
           <button data-color="#d99b1e" class="eb-color w-5 h-5 rounded-full bg-amber-500"></button>
           <button data-color="#7c3aed" class="eb-color w-5 h-5 rounded-full bg-violet-600"></button>
-          <input id="eb-size" type="range" min="3" max="26" value="6" class="w-12 sm:w-14 ml-1" />
+          <input id="eb-size" type="range" min="3" max="24" value="6" class="w-12 sm:w-14 ml-1" title="Épaisseur du trait / taille du texte" />
         </div>
 
+        <!-- Couleurs Post-it -->
         <div id="postit-colors-group" class="hidden items-center gap-1.5">
           <button data-pcolor="#FEF08A" class="pi-color w-5 h-5 rounded-md ring-2 ring-amber-400" style="background:#FEF08A"></button>
           <button data-pcolor="#FECACA" class="pi-color w-5 h-5 rounded-md" style="background:#FECACA"></button>
@@ -479,18 +528,19 @@
 
         <div class="h-5 w-px bg-white/15 hidden sm:block"></div>
 
+        <!-- Actions rapides -->
         <div class="flex items-center gap-1">
           <button id="eb-undo" class="hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Annuler le dernier élément">↩️</button>
           <button id="eb-clear" class="hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10 text-red-300" title="Effacer le contenu du tableau">🧹</button>
-          <button id="eb-notes-toggle" class="hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10">🗒️ <span class="hidden sm:inline">Notes</span></button>
-          <button id="eb-pdf" class="hud-btn px-2 py-1.5 rounded-xl text-xs bg-emerald-500/90 text-slate-950 font-semibold">📄 PDF</button>
-          <button id="eb-done" class="hud-btn px-2.5 py-1.5 rounded-xl text-xs bg-amber-400 text-slate-900 font-semibold">Terminer</button>
+          <button id="eb-notes-toggle" class="hud-btn px-2 py-1.5 rounded-xl text-xs bg-white/10" title="Ouvrir le carnet de notes">🗒️</button>
+          <button id="eb-pdf" class="hud-btn px-2 py-1.5 rounded-xl text-xs bg-emerald-500/90 text-slate-950 font-semibold" title="Exporter en PDF">📄</button>
+          <button id="eb-done" class="hud-btn px-3 py-1.5 rounded-xl text-xs bg-amber-400 text-slate-900 font-semibold">Terminer</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Tiroir Bloc-notes rapide -->
+  <!-- Tiroir Bloc-notes rapide (synchronisé par chevalet) -->
   <div id="notes-drawer" class="fixed top-20 right-4 bottom-28 w-80 max-w-[90vw] z-40 glass text-white rounded-2xl p-4 hidden flex-col gap-3">
     <div class="flex items-center justify-between">
       <h3 class="text-sm font-semibold text-amber-300">Carnet du Chevalet</h3>
@@ -502,22 +552,24 @@
   </div>
 
   <!-- Modal Post-it / Texte libre -->
-  <div id="postit-modal" class="fixed z-50 hidden glass-panel p-3.5 rounded-2xl text-white w-72 max-w-[92vw]">
+  <div id="postit-modal" class="fixed z-50 hidden glass p-3.5 rounded-2xl text-white w-72">
     <div class="flex items-center justify-between mb-2">
-      <span id="postit-modal-title" class="text-xs font-semibold text-amber-300">Nouveau Post-it</span>
+      <span id="postit-modal-title" class="text-xs font-semibold text-amber-300">📌 Nouveau Post-it</span>
       <button id="postit-delete-btn" class="hidden text-[11px] text-red-300 px-1.5 py-0.5 rounded bg-red-500/20">Supprimer</button>
     </div>
-    <textarea id="postit-input" rows="3" placeholder="Idée, sommet, horaire..." class="w-full p-2.5 rounded-xl bg-white/10 border border-white/20 text-xs text-white focus:outline-none focus:border-amber-400 resize-none mb-2.5"></textarea>
-    <!-- Taille du Post-it (masquée en mode Texte libre) -->
-    <div id="postit-size-row" class="flex items-center justify-between mb-2.5 text-[11px] text-white/75">
-      <span>Taille :</span>
+    <textarea id="postit-input" rows="3" placeholder="Idée, sommet, horaire..." class="w-full p-2.5 rounded-xl bg-white/10 border border-white/20 text-xs text-white focus:outline-none focus:border-amber-400 resize-none mb-2"></textarea>
+
+    <!-- Choix de la taille du post-it (S / M / L) -->
+    <div id="postit-size-row" class="flex items-center justify-between gap-1.5 mb-2.5">
+      <span class="text-[11px] text-white/65">Taille :</span>
       <div class="flex items-center gap-1">
-        <button data-pisize="sm" class="pi-size-btn px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20">Petit</button>
-        <button data-pisize="md" class="pi-size-btn active px-2 py-0.5 rounded-lg bg-amber-400 text-slate-900 font-semibold">Moyen</button>
-        <button data-pisize="lg" class="pi-size-btn px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20">Grand</button>
+        <button type="button" data-pisize="sm" class="pi-size-btn px-2 py-0.5 rounded-lg bg-white/10 text-[11px]">Petit</button>
+        <button type="button" data-pisize="md" class="pi-size-btn active px-2 py-0.5 rounded-lg bg-white/10 text-[11px]">Moyen</button>
+        <button type="button" data-pisize="lg" class="pi-size-btn px-2 py-0.5 rounded-lg bg-white/10 text-[11px]">Grand</button>
       </div>
     </div>
-    <div class="flex items-center justify-between gap-2">
+
+    <div class="flex items-center justify-between">
       <div id="postit-modal-colors" class="flex items-center gap-1.5">
         <button data-mcolor="#FEF08A" class="pm-color w-5 h-5 rounded-md ring-2 ring-white" style="background:#FEF08A"></button>
         <button data-mcolor="#FECACA" class="pm-color w-5 h-5 rounded-md" style="background:#FECACA"></button>
@@ -526,14 +578,14 @@
         <button data-mcolor="#E9D5FF" class="pm-color w-5 h-5 rounded-md" style="background:#E9D5FF"></button>
         <button data-mcolor="#FED7AA" class="pm-color w-5 h-5 rounded-md" style="background:#FED7AA"></button>
       </div>
-      <div class="flex gap-1.5">
+      <div class="flex gap-1.5 ml-auto">
         <button id="postit-cancel-btn" class="px-2.5 py-1 rounded-lg bg-white/10 text-xs">Annuler</button>
         <button id="postit-save-btn" class="px-3 py-1 rounded-lg bg-amber-400 text-slate-900 font-semibold text-xs">Valider</button>
       </div>
     </div>
   </div>
 
-  <!-- Modal de confirmation interne -->
+  <!-- Modal de confirmation interne (remplace confirm()) -->
   <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/55">
     <div class="glass-panel text-white rounded-2xl p-5 w-full max-w-sm space-y-4">
       <div class="text-sm font-semibold text-amber-300" id="confirm-title">Confirmation</div>
@@ -546,6 +598,6 @@
   </div>
 
   <!-- Point d'entrée modulaire ES6 -->
-  <script type="module" src="./js/main.js?v=8.0"></script>
+  <script type="module" src="./js/main.js?v=9.1"></script>
 </body>
 </html>
