@@ -1,15 +1,5 @@
 /**
- * DeepTalk · Le Refuge — Monde Alpin V7 (Refonte Graphique Terrain, Lac, Forêt & Flore)
- *
- * Contient :
- *  1. Terrain haute résolution (720×720, 240×240) avec shader PBR injecté (onBeforeCompile) :
- *     prairie alpine nuancée, strates granitiques, névés de neige, rive de galets humides,
- *     sentier gravillonné organique, micro-relief bump et brume d'altitude dans la vallée.
- *  2. Lac alpin shader avancé : vagues dual-layer, reflets Fresnel du ciel, miroitement solaire/lunaire.
- *  3. Forêt de sapins sculptés multi-étages 100 % GPU-instanciée (2 draw calls pour ~140 arbres).
- *  4. Rochers granitiques sculptés avec mousse au sommet + buissons alpins + dalles de sentier.
- *  5. Océan d'herbe au vent (vagues de rafales + translucidité dorée au soleil) + 2 600 fleurs alpines.
- *  6. Particules de pollen/lucioles et pluie 3D dynamique qui mouille subtilement le sol.
+ * DeepTalk · Le Refuge — Monde Alpin V9.2 Corrigé (Terrain PBR, Lac Fresnel, Forêt & Flore)
  */
 
 import * as THREE from 'three';
@@ -27,14 +17,6 @@ export const QUALITY = {
   ultra: { count: 65000, pr: 1.75, label: '65 000 brins' }
 };
 
-// =========================================================================
-// OUTILS PROCÉDURAUX (BUMP MICRO-GRAIN & FUSION DE GÉOMÉTRIES)
-// =========================================================================
-
-/**
- * Génère une texture de micro-relief (bump map) seamless 256x256 pour casser
- * tout aspect lisse sur la terre, la roche et l'alpage de près.
- */
 function createMicroGrainBump(size = 256) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
@@ -42,7 +24,6 @@ function createMicroGrainBump(size = 256) {
   const img = ctx.createImageData(size, size);
   const d = img.data;
 
-  // Bruit multi-échelle périodique pour un raccord invisible
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const u = (x / size) * Math.PI * 2;
@@ -62,10 +43,6 @@ function createMicroGrainBump(size = 256) {
   return tex;
 }
 
-/**
- * Fusionne proprement plusieurs BufferGeometries (positions, normales et vertex colors)
- * en une seule géométrie prête pour InstancedMesh.
- */
 function mergeColoredGeometries(parts) {
   let totalVerts = 0;
   const prepared = parts.map(({ geo, color }) => {
@@ -113,10 +90,6 @@ function mergeColoredGeometries(parts) {
   return merged;
 }
 
-/**
- * Crée une géométrie de feuillage de sapin alpin sculpté (5 couronnes irrégulières
- * aux branches tombantes avec ombrage interne pré-calculé).
- */
 function createSculptedPineFoliageGeo() {
   const tiers = [
     { r: 2.15, h: 2.35, y: 2.15, segs: 11, droop: 0.24, colTop: 0x346b3e, colBot: 0x163320 },
@@ -140,9 +113,8 @@ function createSculptedPineFoliageGeo() {
       let vz = pos.getZ(i);
       const rad = Math.hypot(vx, vz);
       const ang = Math.atan2(vz, vx);
-      const normY = (vy + t.h * 0.5) / t.h; // 0 en bas, 1 au sommet
+      const normY = (vy + t.h * 0.5) / t.h;
 
-      // Ondulation organique des branches sur le pourtour
       if (rad > 0.05) {
         const branchWave =
           Math.sin(ang * (4 + (tierIdx % 2)) + tierIdx * 1.9) * 0.14 +
@@ -154,7 +126,6 @@ function createSculptedPineFoliageGeo() {
       }
       pos.setXYZ(i, vx, vy + t.y, vz);
 
-      // Dégradé d'ambiance : cœur/dessous sombre, pointes supérieures lumineuses
       const shade = Math.min(1, Math.max(0, normY * 0.72 + (rad / (t.r + 0.01)) * 0.35));
       cTmp.copy(cBot).lerp(cTop, shade);
       cols[i * 3] = cTmp.r;
@@ -170,9 +141,6 @@ function createSculptedPineFoliageGeo() {
   return mergeColoredGeometries(parts);
 }
 
-/**
- * Crée une géométrie de rocher alpin anguleux et organique (icosaèdre déformé).
- */
 function createAlpineBoulderGeo() {
   const g = new THREE.IcosahedronGeometry(1.0, 1);
   const pos = g.attributes.position;
@@ -180,7 +148,6 @@ function createAlpineBoulderGeo() {
     const vx = pos.getX(i);
     const vy = pos.getY(i);
     const vz = pos.getZ(i);
-    // Déformation déterministe selon la direction pour des facettes granitiques naturelles
     const n =
       0.84 +
       0.16 * Math.sin(vx * 3.7 + vy * 2.3) +
@@ -193,18 +160,12 @@ function createAlpineBoulderGeo() {
   return g;
 }
 
-/**
- * Crée la géométrie d'une petite fleur alpine (tige + 5 pétales + cœur).
- * Les sommets au-dessus de y = 0.24 reçoivent la couleur florale via le shader.
- */
 function createWildflowerGeo() {
   const parts = [];
-  // Tige fine
   const stem = new THREE.CylinderGeometry(0.012, 0.016, 0.30, 4);
   stem.translate(0, 0.15, 0);
   parts.push({ geo: stem, color: 0x3b7a2c });
 
-  // Corolle de 5 pétales inclinés
   for (let p = 0; p < 5; p++) {
     const a = (p / 5) * Math.PI * 2;
     const pet = new THREE.PlaneGeometry(0.068, 0.095);
@@ -213,7 +174,6 @@ function createWildflowerGeo() {
     pet.translate(Math.sin(a) * 0.042, 0.31, Math.cos(a) * 0.042);
     parts.push({ geo: pet, color: 0xffffff });
   }
-  // Cœur doré
   const center = new THREE.OctahedronGeometry(0.026, 0);
   center.scale(1, 0.55, 1);
   center.translate(0, 0.315, 0);
@@ -222,15 +182,12 @@ function createWildflowerGeo() {
   return mergeColoredGeometries(parts);
 }
 
-// =========================================================================
-// CONSTRUCTION DU MONDE ALPIN V7
-// =========================================================================
 export function createWorld(scene, skyUniforms) {
   const detailBump = createMicroGrainBump(256);
   detailBump.repeat.set(115, 115);
 
   // -------------------------------------------------------------------------
-  // 1. TERRAIN ALPIN HAUTE DÉFINITION + SHADER PROCÉDURAL PBR (onBeforeCompile)
+  // 1. TERRAIN ALPIN HAUTE DÉFINITION + SHADER PROCÉDURAL PBR
   // -------------------------------------------------------------------------
   const terrainGeo = new THREE.PlaneGeometry(720, 720, 240, 240);
   terrainGeo.rotateX(-Math.PI / 2);
@@ -257,7 +214,7 @@ export function createWorld(scene, skyUniforms) {
     bumpMap: detailBump,
     bumpScale: 0.16
   });
-  terrainMat.customProgramCacheKey = () => 'alpine-terrain-v7';
+  terrainMat.customProgramCacheKey = () => 'alpine-terrain-v9-2';
 
   terrainMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, terrainUniforms);
@@ -321,9 +278,21 @@ export function createWorld(scene, skyUniforms) {
           return length(pa - ba * h);
         }
         float tDistPath(vec2 p) {
-          float d1 = tDistSeg(p, vec2(0.0, -7.2), vec2(-13.5, -16.5));
-          float d2 = tDistSeg(p, vec2(0.0, -7.2), vec2(8.8, -8.2));
-          return min(d1, d2);
+          float d = min(
+            tDistSeg(p, vec2(0.0, -7.2), vec2(-13.5, -16.5)),
+            tDistSeg(p, vec2(0.0, -7.2), vec2(8.8, -8.2))
+          );
+          d = min(d, tDistSeg(p, vec2(-13.5, -16.5), vec2(-34.0, -26.0)));
+          d = min(d, tDistSeg(p, vec2(-62.0, -56.0), vec2(-72.0, -84.0)));
+          d = min(d, tDistSeg(p, vec2(-72.0, -84.0), vec2(-72.0, -114.0)));
+          d = min(d, tDistSeg(p, vec2(-13.5, -16.5), vec2(-8.0, -42.0)));
+          d = min(d, tDistSeg(p, vec2(-8.0, -42.0), vec2(2.0, -68.0)));
+          d = min(d, tDistSeg(p, vec2(-20.0, -152.0), vec2(6.0, -170.0)));
+          d = min(d, tDistSeg(p, vec2(6.0, -170.0), vec2(-24.0, -192.0)));
+          d = min(d, tDistSeg(p, vec2(-24.0, -192.0), vec2(-5.0, -212.0)));
+          d = min(d, tDistSeg(p, vec2(-5.0, -212.0), vec2(-74.0, -236.0)));
+          d = min(d, tDistSeg(p, vec2(-5.0, -212.0), vec2(58.0, -242.0)));
+          return d;
         }`
       )
       .replace(
@@ -334,13 +303,12 @@ export function createWorld(scene, skyUniforms) {
         float slope = clamp(wn.y, 0.0, 1.0);
         float alt = wp.y;
 
-        // Bruits multi-échelles en coordonnées monde (zéro répétition visible)
         float nMacro = tFbm(wp.xz * 0.016);
         float nMid   = tFbm(wp.xz * 0.068);
         float nFine  = tNoise(wp.xz * 0.42);
         float nMicro = tNoise(wp.xz * 2.35);
 
-        // 1. PRAIRIE ALPINE RICHE (mosaïque de verts printaniers, zones ensoleillées & trèfle)
+        // 1. PRAIRIE ALPINE VELOUTÉE
         vec3 meadowDeep = vec3(0.075, 0.22, 0.055);
         vec3 meadowLush = vec3(0.155, 0.37, 0.088);
         vec3 meadowSun  = vec3(0.285, 0.45, 0.115);
@@ -351,7 +319,7 @@ export function createWorld(scene, skyUniforms) {
         grassCol = mix(grassCol, meadowDry, smoothstep(18.0, 40.0, alt) * 0.50 * nMacro);
         grassCol *= (0.85 + 0.30 * nFine) * (0.93 + 0.14 * nMicro);
 
-        // 2. ROCHE GRANITIQUE STRATIFIÉE (strates géologiques horizontales + fissures)
+        // 2. ROCHE GRANITIQUE STRATIFIÉE
         float strataCoord = alt * 0.46 + nMacro * 7.2 + nMid * 2.0;
         float strata = pow(sin(strataCoord * 3.14159) * 0.5 + 0.5, 1.55);
         float rockDetail = tFbm(vec2(wp.x * 0.085 + wp.z * 0.085, alt * 0.18));
@@ -364,34 +332,32 @@ export function createWorld(scene, skyUniforms) {
         rockCol = mix(rockCol, graniteWarm, strata * 0.46);
         rockCol *= (0.72 + 0.28 * crevice) * (0.86 + 0.28 * nFine) * (0.92 + 0.16 * nMicro);
 
-        // Transition organique Prairie -> Éboulis -> Falaise granitique
         float rockMask = smoothstep(0.84, 0.55, slope + (nMid - 0.5) * 0.16);
         rockMask = clamp(rockMask + smoothstep(30.0, 56.0, alt) * 0.58, 0.0, 1.0);
         vec3 col = mix(grassCol, rockCol, rockMask);
 
-        // 3. NEIGE ÉTERNELLE & NÉVÉS ALPINS (s'accroche sur les replats et faces nord)
+        // 3. NEIGE ÉTERNELLE & NÉVÉS ALPINS + ALPENGLOW AU CRÉPUSCULE
         float snowLine = 38.0 + (nMacro - 0.5) * 18.0 - (1.0 - slope) * 10.0;
+        float snowMask = smoothstep(snowLine, snowLine + 16.0, alt) * smoothstep(0.42, 0.78, slope + (nFine - 0.5) * 0.20);
         vec3 snowPure  = vec3(0.70, 0.76, 0.85);
         vec3 snowShade = vec3(0.36, 0.48, 0.68);
         vec3 snowCol = mix(snowShade, snowPure, 0.50 + 0.50 * smoothstep(0.22, 0.80, nFine));
-        // Alpenglow rose-orangé sur les cimes enneigées au lever / coucher du soleil
         float sunFacing = clamp(dot(wn, normalize(uSunDir)) * 0.5 + 0.5, 0.0, 1.0);
         snowCol = mix(snowCol, snowCol * vec3(1.22, 0.78, 0.64), uGoldenAlpha * (0.35 + 0.55 * sunFacing));
         col = mix(col, snowCol, snowMask);
-        // Légère chaleur crépusculaire sur les falaises hautes exposées
         col = mix(col, col * vec3(1.14, 0.88, 0.80), uGoldenAlpha * rockMask * sunFacing * 0.35);
 
-        // 4. RIVE DU LAC ALPIN (galets clairs puis roche/sable mouillés près de y = -32)
+        // 4. RIVE DU LAC ALPIN
         float shoreDry = 1.0 - smoothstep(-31.8, -22.5, alt + (nMid - 0.5) * 3.8);
         float shoreWet = 1.0 - smoothstep(-32.2, -29.0, alt + (nFine - 0.5) * 1.4);
         vec3 pebbleCol = vec3(0.32, 0.30, 0.25) * (0.82 + 0.34 * nMicro);
         col = mix(col, pebbleCol, shoreDry * 0.88);
         col = mix(col, col * 0.44, shoreWet * 0.84);
 
-        // 5. SENTIER DE MONTAGNE GRAVILLONNÉ (bords organiques)
+        // 5. SENTIERS DE MONTAGNE GRAVILLONNÉS
         float pathWarp = (nFine - 0.5) * 0.72 + (nMid - 0.5) * 0.52;
         float dp = tDistPath(wp.xz) + pathWarp * 0.42;
-        float pathMask = (1.0 - smoothstep(0.62, 1.78, dp)) * smoothstep(0.65, 0.85, slope);
+        float pathMask = (1.0 - smoothstep(0.62, 1.78, dp)) * smoothstep(0.60, 0.85, slope);
         vec3 dirtBase = vec3(0.32, 0.23, 0.14);
         vec3 dirtPebble = vec3(0.47, 0.39, 0.28);
         vec3 pathCol = mix(dirtBase, dirtPebble, smoothstep(0.35, 0.78, nMicro)) * (0.88 + 0.24 * nFine);
@@ -399,9 +365,7 @@ export function createWorld(scene, skyUniforms) {
         col = mix(col, col * 0.80, pathEdge * 0.36);
         col = mix(col, pathCol, pathMask * 0.90);
 
-        // Sol légèrement assombri sous la pluie
         col *= (1.0 - uRainWetness * 0.22);
-
         diffuseColor.rgb = col;`
       )
       .replace(
@@ -413,8 +377,7 @@ export function createWorld(scene, skyUniforms) {
       )
       .replace(
         '#include <fog_fragment>',
-        `// Brume d'altitude dans la vallée & perspective atmosphérique douce sur les sommets lointains
-        float terrDist = length(vTerrWorldPos - cameraPosition);
+        `float terrDist = length(vTerrWorldPos - cameraPosition);
         float valleyMist = smoothstep(-2.0, -34.0, vTerrWorldPos.y) * smoothstep(36.0, 150.0, terrDist) * 0.40;
         float aerialHaze = smoothstep(115.0, 410.0, terrDist) * 0.38;
         float mistAmt = clamp(valleyMist + aerialHaze, 0.0, 0.68);
@@ -429,7 +392,7 @@ export function createWorld(scene, skyUniforms) {
   scene.add(terrainMesh);
 
   // -------------------------------------------------------------------------
-  // 2. LAC ALPIN V7 (SHADER FRESNEL, VAGUES DUAL-LAYER & MIROITEMENT SOLAIRE)
+  // 2. LAC ALPIN (SHADER FRESNEL, VAGUES DUAL-LAYER & MIROITEMENT SOLAIRE)
   // -------------------------------------------------------------------------
   const lakeUniforms = {
     uTime: { value: 0 },
@@ -493,7 +456,6 @@ export function createWorld(scene, skyUniforms) {
           float ndv = clamp(dot(N, V), 0.0, 1.0);
           float fresnel = pow(1.0 - ndv, 3.4);
 
-          // Profondeur visuelle : turquoise glaciaire sur les bords, bleu alpin profond au centre
           float centerDist = length(vec2(vW.x / 112.0, (vW.z + 108.0) / 58.0));
           vec3 deepDay     = vec3(0.03, 0.19, 0.34);
           vec3 shallowDay  = vec3(0.09, 0.44, 0.52);
@@ -504,11 +466,9 @@ export function createWorld(scene, skyUniforms) {
           vec3 waterNight = mix(deepNight, shallowNight, smoothstep(0.35, 1.05, centerDist));
           vec3 waterBase = mix(waterDay, waterNight, uNightAlpha);
 
-          // Reflet du ciel (Fresnel)
           vec3 skyRefl = mix(uZenithColor, uHorizonColor, clamp(0.35 + fresnel * 0.65, 0.0, 1.0));
           vec3 col = mix(waterBase, skyRefl * 0.95, clamp(0.16 + fresnel * 0.78, 0.0, 0.92));
 
-          // Miroitement solaire le jour + reflet lunaire argenté la nuit (doux pour les yeux)
           vec3 Lsun = normalize(uSunDir);
           vec3 Hsun = normalize(Lsun + V);
           float specSun = pow(max(dot(N, Hsun), 0.0), 140.0) * 0.92 + pow(max(dot(N, Hsun), 0.0), 26.0) * 0.14;
@@ -519,7 +479,6 @@ export function createWorld(scene, skyUniforms) {
           float specMoon = pow(max(dot(N, Hmoon), 0.0), 90.0) * 0.55;
           col += vec3(0.68, 0.78, 0.98) * specMoon * uNightAlpha;
 
-          // Brume douce de vallée sur les eaux lointaines
           float dist = length(cameraPosition - vW);
           float mist = smoothstep(55.0, 260.0, dist) * 0.42;
           col = mix(col, mix(uHorizonColor, uZenithColor, 0.18), mist);
@@ -534,7 +493,7 @@ export function createWorld(scene, skyUniforms) {
   scene.add(lakeMesh);
 
   // -------------------------------------------------------------------------
-  // 3. ROCHERS GRANITIQUES MOUSSUS (EXPORTÉ POUR CHALET.JS) + FORÊT INSTANCIÉE
+  // 3. ROCHERS GRANITIQUES MOUSSUS + FORÊT INSTANCIÉE
   // -------------------------------------------------------------------------
   const rockBump = detailBump.clone();
   rockBump.needsUpdate = true;
@@ -570,27 +529,23 @@ export function createWorld(scene, skyUniforms) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        // Légère mousse alpine sur les faces supérieures des rochers
         float mossTop = smoothstep(0.62, 0.92, vRockWorldNormal.y);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.28, 0.11), mossTop * 0.46);`
       );
   };
 
-  // Générateur aléatoire déterministe (paysage identique chez tous les amis)
   let rng = 918273;
   const rand = () => {
     rng = (rng * 16807) % 2147483647;
     return (rng - 1) / 2147483646;
   };
 
-  // Forêt de ~140 sapins sculptés multi-étages en 2 draw calls seulement (InstancedMesh)
   const pinePositions = [];
   for (let i = 0; i < 190 && pinePositions.length < 142; i++) {
     const ang = rand() * Math.PI * 2;
     const dist = 16.0 + Math.pow(rand(), 0.78) * 78;
     const x = Math.cos(ang) * dist;
     const z = Math.sin(ang) * dist;
-    // Couloir panoramique dégagé devant le chalet vers la vallée et le lac
     if (z < -10 && Math.abs(x) < 17) continue;
     if (Math.hypot(x + 14, z + 17) < 7.8 || Math.hypot(x - 8.8, z + 8.2) < 6.8) continue;
     if (distToPath(x, z) < 3.6 || getTerrainSlope(x, z) < 0.70) continue;
@@ -628,13 +583,13 @@ export function createWorld(scene, skyUniforms) {
   const dummy = new THREE.Object3D();
   const cPineA = new THREE.Color(0xdbe8d5);
   const cPineB = new THREE.Color(0xffffff);
-  const cPineC = new THREE.Color(0xc2dcd8); // Touche épicéa bleuté
+  const cPineC = new THREE.Color(0xc2dcd8);
   const cInst = new THREE.Color();
 
   pinePositions.forEach((p, i) => {
     dummy.position.set(p.x, p.y - 0.22, p.z);
     dummy.rotation.set(p.tiltX, p.ry, p.tiltZ);
-    dummy.scale.set(p.sc, p.sc * (0.92 + (p.tint * 0.22)), p.sc);
+    dummy.scale.set(p.sc, p.sc * (0.92 + p.tint * 0.22), p.sc);
     dummy.updateMatrix();
     trunksInst.setMatrixAt(i, dummy.matrix);
     foliageInst.setMatrixAt(i, dummy.matrix);
@@ -649,7 +604,6 @@ export function createWorld(scene, skyUniforms) {
   if (foliageInst.instanceColor) foliageInst.instanceColor.needsUpdate = true;
   scene.add(trunksInst, foliageInst);
 
-  // Grappes de rochers granitiques moussus (InstancedMesh -> 1 draw call)
   const boulderGeo = createAlpineBoulderGeo();
   const boulderList = [];
   for (let i = 0; i < 44; i++) {
@@ -662,7 +616,6 @@ export function createWorld(scene, skyUniforms) {
     if (y < -28) continue;
     const mainR = 0.55 + rand() * 1.35;
     boulderList.push({ x, y, z, r: mainR });
-    // 1 à 2 petits rochers satellites pour un éboulis naturel
     const sats = 1 + Math.floor(rand() * 2);
     for (let s = 0; s < sats; s++) {
       const sa = rand() * Math.PI * 2;
@@ -686,7 +639,6 @@ export function createWorld(scene, skyUniforms) {
   bouldersInst.instanceMatrix.needsUpdate = true;
   scene.add(bouldersInst);
 
-  // Petits buissons alpins (genévriers / myrtilliers) ancrés près des rochers et sapins
   const shrubGeo = new THREE.DodecahedronGeometry(0.45, 1);
   const spAttr = shrubGeo.attributes.position;
   for (let i = 0; i < spAttr.count; i++) {
@@ -738,7 +690,6 @@ export function createWorld(scene, skyUniforms) {
     scene.add(shrubsInst);
   }
 
-  // Dalles de pierre (pas japonais) posées le long des sentiers du chalet
   const slabGeo = new THREE.CylinderGeometry(0.42, 0.48, 0.10, 7);
   const slabMat = new THREE.MeshStandardMaterial({ color: 0x8a8780, roughness: 0.92, flatShading: true });
   const slabPoints = [];
@@ -765,7 +716,7 @@ export function createWorld(scene, skyUniforms) {
   scene.add(slabsInst);
 
   // -------------------------------------------------------------------------
-  // 4. OCÉAN D'HERBE AU VENT (RAFALES ROULANTES + TRANSLUCIDITÉ SOLAIRE)
+  // 4. OCÉAN D'HERBE AU VENT
   // -------------------------------------------------------------------------
   const grassUniforms = {
     uTime: { value: 0 },
@@ -793,16 +744,14 @@ export function createWorld(scene, skyUniforms) {
         vec4 worldBase = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
         vec3 pos = position;
 
-        // Vagues de rafales lentes qui roulent sur tout l'alpage
         float gust = sin(worldBase.x * 0.075 + worldBase.z * 0.055 - uTime * (0.95 + uWindStrength * 1.45)) * 0.5 + 0.5;
         float flutter = sin(worldBase.x * 0.24 + worldBase.z * 0.16 + uTime * (1.85 + uWindStrength * 2.5))
                       + 0.45 * cos(worldBase.x * 0.52 - worldBase.z * 0.38 + uTime * 3.1);
         float bend = (0.12 + uWindStrength * 0.56) * (flutter * 0.72 + gust * 0.85) * vH * vH;
         pos.x += bend;
         pos.z += bend * 0.42;
-        pos.y -= abs(bend) * 0.18 * vH; // Courbure naturelle vers le bas
+        pos.y -= abs(bend) * 0.18 * vH;
 
-        // Écartement doux sous les pas du joueur
         vec2 toP = worldBase.xz - uPlayerPos.xz;
         float dP = length(toP);
         if (dP < 1.45 && dP > 0.001) {
@@ -833,12 +782,10 @@ export function createWorld(scene, skyUniforms) {
         vec3 tipC = mix(tipLush, tipGold, vPatch * 0.65);
 
         vec3 col = mix(rootC, tipC, smoothstep(0.0, 1.0, vH)) * vShade;
-        // Chaleur dorée subtile au coucher du soleil & léger reflet de rafale
         col = mix(col, col * vec3(1.16, 0.88, 0.72), uGoldenAlpha * 0.48);
         float sunGlow = smoothstep(0.48, 1.0, vH) * (0.12 + vGust * 0.16) * (1.0 - uNightAlpha * 0.92);
         col += uSunColor * sunGlow * 0.15;
 
-        // Ambiance bleutée nocturne profonde
         col = mix(col, col * vec3(0.18, 0.28, 0.50), uNightAlpha * 0.88);
         gl_FragColor = vec4(col, 1.0);
       }
@@ -894,11 +841,11 @@ export function createWorld(scene, skyUniforms) {
   const flowerCount = 2600;
   const flowerGeo = createWildflowerGeo();
   const flowerPalette = [
-    new THREE.Color(0xfef08a), // Bouton d'or
-    new THREE.Color(0xf8fafc), // Marguerite / Edelweiss
-    new THREE.Color(0x60a5fa), // Gentiane alpine
-    new THREE.Color(0xfb7185), // Rhododendron rose
-    new THREE.Color(0xc084fc)  // Campanule violette
+    new THREE.Color(0xfef08a),
+    new THREE.Color(0xf8fafc),
+    new THREE.Color(0x60a5fa),
+    new THREE.Color(0xfb7185),
+    new THREE.Color(0xc084fc)
   ];
 
   const flowerColorArr = new Float32Array(flowerCount * 3);
@@ -937,7 +884,6 @@ export function createWorld(scene, skyUniforms) {
           pos.z += dir.y * push;
         }
 
-        // Distinction tige vs corolle de pétales
         vIsPetal = step(0.24, position.y);
         vCol = mix(color, aFlowerColor, vIsPetal * step(0.9, color.b));
         gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(pos, 1.0);
@@ -971,7 +917,6 @@ export function createWorld(scene, skyUniforms) {
     if (distToPath(x, z) < 1.55) continue;
     if (getTerrainSlope(x, z) < 0.76) continue;
 
-    // Regroupement naturel en bouquets fleuris (fbm)
     const cluster = fbm(x * 0.11 + 4.2, z * 0.11 - 2.1, 2);
     if (cluster < -0.05 && rand() > 0.18) continue;
 
@@ -982,8 +927,9 @@ export function createWorld(scene, skyUniforms) {
     dummy.updateMatrix();
     flowerMesh.setMatrixAt(fPlaced, dummy.matrix);
 
-    // Couleur cohérente par massif de fleurs
-    const speciesIdx = Math.abs(Math.floor((fbm(x * 0.08, z * 0.08, 2) + 0.6) * 5.2 + rand() * 0.6)) % flowerPalette.length;
+    const speciesIdx =
+      Math.abs(Math.floor((fbm(x * 0.08, z * 0.08, 2) + 0.6) * 5.2 + rand() * 0.6)) %
+      flowerPalette.length;
     const fc = flowerPalette[speciesIdx];
     flowerColorArr[fPlaced * 3] = fc.r;
     flowerColorArr[fPlaced * 3 + 1] = fc.g;
@@ -997,7 +943,7 @@ export function createWorld(scene, skyUniforms) {
   scene.add(flowerMesh);
 
   // -------------------------------------------------------------------------
-  // 6. PARTICULES PRINTANIÈRES (Pollen doré / Lucioles chaudes) & PLUIE 3D
+  // 6. PARTICULES PRINTANIÈRES (Pollen / Lucioles) & PLUIE 3D
   // -------------------------------------------------------------------------
   const pCount = 260;
   const pPositions = new Float32Array(pCount * 3);
@@ -1041,9 +987,6 @@ export function createWorld(scene, skyUniforms) {
   rainLines.visible = false;
   scene.add(rainLines);
 
-  /**
-   * Met à jour le terrain, le lac, l'herbe, les fleurs, les particules et la pluie 3D.
-   */
   function update(dt, elapsed, playerPos, rainVol, nightFactor) {
     const wind = grassUniforms.uWindStrength.value;
     terrainUniforms.uTime.value = elapsed;
@@ -1058,7 +1001,6 @@ export function createWorld(scene, skyUniforms) {
     grassUniforms.uTime.value = elapsed;
     grassUniforms.uPlayerPos.value.copy(playerPos);
 
-    // Teinte & taille pollen -> lucioles nocturnes
     pollenMat.color.set(0xfff2b2).lerp(cFirefly, nightFactor);
     pollenMat.size = lerp(0.15, 0.24, nightFactor);
 
@@ -1073,7 +1015,6 @@ export function createWorld(scene, skyUniforms) {
     }
     pa.needsUpdate = true;
 
-    // Pluie 3D dynamique liée au curseur Pluie fine (> 15 %)
     if (rainVol > 0.15) {
       rainLines.visible = true;
       rainMat.opacity = Math.min(0.55, (rainVol - 0.15) * 0.72);
