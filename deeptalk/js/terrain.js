@@ -115,22 +115,55 @@ export function distToPath(x, z) {
 
 /**
  * Retourne l'altitude exacte du terrain naturel à la position (x, z).
+ * V7 : Cirque glaciaire sculpté, crêtes acérées (domain warping),
+ * bassin naturel pour le lac alpin et contreforts en étages,
+ * tout en préservant strictement le plateau du chalet, le feu et le Belvédère.
  */
 export function getTerrainHeight(x, z) {
   const rCenter = Math.hypot(x, z - 0.5);
   const rBelv = Math.hypot(x + 14, z + 17);
-  const macro = fbm(x * 0.008, z * 0.008, 4) * 26;
-  const detail = fbm(x * 0.032, z * 0.032, 3) * 2.8;
-  const valleyDrop = smoothstep(-20, -98, z) * -60;
-  const farNorth = smoothstep(-115, -265, z);
-  const farSides = smoothstep(88, 235, Math.abs(x)) * smoothstep(20, -145, z);
+
+  // Déformation organique des coordonnées (domain warping) pour des arêtes naturelles
+  const warpX = x + fbm(x * 0.0045 + 3.1, z * 0.0045 - 1.7, 3) * 34;
+  const warpZ = z + fbm(x * 0.0045 - 2.4, z * 0.0045 + 4.2, 3) * 34;
+
+  // Ondulations de l'alpage & micro-relief naturel
+  const macro = fbm(x * 0.0075, z * 0.0075, 4) * 24;
+  const detail = fbm(x * 0.032, z * 0.032, 3) * 2.6 + fbm(x * 0.085, z * 0.085, 2) * 0.55;
+
+  // Bassin glaciaire elliptique creusé pour le lac alpin (centré vers x = 0, z = -108)
+  const lakeDx = x / 118;
+  const lakeDz = (z + 108) / 64;
+  const lakeDist = Math.hypot(lakeDx, lakeDz);
+  const lakeCoveNoise = fbm(x * 0.018 + 5.2, z * 0.018 - 3.4, 3) * 0.24;
+  const valleyDrop =
+    smoothstep(-19, -86, z) * -44 +
+    (1.0 - smoothstep(0.45, 1.18, lakeDist + lakeCoveNoise)) * -20;
+
+  // Chaîne de hauts sommets alpins au nord + arêtes latérales (cirque grandiose)
+  const farNorth = smoothstep(-122, -285, z);
+  const farSides = smoothstep(82, 245, Math.abs(x)) * smoothstep(26, -155, z);
+  const mainRidges = ridgeNoise(warpX * 0.0068 + 2.5, warpZ * 0.0068 - 1.3, 5);
+  const sharpCrags = ridgeNoise(warpX * 0.019 - 4.1, warpZ * 0.019 + 2.7, 3);
+  const ridgeProfile = 0.32 + 1.05 * Math.pow(mainRidges, 1.15) + 0.28 * sharpCrags;
+
+  // Trois massifs emblématiques alignés avec la longue-vue (Pic du D+, Aiguille, Col)
+  const picLeft = Math.exp(-Math.pow((x + 74) / 62, 2) - Math.pow((z + 238) / 56, 2)) * 58;
+  const picRight = Math.exp(-Math.pow((x - 58) / 58, 2) - Math.pow((z + 246) / 54, 2)) * 54;
+  const colDip = Math.exp(-Math.pow((x + 5) / 38, 2) - Math.pow((z + 215) / 48, 2)) * -18;
+
   const peaks =
-    (farNorth * 144 + farSides * 88) *
-    (0.45 + 0.95 * ridgeNoise(x * 0.0072 + 2.5, z * 0.0072 - 1.3, 4));
+    (farNorth * 148 + farSides * 96) * ridgeProfile +
+    (picLeft + picRight + colDip) * (0.65 + 0.55 * mainRidges);
+
+  // Crête boisée protectrice derrière le chalet (au sud)
   const backRidge =
-    smoothstep(24, 98, z) * (24 + ridgeNoise(x * 0.013, z * 0.013, 3) * 28);
+    smoothstep(24, 118, z) *
+    (28 + ridgeNoise(warpX * 0.011, warpZ * 0.011, 4) * 44);
 
   let h = 11.4 + macro + detail + valleyDrop + peaks + backRidge;
+
+  // Ancrage exact du plateau chalet/feu et de l'esplanade du Belvédère
   h = lerp(h, PLATEAU_Y, 1.0 - smoothstep(13.5, 24.0, rCenter));
   h = lerp(h, 10.6, 1.0 - smoothstep(3.8, 9.2, rBelv));
 
