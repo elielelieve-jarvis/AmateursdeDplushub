@@ -367,19 +367,19 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   const hf2 = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.38, 7), matFlameIn);
   hf2.position.set(0.03, 0.28, 0.02);
   hearthFlames.add(hf2);
-
-  const hearthHit = new THREE.Mesh(
-    new THREE.BoxGeometry(1.3, 1.1, 0.8),
-    new THREE.MeshBasicMaterial({ visible: false })
+  const hearthGlow = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: glowTex,
+      color: 0xff8c32,
+      transparent: true,
+      opacity: 0.45,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
   );
-  hearthHit.position.set(0, wy + 0.72, 5.75);
-  chaletGroup.add(hearthHit);
-  regInteract(hearthHit, {
-    interactType: 'hearth',
-    label: '🔥 Allumer / Éteindre la cheminée [Clic / F]'
-  });
-
-  const hearthLight = new THREE.PointLight(0xff8430, 3.8, 13, 1.5);
+  hearthGlow.position.set(0, 0.38, 0);
+  hearthGlow.scale.set(1.4, 1.4, 1);
+  hearthFlames.add(hearthGlow);
   hearthLight.position.set(0, wy + 0.95, 5.15);
   chaletGroup.add(hearthLight);
 
@@ -584,19 +584,19 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   const cfInner = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.58, 7), matFlameIn);
   cfInner.position.y = 0.39;
   campFlames.add(cfInner);
-
-  const campLight = new THREE.PointLight(0xff802c, 3.6, 18, 1.4);
-  campLight.position.set(0, 1.18, 0);
-  campGroup.add(campLight);
-
-  const campHit = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.95, 0.95, 1.0, 8),
-    new THREE.MeshBasicMaterial({ visible: false })
+  const campGlow = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: glowTex,
+      color: 0xff8c32,
+      transparent: true,
+      opacity: 0.5,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
   );
-  campHit.position.y = 0.5;
-  campGroup.add(campHit);
-  regInteract(campHit, {
-    interactType: 'fire',
+  campGlow.position.set(0, 0.55, 0);
+  campGlow.scale.set(2.1, 2.1, 1);
+  campFlames.add(campGlow);
     label: '🔥 Allumer / Éteindre le feu de camp [Clic / F]'
   });
 
@@ -770,13 +770,14 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   function setHearthOn(v) {
     state.isHearthOn = Boolean(v);
     hearthFlames.visible = state.isHearthOn;
-    hearthLight.visible = state.isHearthOn;
+    // On ne met JAMAIS light.visible = false pour éviter tout recompile WebGL des avatars !
+    if (!state.isHearthOn) hearthLight.intensity = 0;
     chimneySmoke.enabled = state.isHearthOn;
   }
   function setFireOn(v) {
     state.isFireOn = Boolean(v);
     campFlames.visible = state.isFireOn;
-    campLight.visible = state.isFireOn;
+    if (!state.isFireOn) campLight.intensity = 0;
     emberBed.visible = state.isFireOn;
     campEmbers.visible = state.isFireOn;
     campSmoke.enabled = state.isFireOn;
@@ -834,11 +835,15 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
       hf1.scale.set(1, flk, 1);
       hf2.scale.set(1, flk * 1.08, 1);
       hearthLight.intensity = 3.4 + flk * 0.95;
+    } else {
+      hearthLight.intensity = 0;
     }
     if (state.isFireOn) {
       cfOuter.scale.set(1, flk, 1);
       cfInner.scale.set(1, flk * 1.1, 1);
       campLight.intensity = 3.1 + flk * 0.95;
+    } else {
+      campLight.intensity = 0;
     }
   }
 
