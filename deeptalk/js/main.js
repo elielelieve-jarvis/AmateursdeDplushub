@@ -5,10 +5,6 @@
  */
 
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CHALET_FLOOR_Y, LAKE_Y, getWalkableHeight, resolveCollisions, lerp } from './terrain.js';
 import { createSkySystem } from './sky.js';
 import { createWorld, QUALITY } from './world.js';
@@ -32,7 +28,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'hi
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.86;
+renderer.toneMappingExposure = 0.96;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -40,59 +36,6 @@ container.appendChild(renderer.domElement);
 
 const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.12, 1100);
 camera.rotation.order = 'YXZ'; // Verrouillage horizontal absolu (zéro roulis/retournement)
-
-// Reflets d'environnement procéduraux PMREM (dosés bas pour garder des ombres profondes & une nuit feutrée)
-try {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envScene = new THREE.Scene();
-  const envGeo = new THREE.SphereGeometry(20, 20, 12);
-  const envMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `varying vec3 vD; void main(){
-      float h = clamp(vD.y * 0.5 + 0.5, 0.0, 1.0);
-      vec3 gnd = vec3(0.06, 0.08, 0.05);
-      vec3 hor = vec3(0.24, 0.28, 0.34);
-      vec3 zen = vec3(0.09, 0.18, 0.34);
-      vec3 c = mix(gnd, hor, smoothstep(0.35, 0.52, h));
-      c = mix(c, zen, smoothstep(0.52, 0.92, h));
-      gl_FragColor = vec4(c, 1.0);
-    }`
-  });
-  envScene.add(new THREE.Mesh(envGeo, envMat));
-  scene.environment = pmrem.fromScene(envScene, 0.04).texture;
-  envGeo.dispose();
-  envMat.dispose();
-  pmrem.dispose();
-} catch {}
-
-// Pipeline Post-Processing Cinéma (HalfFloat HDR + MSAA + UnrealBloom + OutputPass ACES)
-let composer = null;
-let bloomPass = null;
-let usePostProcessing = true;
-
-try {
-  const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
-    type: THREE.HalfFloatType,
-    samples: 4
-  });
-  composer = new EffectComposer(renderer, rt);
-  composer.setPixelRatio(renderer.getPixelRatio());
-  composer.setSize(window.innerWidth, window.innerHeight);
-  composer.addPass(new RenderPass(scene, camera));
-
-  bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.10, // force douce pour éviter tout éblouissement
-    0.50, // rayon
-    1.05  // seuil HDR élevé (seules les flammes, lanternes et étoiles rayonnent)
-  );
-  composer.addPass(bloomPass);
-  composer.addPass(new OutputPass());
-} catch {
-  composer = null;
-  usePostProcessing = false;
-}
 
 let toastTimer = null;
 function showToast(msg) {
@@ -175,11 +118,11 @@ const localAvatar = createAlpineAvatar({
 localAvatar.group.visible = false;
 scene.add(localAvatar.group);
 
-// Étiquettes 3D sommets & constellations (mode Longue-vue aligné avec les sommets V7)
+// Étiquettes 3D sommets & constellations (alignées sur les sommets V10)
 const SKY_LABELS = [
-  { name: '🏔️ Pic du D+ · 3 420 m', pos: new THREE.Vector3(-74, 92, -238), isNightOnly: false },
-  { name: '🏔️ Aiguille des Crêtes · 3 185 m', pos: new THREE.Vector3(58, 86, -246), isNightOnly: false },
-  { name: '🏔️ Col du Printemps · 2 410 m', pos: new THREE.Vector3(-5, 48, -215), isNightOnly: false },
+  { name: '🏔️ Pic du D+ · 3 420 m', pos: new THREE.Vector3(-66, 52, -232), isNightOnly: false },
+  { name: '🏔️ Aiguille des Crêtes · 3 185 m', pos: new THREE.Vector3(54, 49, -234), isNightOnly: false },
+  { name: '🏔️ Col du Printemps · 2 410 m', pos: new THREE.Vector3(-4, 32, -208), isNightOnly: false },
   ...sky.constLabelPoints
 ];
 const skyLabelsContainer = document.getElementById('sky-labels-container');
@@ -575,7 +518,7 @@ function triggerInteract(d) {
   } else if (d.interactType === 'sit') {
     currentMode = 'sit';
     seatPos.copy(d.seatPos);
-    seatFootY = d.seatPos.y - 1.15;
+    seatFootY = d.seatPos.y - 0.98;
     playerPos.copy(d.seatPos);
     playerYaw = d.seatYaw;
     playerPitch = -0.02;
@@ -865,11 +808,6 @@ document.querySelectorAll('.quality-btn').forEach((b) => {
     document.getElementById('grass-count-label').textContent = q.label;
     const pr = Math.min(window.devicePixelRatio, q.pr);
     renderer.setPixelRatio(pr);
-    usePostProcessing = b.dataset.quality !== 'eco' && Boolean(composer);
-    if (composer) {
-      composer.setPixelRatio(pr);
-      composer.setSize(window.innerWidth, window.innerHeight);
-    }
     world.buildGrass(q.count);
   });
 });
@@ -954,9 +892,6 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-  if (composer) {
-    composer.setSize(window.innerWidth, window.innerHeight);
-  }
 });
 
 // =========================================================================
@@ -1000,16 +935,8 @@ function animate() {
   // 1. Ciel, Soleil, Nuit & Constellations
   const { nightFactor, goldenFactor, sunAngle } = sky.update(dt, elapsed);
 
-  // Calibrage dynamique du Bloom & de l'exposition : reposant le jour, vif au crépuscule, feutré la nuit
-  if (bloomPass) {
-    const targetStrength = lerp(lerp(0.08, 0.16, goldenFactor), 0.34, nightFactor);
-    const targetThreshold = lerp(lerp(1.08, 0.98, goldenFactor), 0.82, nightFactor);
-    const targetRadius = lerp(lerp(0.45, 0.58, goldenFactor), 0.68, nightFactor);
-    bloomPass.strength = lerp(bloomPass.strength, targetStrength, Math.min(1, dt * 4));
-    bloomPass.threshold = lerp(bloomPass.threshold, targetThreshold, Math.min(1, dt * 4));
-    bloomPass.radius = lerp(bloomPass.radius, targetRadius, Math.min(1, dt * 4));
-  }
-  renderer.toneMappingExposure = lerp(lerp(0.86, 0.91, goldenFactor), 0.84, nightFactor);
+  // Exposition cinéma douce & naturelle (sans surexposition ni surcoût Bloom)
+  renderer.toneMappingExposure = lerp(lerp(0.95, 1.03, goldenFactor), 0.92, nightFactor);
 
   // 2. Monde, Lac, Herbe, Particules & Pluie 3D
   world.update(dt, elapsed, playerPos, audio.getRainVolume(), nightFactor);
@@ -1138,12 +1065,12 @@ function animate() {
 
     if (isGrounded && playerVelY <= 0) {
       const deltaG = groundY - playerFootY;
-      if (deltaG >= -0.65 && deltaG <= 1.25) {
-        // Suivi fluide des pentes montantes et descendantes
+      if (deltaG >= -0.85 && deltaG <= 1.45) {
+        // Suivi fluide des pentes montantes et descendantes sur tous les sentiers
         playerFootY = lerp(playerFootY, groundY, Math.min(1, dt * 18));
         if (Math.abs(playerFootY - groundY) < 0.03) playerFootY = groundY;
         playerVelY = 0;
-      } else if (deltaG > 1.25) {
+      } else if (deltaG > 1.45) {
         playerFootY = lerp(playerFootY, groundY, Math.min(1, dt * 14));
         playerVelY = 0;
       } else {
@@ -1197,8 +1124,8 @@ function animate() {
   if (usePostProcessing && composer) {
     composer.render();
   } else {
-    renderer.render(scene, camera);
-  }
+  // Rendu WebGL direct ultra-fluide (style épuré & 60 FPS constant)
+  renderer.render(scene, camera);
 
   fpsFrames++;
   const now = performance.now();
