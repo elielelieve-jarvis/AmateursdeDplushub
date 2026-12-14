@@ -1,7 +1,8 @@
 /**
- * DeepTalk · Le Refuge — Point d'Entrée Modulaire (Chef d'Orchestre)
- * Assemble la scène Three.js, le ciel, le monde, le chalet, les chevalets coopératifs,
- * le Studio Audio Nature, le multijoueur Firebase, la caméra YXZ et la boucle 60 FPS.
+ * DeepTalk · Le Refuge — Point d'Entrée Modulaire (Chef d'Orchestre V10.1)
+ * Assemble la scène Three.js, le ciel, le monde, le chalet, l'exploration, les chevalets,
+ * le Studio Audio Nature, le multijoueur Firebase (avec synchro stricte du cycle Jour/Nuit),
+ * la caméra YXZ, le mode 3ème personne, le mobile et la boucle 60 FPS.
  */
 
 import * as THREE from 'three';
@@ -72,7 +73,7 @@ const audio = createAudioStudio({
 });
 
 // État global caméra & modes
-let currentMode = 'cinematic'; // 'cinematic' | 'walk' | 'sit' | 'telescope' | 'edit' | 'compass' | 'inventory'
+let currentMode = 'cinematic'; // 'cinematic' | 'walk' | 'sit' | 'telescope' | 'edit' | 'compass' | 'inventory' | 'quote'
 let previousMode = 'cinematic';
 let cinematicType = 'belvedere';
 let viewPerson = 'first'; // 'first' | 'third'
@@ -81,6 +82,7 @@ let isDraggingLook = false;
 let mouseSens = 1.0;
 let lastMouseX = null;
 let lastMouseY = null;
+let wheelHourCommitTimer = null;
 
 // État mobile (détecté automatiquement sur écran tactile + option forcée dans Réglages)
 const isCoarseTouch =
@@ -134,6 +136,15 @@ const skyLabelEls = SKY_LABELS.map((item) => {
   skyLabelsContainer.appendChild(el);
   return { el, ...item };
 });
+
+function syncHourButtonsUI(h) {
+  document.getElementById('slider-time').value = Number(h).toFixed(2);
+  document.querySelectorAll('.hour-btn').forEach((b) => {
+    const bh = parseFloat(b.dataset.hour);
+    const diff = Math.min(Math.abs(bh - h), 24 - Math.abs(bh - h));
+    b.classList.toggle('active', diff < 0.35);
+  });
+}
 
 // Référence mutuelle propre entre easels & multiplayer
 let mp = null;
@@ -195,7 +206,7 @@ mp = createMultiplayerSystem({
   onRemoteWorldPatch: (w) => {
     if (typeof w.hour === 'number') {
       sky.setTargetHour(w.hour);
-      document.getElementById('slider-time').value = w.hour.toFixed(2);
+      syncHourButtonsUI(w.hour);
     }
     if (typeof w.wind === 'number') {
       world.setWind(w.wind);
@@ -261,9 +272,6 @@ function toggleViewPerson() {
   showToast(viewPerson === 'third' ? '📷 Vue 3ème personne · Tu peux voir ton avatar !' : '📷 Vue 1ère personne');
 }
 
-/**
- * Permet de s'asseoir n'importe où (herbe, rocher, falaise, terrasse, chalet) ou de se lever.
- */
 function toggleSitAnywhere() {
   if (currentMode === 'inventory') closeInventory();
   if (currentMode === 'edit' || currentMode === 'telescope' || currentMode === 'compass') return;
@@ -398,7 +406,7 @@ function switchToWalkMode(msg) {
   lastMouseY = null;
   document.querySelectorAll('.view-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === 'balade'));
   document.getElementById('mode-subtitle').textContent =
-    'Mode Balade · ZQSD · V Vue 3P · C S\'asseoir · E Inventaire';
+    "Mode Balade · ZQSD · Espace Sauter · V 3ème P. · C S'asseoir · E Inventaire";
   document.getElementById('crosshair').classList.add('visible');
   refreshActionButtonsUI();
   mp.pushPresence(true);
@@ -425,6 +433,7 @@ function enterCompassMode() {
 }
 
 function exitCompassMode() {
+  mp.syncHourThrottled(sky.getTargetHour(), true);
   currentMode = 'walk';
   document.getElementById('compass-banner').classList.add('hidden');
   document.getElementById('crosshair').classList.add('visible');
@@ -530,7 +539,6 @@ function triggerInteract(d) {
   }
 }
 
-// Empêche le menu contextuel sur le canvas (permet le clic droit pour déplacer le tableau zoomé !)
 renderer.domElement.addEventListener('contextmenu', (e) => {
   if (currentMode === 'edit') e.preventDefault();
 });
@@ -551,10 +559,8 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     return;
   }
 
-  // Sur écran tactile : glisser sur le canvas tourne la caméra (sans bloquer le joystick gauche)
   if (e.pointerType === 'touch') {
     if (currentMode === 'cinematic') switchToWalkMode();
-    // Tap direct sur un objet interactif (ou on laisse aussi le bouton 🖐️ Interagir)
     if (lookTouchPointerId === null) {
       lookTouchPointerId = e.pointerId;
       lookTouchLastX = e.clientX;
@@ -593,8 +599,12 @@ window.addEventListener(
     if (currentMode === 'compass' || (hoveredObj && hoveredObj.interactType === 'compass')) {
       const nextH = (sky.getTargetHour() + Math.sign(e.deltaY) * 0.45 + 24) % 24;
       sky.setTargetHour(nextH);
-      document.getElementById('slider-time').value = nextH.toFixed(2);
-      mp.syncHourThrottled(nextH);
+      syncHourButtonsUI(nextH);
+      mp.syncHourThrottled(nextH, false);
+      clearTimeout(wheelHourCommitTimer);
+      wheelHourCommitTimer = setTimeout(() => {
+        mp.syncHourThrottled(sky.getTargetHour(), true);
+      }, 180);
     }
   },
   { passive: true }
@@ -608,8 +618,8 @@ window.addEventListener('pointermove', (e) => {
     lastMouseX = e.clientX;
     const nextH = (sky.getTargetHour() + dx * 0.025 + 24) % 24;
     sky.setTargetHour(nextH);
-    document.getElementById('slider-time').value = nextH.toFixed(2);
-    mp.syncHourThrottled(nextH);
+    syncHourButtonsUI(nextH);
+    mp.syncHourThrottled(nextH, false);
     return;
   }
 
@@ -618,7 +628,6 @@ window.addEventListener('pointermove', (e) => {
     return;
   }
 
-  // Rotation tactile de la caméra sur téléphone (multi-touch indépendant du joystick)
   if (e.pointerType === 'touch' && e.pointerId === lookTouchPointerId) {
     const dx = (e.clientX - lookTouchLastX) * mouseSens;
     const dy = (e.clientY - lookTouchLastY) * mouseSens;
@@ -674,6 +683,9 @@ window.addEventListener('pointermove', (e) => {
 const handleGlobalPointerUp = (e) => {
   if (e.pointerId === lookTouchPointerId) lookTouchPointerId = null;
   if (currentMode === 'edit') easels.handlePointerUp(e);
+  if (currentMode === 'compass' && isDraggingLook) {
+    mp.syncHourThrottled(sky.getTargetHour(), true);
+  }
   isDraggingLook = false;
 };
 window.addEventListener('pointerup', handleGlobalPointerUp);
@@ -701,7 +713,7 @@ function updateJoystickFromPoint(clientX, clientY) {
     dy = (dy / dist) * maxR;
   }
   joyState.x = dx / maxR;
-  joyState.y = -dy / maxR; // Haut = avancer (+1)
+  joyState.y = -dy / maxR;
   joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
 }
 
@@ -748,7 +760,6 @@ document.getElementById('quote-modal').addEventListener('click', (e) => {
   if (e.target.id === 'quote-modal') closeQuoteModal();
 });
 
-// Liste des points de téléportation rapide & relecture des citations dans l'onglet Exploration
 const lmGrid = document.getElementById('inv-landmarks-grid');
 if (lmGrid) {
   lmGrid.innerHTML = LANDMARKS.map(
@@ -777,7 +788,6 @@ chkForceMobile.addEventListener('change', (e) => {
   refreshActionButtonsUI();
 });
 
-// Boutons HUD & Onglets Inventaire
 document.getElementById('btn-open-inventory').addEventListener('click', () => {
   currentMode === 'inventory' ? closeInventory() : openInventory();
 });
@@ -793,7 +803,7 @@ document.querySelectorAll('.inv-tab').forEach((b) => {
   b.addEventListener('click', () => switchInventoryTab(b.dataset.tab));
 });
 
-// Vues, Qualité, Temps, Vent & Sensibilité
+// Vues, Qualité, Temps (synchronisé au salon), Vent & Sensibilité
 document.querySelectorAll('.view-btn').forEach((b) => {
   b.addEventListener('click', () => {
     b.dataset.view === 'balade' ? switchToWalkMode() : startCinematic(b.dataset.view);
@@ -812,19 +822,25 @@ document.querySelectorAll('.quality-btn').forEach((b) => {
   });
 });
 
-document.getElementById('slider-time').addEventListener('input', (e) => {
+const sliderTimeEl = document.getElementById('slider-time');
+sliderTimeEl.addEventListener('input', (e) => {
   const h = parseFloat(e.target.value);
   sky.setTargetHour(h);
-  mp.syncHourThrottled(h);
+  syncHourButtonsUI(h);
+  mp.syncHourThrottled(h, false);
+});
+sliderTimeEl.addEventListener('change', (e) => {
+  const h = parseFloat(e.target.value);
+  sky.setTargetHour(h);
+  syncHourButtonsUI(h);
+  mp.syncHourThrottled(h, true);
 });
 
 document.querySelectorAll('.hour-btn').forEach((b) => {
   b.addEventListener('click', () => {
     const h = parseFloat(b.dataset.hour);
     sky.setTargetHour(h);
-    document.getElementById('slider-time').value = h;
-    document.querySelectorAll('.hour-btn').forEach((x) => x.classList.remove('active'));
-    b.classList.add('active');
+    syncHourButtonsUI(h);
     mp.syncWorld({ hour: h });
   });
 });
@@ -940,6 +956,7 @@ function animate() {
 
   // 2. Monde, Lac, Herbe, Particules & Pluie 3D
   world.update(dt, elapsed, playerPos, audio.getRainVolume(), nightFactor);
+
   // 3. Chalet, Boussole, Feux & Fumées + Exploration & Easter Eggs
   chalet.update(dt, elapsed, wind, nightFactor, sunAngle);
   exploration.update(dt, elapsed);
@@ -961,7 +978,6 @@ function animate() {
     switchToWalkMode();
   }
 
-  // Pan au clavier en mode édition zoomé
   if (currentMode === 'edit') {
     if (kbRgt !== 0 || kbFwd !== 0) easels.panByKeys(kbRgt * dt * 1.6, kbFwd * dt * 1.6);
     const { editCamPos, editLookAt } = easels.getEditCameraTargets();
@@ -1066,7 +1082,6 @@ function animate() {
     if (isGrounded && playerVelY <= 0) {
       const deltaG = groundY - playerFootY;
       if (deltaG >= -0.85 && deltaG <= 1.45) {
-        // Suivi fluide des pentes montantes et descendantes sur tous les sentiers
         playerFootY = lerp(playerFootY, groundY, Math.min(1, dt * 18));
         if (Math.abs(playerFootY - groundY) < 0.03) playerFootY = groundY;
         playerVelY = 0;
@@ -1074,7 +1089,6 @@ function animate() {
         playerFootY = lerp(playerFootY, groundY, Math.min(1, dt * 14));
         playerVelY = 0;
       } else {
-        // Quitte une falaise, un pont ou une pierre sautée -> chute naturelle
         isGrounded = false;
       }
     }
@@ -1089,7 +1103,6 @@ function animate() {
       }
     }
 
-    // Flottabilité dans l'eau glaciaire du lac
     const inLakeNow = playerFootY <= LAKE_Y - 0.5 && Math.abs(playerPos.z + 108) < 75;
     if (inLakeNow && !wasInLake) {
       showToast('💧 Eau glaciaire du lac · Appuyez sur Espace (🦘) pour sauter sur une pierre !');
@@ -1111,7 +1124,7 @@ function animate() {
     }
   }
 
-  // Détection automatique d'objet interactif au centre de l'écran (crucial sur téléphone & 3ème personne)
+  // Détection automatique d'objet interactif au centre de l'écran (mobile & 3ème personne)
   mobileRaycastTimer += dt;
   if (mobileRaycastTimer >= 0.12) {
     mobileRaycastTimer = 0;
@@ -1120,10 +1133,6 @@ function animate() {
     }
   }
 
-  // Rendu Post-Processing Bloom Cinéma (ou direct en mode Éco)
-  if (usePostProcessing && composer) {
-    composer.render();
-  } else {
   // Rendu WebGL direct ultra-fluide (style épuré & 60 FPS constant)
   renderer.render(scene, camera);
 
