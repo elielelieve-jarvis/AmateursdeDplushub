@@ -1,15 +1,14 @@
 /**
- * DeepTalk · Le Refuge — Chalet Alpin V7 ULTRA & Lieux Interactifs
+ * DeepTalk · Le Refuge — Chalet Alpin V10.1 Corrigé & Lieux Interactifs
  *
- * Améliorations V7 ULTRA :
- *  - Architecture alpine soignée : pannes de toit saillantes, contrefiches sous l'auvent,
- *    fenêtres latérales panoramiques, bûcher garni sous la terrasse, garde-corps 100 % rattachés.
- *  - Fenêtres à lueur ambrée nocturne + suspension chaleureuse intérieure + lanterne de porche
- *    qui rayonnent dans le Bloom cinéma.
- *  - Guirlande guinguette sur vrai câble courbé (TubeGeometry) avec ampoules HDR.
- *  - Intérieur ultra-cosy : tableau alpin au-dessus de la cheminée, bibliothèque garnie,
- *    canapé avec plaid, tasses à vapeur délicate et braises lumineuses montant dans l'air.
- *  - Astrolabe / Boussole du Temps gravé en laiton à 3 anneaux + lanterne de sentier vers le Belvédère.
+ * Contient :
+ *  - Architecture alpine soignée : pannes saillantes, fenêtres latérales panoramiques,
+ *    bûcher garni, garde-corps 100 % rattachés aux murs du chalet.
+ *  - Fenêtres à lueur ambrée nocturne, suspension intérieure, lanterne de porche et guirlande.
+ *  - Intérieur cosy : cheminée creuse en U, tableau alpin, bibliothèque, canapé avec plaid,
+ *    tasses à vapeur et braises volantes.
+ *  - Correctif multijoueur : les lumières du feu et de la cheminée passent leur intensité à 0
+ *    (sans jamais passer visible = false) pour éviter tout recompile WebGL des avatars.
  */
 
 import * as THREE from 'three';
@@ -55,7 +54,6 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
     metalness: 0.08,
     reflectivity: 0.9
   });
-  // Lueur ambrée douce des fenêtres vue de l'extérieur à la tombée de la nuit
   const matWindowGlow = new THREE.MeshStandardMaterial({
     color: 0xffd79a,
     emissive: 0xffa63d,
@@ -82,7 +80,6 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   addBox(chaletGroup, 11.8, 0.18, 4.9, matDeck, 0, wy - 0.09, -3.25);
   addBox(chaletGroup, 9.1, 0.18, 7.3, matParquet, 0, wy - 0.09, 2.8);
 
-  // Pilotis avant & latéraux + poutres porteuses sous la terrasse
   [-5.4, -2.2, 2.2, 5.4].forEach((px) => {
     addBox(chaletGroup, 0.28, 0.85, 0.28, matBeam, px, PLATEAU_Y + 0.15, -5.3);
   });
@@ -91,7 +88,6 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   });
   addBox(chaletGroup, 11.4, 0.18, 0.22, matBeam, 0, wy - 0.26, -5.3);
 
-  // Escalier d'accès (4 marches + limons latéraux)
   for (let s = 0; s < 4; s++) {
     addBox(chaletGroup, 3.1, 0.16, 0.44, matDeck, 0, wy - 0.14 - s * 0.14, -5.85 - s * 0.42);
   }
@@ -129,7 +125,6 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   // -------------------------------------------------------------------------
   // 2. MURS DÉCOUPÉS (FAÇADE + FENÊTRES LATÉRALES PANORAMIQUES) & CHARPENTE
   // -------------------------------------------------------------------------
-  // Façade avant (z = -0.8)
   addBox(chaletGroup, 1.0, 3.2, 0.24, matWallH, -4.0, wy + 1.6, -0.8);
   addBox(chaletGroup, 1.0, 3.2, 0.24, matWallH, 4.0, wy + 1.6, -0.8);
   addBox(chaletGroup, 0.92, 3.2, 0.24, matWallH, -1.14, wy + 1.6, -0.8);
@@ -140,7 +135,6 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   addBox(chaletGroup, 1.9, 1.05, 0.24, matWallH, 2.55, wy + 2.675, -0.8);
   addBox(chaletGroup, 1.36, 0.96, 0.24, matWallH, 0, wy + 2.72, -0.8);
 
-  // Murs latéraux découpés avec fenêtres panoramiques (z = 1.6..3.8, y = 0.9..2.15)
   [-4.5, 4.5].forEach((wx) => {
     const outSign = Math.sign(wx);
     addBox(chaletGroup, 0.24, 3.2, 2.4, matWallSide, wx, wy + 1.6, 0.4);
@@ -148,7 +142,6 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
     addBox(chaletGroup, 0.24, 0.9, 2.2, matWallSide, wx, wy + 0.45, 2.7);
     addBox(chaletGroup, 0.24, 1.05, 2.2, matWallSide, wx, wy + 2.675, 2.7);
 
-    // Cadre, meneaux, vitre, lueur nocturne & volets latéraux
     addBox(chaletGroup, 0.30, 0.08, 2.22, matBeam, wx, wy + 0.91, 2.7);
     addBox(chaletGroup, 0.30, 0.08, 2.22, matBeam, wx, wy + 2.15, 2.7);
     addBox(chaletGroup, 0.08, 1.24, 0.06, matBeam, wx, wy + 1.53, 2.7);
@@ -162,25 +155,20 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
 
     addBox(chaletGroup, 0.06, 1.22, 0.56, matShutter, wx + outSign * 0.16, wy + 1.53, 1.32);
     addBox(chaletGroup, 0.06, 1.22, 0.56, matShutter, wx + outSign * 0.16, wy + 1.53, 4.08);
-    // Rideaux intérieurs doux
     addBox(chaletGroup, 0.06, 1.38, 0.36, matCurtain, wx - outSign * 0.16, wy + 1.52, 1.78, false);
     addBox(chaletGroup, 0.06, 1.38, 0.36, matCurtain, wx - outSign * 0.16, wy + 1.52, 3.62, false);
   });
 
-  // Mur arrière
   addBox(chaletGroup, 9.0, 3.2, 0.24, matWallH, 0, wy + 1.6, 6.4);
 
-  // Poteaux d'angle & sablières apparentes
   [[-4.55, -0.82], [4.55, -0.82], [-4.55, 6.42], [4.55, 6.42]].forEach(([px, pz]) => {
     addBox(chaletGroup, 0.28, 3.25, 0.28, matBeam, px, wy + 1.62, pz);
   });
-  // Contrefiches obliques soutenant l'auvent avant
   [-4.55, 4.55].forEach((px) => {
     const brace = addBox(chaletGroup, 0.14, 1.15, 0.14, matBeam, px, wy + 2.78, -1.35);
     brace.rotation.x = Math.PI * 0.24;
   });
 
-  // Fenêtres avant + volets + rideaux + jardinières fleuries + lueur nocturne
   const flColors = [0xf43f5e, 0xfbbf24, 0xfef08a, 0xfb7185, 0xffffff];
   [-2.55, 2.55].forEach((fx) => {
     addBox(chaletGroup, 1.92, 0.08, 0.3, matBeam, fx, wy + 0.91, -0.8);
@@ -196,7 +184,6 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
 
     addBox(chaletGroup, 0.55, 1.22, 0.06, matShutter, fx - 1.24, wy + 1.53, -0.96);
     addBox(chaletGroup, 0.55, 1.22, 0.06, matShutter, fx + 1.24, wy + 1.53, -0.96);
-    // Rideaux intérieurs encadrant la vue
     addBox(chaletGroup, 0.34, 1.38, 0.06, matCurtain, fx - 0.78, wy + 1.52, -0.64, false);
     addBox(chaletGroup, 0.34, 1.38, 0.06, matCurtain, fx + 0.78, wy + 1.52, -0.64, false);
 
@@ -211,7 +198,7 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
     }
   });
 
-  // Pignons + toiture bardeaux + pannes saillantes + entraits intérieurs apparents
+  // Pignons + toiture bardeaux + pannes saillantes
   const gableShape = new THREE.Shape();
   gableShape.moveTo(-4.62, 0);
   gableShape.lineTo(4.62, 0);
@@ -243,19 +230,17 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
     slope.receiveShadow = true;
     chaletGroup.add(slope);
 
-    // Pannes intermédiaires saillantes sous l'auvent avant
     [1.8, 3.6].forEach((px) => {
       const py = wy + 5.46 - px * Math.tan(roofPitch);
       addBox(chaletGroup, 0.20, 0.24, 10.9, matBeam, side * px, py, 2.35);
     });
   });
-  // Poutre faîtière + entraits intérieurs
   addBox(chaletGroup, 0.28, 0.34, 11.1, matBeam, 0, wy + 5.56, 2.35);
   [0.8, 2.8, 4.8].forEach((ez) => {
     addBox(chaletGroup, 8.8, 0.20, 0.22, matBeam, 0, wy + 3.25, ez);
   });
 
-  // Porte ouvrable + lanterne de porche en laiton
+  // Porte ouvrable + lanterne de porche
   const state = {
     isDoorOpen: true,
     isHearthOn: true,
@@ -268,17 +253,15 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   doorPivot.rotation.y = doorAngle;
   chaletGroup.add(doorPivot);
   const doorMesh = addBox(doorPivot, 1.32, 2.22, 0.1, matBeam, 0.66, 1.11, 0, true);
-  // Ferrure et poignée laiton
   addBox(doorPivot, 0.08, 0.08, 0.18, matBrass, 1.12, 1.05, 0, false);
   addBox(doorPivot, 0.82, 0.05, 0.12, matIron, 0.45, 0.45, 0, false);
   addBox(doorPivot, 0.82, 0.05, 0.12, matIron, 0.45, 1.75, 0, false);
   regInteract(doorMesh, { interactType: 'door', label: '🚪 Ouvrir / Fermer la porte [Clic / F]' });
 
-  // Lanterne de porche chaleureuse à droite de la porte
   const matLanternGlow = new THREE.MeshStandardMaterial({
     color: 0xffe8b0,
     emissive: 0xffa838,
-    emissiveIntensity: 2.2,
+    emissiveIntensity: 2.0,
     roughness: 0.2
   });
   addBox(chaletGroup, 0.08, 0.08, 0.26, matIron, 0.96, wy + 2.08, -1.04, false);
@@ -286,7 +269,7 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   addBox(chaletGroup, 0.25, 0.06, 0.25, matIron, 0.96, wy + 2.04, -1.14, false);
   addBox(chaletGroup, 0.24, 0.05, 0.24, matIron, 0.96, wy + 1.72, -1.14, false);
 
-  // Bûcher de bois coupé empilé sous l'auvent à gauche de la façade
+  // Bûcher sous l'auvent gauche
   const woodRack = new THREE.Group();
   woodRack.position.set(-4.05, wy, -1.42);
   chaletGroup.add(woodRack);
@@ -318,7 +301,6 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   rug.receiveShadow = true;
   chaletGroup.add(rug);
 
-  // Suspension lumineuse accrochée à la poutre centrale
   addBox(chaletGroup, 0.04, 1.15, 0.04, matIron, 0, wy + 3.9, 2.8, false);
   const shade = new THREE.Mesh(
     new THREE.ConeGeometry(0.42, 0.28, 16, 1, true),
@@ -333,7 +315,7 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   interiorLight.position.set(0, wy + 2.95, 2.8);
   chaletGroup.add(interiorLight);
 
-  // Cheminée creuse en U + manteau + tableau alpin encadré
+  // Cheminée creuse en U + manteau + tableau alpin
   const matChimStone = getPropMat('stone', 1.2, 1.6, 0.9, 0.055);
   addBox(chaletGroup, 2.5, 0.18, 1.15, matChimStone, 0, wy + 0.09, 5.7);
   addBox(chaletGroup, 0.45, 1.35, 1.0, matChimStone, -0.92, wy + 0.85, 5.75);
@@ -343,7 +325,6 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   addBox(chaletGroup, 1.85, 2.2, 0.92, matChimStone, 0, wy + 2.78, 5.78);
   addBox(chaletGroup, 0.95, 2.6, 0.95, matChimStone, 0, wy + 5.8, 5.78);
 
-  // Tableau paysager alpin encadré sur la hotte
   addBox(chaletGroup, 1.34, 0.88, 0.06, matBeam, 0, wy + 2.38, 5.30, false);
   const painting = new THREE.Mesh(
     new THREE.PlaneGeometry(1.20, 0.74),
@@ -353,14 +334,14 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   painting.rotation.y = Math.PI;
   chaletGroup.add(painting);
 
-  // Foyer cheminée + flammes HDR (déclenchent un Bloom chaud !)
+  // Foyer cheminée + flammes + lumière + hitbox d'interaction
   const hearthFlames = new THREE.Group();
   hearthFlames.position.set(0, wy + 0.24, 5.78);
   chaletGroup.add(hearthFlames);
   addBox(hearthFlames, 0.75, 0.12, 0.14, matBeam, 0, 0.04, 0, false).rotation.y = 0.22;
   addBox(hearthFlames, 0.68, 0.12, 0.14, matBeam, 0.05, 0.10, -0.03, false).rotation.y = -0.35;
-  const matFlameOut = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.72, 0.12) });
-  const matFlameIn = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.8, 2.1, 0.55) });
+  const matFlameOut = new THREE.MeshBasicMaterial({ color: 0xff6a1a });
+  const matFlameIn = new THREE.MeshBasicMaterial({ color: 0xffe066 });
   const hf1 = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.58, 8), matFlameOut);
   hf1.position.set(0, 0.34, 0);
   hearthFlames.add(hf1);
@@ -380,6 +361,19 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   hearthGlow.position.set(0, 0.38, 0);
   hearthGlow.scale.set(1.4, 1.4, 1);
   hearthFlames.add(hearthGlow);
+
+  const hearthHit = new THREE.Mesh(
+    new THREE.BoxGeometry(1.3, 1.1, 0.8),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  hearthHit.position.set(0, wy + 0.72, 5.75);
+  chaletGroup.add(hearthHit);
+  regInteract(hearthHit, {
+    interactType: 'hearth',
+    label: '🔥 Allumer / Éteindre la cheminée [Clic / F]'
+  });
+
+  const hearthLight = new THREE.PointLight(0xff8c3b, 3.6, 13, 1.45);
   hearthLight.position.set(0, wy + 0.95, 5.15);
   chaletGroup.add(hearthLight);
 
@@ -399,7 +393,7 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
     label: "🛋️ S'asseoir sur le canapé [Clic / F]"
   });
 
-  // Bibliothèque alpine contre le mur gauche (z = 4.9)
+  // Bibliothèque alpine
   const shelfG = new THREE.Group();
   shelfG.position.set(-4.12, wy, 4.95);
   chaletGroup.add(shelfG);
@@ -428,7 +422,7 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
     label: '☕ Prendre une gorgée de café chaud [Clic / F]'
   });
 
-  // Fauteuils terrasse confortables (accoudoirs + coussins) + table café
+  // Fauteuils terrasse + table café
   [-3.4, -1.9].forEach((cx, i) => {
     const ch = addBox(chaletGroup, 0.82, 0.42, 0.82, matWallH, cx, wy + 0.22, -3.55);
     addBox(chaletGroup, 0.82, 0.75, 0.12, matWallH, cx, wy + 0.68, -3.18);
@@ -451,14 +445,14 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
     }
   });
 
-  // Guirlande guinguette sur câble courbé (CatmullRomCurve3) + ampoules HDR
+  // Guirlande guinguette sur câble courbé
   const bulbMat = new THREE.MeshStandardMaterial({
     color: 0xffe9b5,
     emissive: 0xffb347,
-    emissiveIntensity: 2.4,
+    emissiveIntensity: 2.0,
     roughness: 0.2
   });
-  const stringLight = new THREE.PointLight(0xffc978, 1.5, 16, 1.4);
+  const stringLight = new THREE.PointLight(0xffc978, 1.4, 16, 1.4);
   stringLight.position.set(0, wy + 2.8, -2.1);
   chaletGroup.add(stringLight);
 
@@ -489,7 +483,7 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   });
 
   // -------------------------------------------------------------------------
-  // 4. BOUSSOLE DU TEMPS (ASTROLABE 3D GRAVÉ À 3 ANNEAUX & ORBES HDR)
+  // 4. BOUSSOLE DU TEMPS (ASTROLABE 3D GRAVÉ À 3 ANNEAUX)
   // -------------------------------------------------------------------------
   const compassGroup = new THREE.Group();
   compassGroup.position.set(4.1, wy, -4.2);
@@ -520,14 +514,14 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
 
   const compassSunOrb = new THREE.Mesh(
     new THREE.SphereGeometry(0.068, 14, 14),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.85, 0.65) })
+    new THREE.MeshBasicMaterial({ color: 0xffd166 })
   );
   compassSunOrb.position.set(0, 0.28, 0);
   compassDial.add(compassSunOrb);
 
   const compassMoonOrb = new THREE.Mesh(
     new THREE.SphereGeometry(0.052, 14, 14),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 1.65, 2.3) })
+    new THREE.MeshBasicMaterial({ color: 0xc7d2fe })
   );
   compassMoonOrb.position.set(0, -0.28, 0);
   compassDial.add(compassMoonOrb);
@@ -559,10 +553,9 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
     st.castShadow = true;
     campGroup.add(st);
   }
-  // Lit de braises incandescentes
   const emberBed = new THREE.Mesh(
     new THREE.CircleGeometry(0.62, 12),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 0.42, 0.08) })
+    new THREE.MeshBasicMaterial({ color: 0xd9480f })
   );
   emberBed.rotation.x = -Math.PI / 2;
   emberBed.position.y = 0.04;
@@ -597,10 +590,23 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   campGlow.position.set(0, 0.55, 0);
   campGlow.scale.set(2.1, 2.1, 1);
   campFlames.add(campGlow);
+
+  const campLight = new THREE.PointLight(0xff8433, 3.2, 17, 1.35);
+  campLight.position.set(0, 1.15, 0);
+  campGroup.add(campLight);
+
+  const campHit = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.95, 0.95, 1.0, 8),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  campHit.position.y = 0.5;
+  campGroup.add(campHit);
+  regInteract(campHit, {
+    interactType: 'fire',
     label: '🔥 Allumer / Éteindre le feu de camp [Clic / F]'
   });
 
-  // 3 bûches-sièges
+  // 3 bûches-sièges autour du feu
   [0.65, 2.35, 4.1].forEach((ang) => {
     const lx = firePos.x + Math.cos(ang) * 2.55;
     const lz = firePos.z + Math.sin(ang) * 2.55;
@@ -621,7 +627,7 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
     });
   });
 
-  // Lanterne de sentier jalonnant le chemin vers le Belvédère
+  // Lanterne de sentier vers le Belvédère
   const postX = -6.8;
   const postZ = -12.4;
   const postY = getTerrainHeight(postX, postZ);
@@ -636,7 +642,7 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   trailLight.position.set(0, 1.38, 0.38);
   postGroup.add(trailLight);
 
-  // Banc du Belvédère + dossier rustique
+  // Banc du Belvédère
   const benchX = -13.5;
   const benchZ = -16.5;
   const benchY = getTerrainHeight(benchX, benchZ);
@@ -658,7 +664,7 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
     label: "🪑 S'asseoir au Belvédère [Clic / F]"
   });
 
-  // Longue-vue en laiton sur trépied
+  // Longue-vue sur trépied
   const telePos = { x: -11.4, z: -16.8, y: getTerrainHeight(-11.4, -16.8) };
   const teleGroup = new THREE.Group();
   teleGroup.position.set(telePos.x, telePos.y, telePos.z);
@@ -688,7 +694,7 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   });
 
   // -------------------------------------------------------------------------
-  // 6. FUMÉES VOLUMÉTRIQUES, BRAISES VOLANTES HDR & VAPEUR DES TASSES DE CAFÉ
+  // 6. FUMÉES VOLUMÉTRIQUES, BRAISES VOLANTES & VAPEUR DES TASSES DE CAFÉ
   // -------------------------------------------------------------------------
   function createSmokeSystem(origin, count, scaleBase, maxOpacity = 0.34, riseMult = 1.0) {
     const puffs = [];
@@ -727,7 +733,9 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
         return;
       }
       p.sp.position.set(
-        sys.origin.x + t * t * (0.4 + wind * 3.8) * sys.riseMult + Math.sin(elapsed * 0.9 + p.drift * 10) * 0.22 * t * sys.riseMult,
+        sys.origin.x +
+          t * t * (0.4 + wind * 3.8) * sys.riseMult +
+          Math.sin(elapsed * 0.9 + p.drift * 10) * 0.22 * t * sys.riseMult,
         sys.origin.y + t * (3.5 + sys.scaleBase * 1.8) * sys.riseMult,
         sys.origin.z + t * p.drift * 2.0 * sys.riseMult
       );
@@ -743,7 +751,6 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   const coffeeSteam1 = createSmokeSystem(new THREE.Vector3(-2.65, wy + 0.56, -3.75), 4, 0.14, 0.22, 0.16);
   const coffeeSteam2 = createSmokeSystem(new THREE.Vector3(0.22, wy + 0.64, 3.62), 4, 0.14, 0.22, 0.16);
 
-  // Braises lumineuses volantes (camp fire) qui scintillent dans le Bloom
   const emberCount = 26;
   const emberPositions = new Float32Array(emberCount * 3);
   const emberMeta = [];
@@ -754,7 +761,7 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPositions, 3));
   const emberMat = new THREE.PointsMaterial({
     map: glowTex,
-    color: new THREE.Color(2.6, 1.15, 0.25),
+    color: 0xffa038,
     size: 0.22,
     transparent: true,
     opacity: 0.9,
@@ -770,7 +777,7 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
   function setHearthOn(v) {
     state.isHearthOn = Boolean(v);
     hearthFlames.visible = state.isHearthOn;
-    // On ne met JAMAIS light.visible = false pour éviter tout recompile WebGL des avatars !
+    // Jamais light.visible = false (évite tout recompile WebGL qui ferait disparaître les avatars)
     if (!state.isHearthOn) hearthLight.intensity = 0;
     chimneySmoke.enabled = state.isHearthOn;
   }
@@ -790,20 +797,17 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
     doorAngle = lerp(doorAngle, state.isDoorOpen ? -Math.PI * 0.56 : 0, Math.min(1, dt * 6));
     doorPivot.rotation.y = doorAngle;
 
-    // Éclairages chaleureux adaptés à la tombée du jour
     const lightsFactor = state.areLightsOn ? 1 : 0;
-    bulbMat.emissiveIntensity = lightsFactor * lerp(0.85, 3.0, nightFactor);
+    bulbMat.emissiveIntensity = lightsFactor * lerp(0.85, 2.6, nightFactor);
     stringLight.intensity = lightsFactor * lerp(0.55, 2.8, nightFactor);
-    matLanternGlow.emissiveIntensity = lerp(0.8, 2.8, nightFactor);
+    matLanternGlow.emissiveIntensity = lerp(0.8, 2.4, nightFactor);
     interiorLight.intensity = lerp(0.9, 2.8, nightFactor) * (state.areLightsOn || state.isHearthOn ? 1 : 0.2);
     trailLight.intensity = lerp(0.25, 2.1, nightFactor);
 
-    // Fenêtres dorées la nuit (effet chalet chaleureux depuis toute la montagne !)
     const warmWindow = nightFactor * (state.areLightsOn || state.isHearthOn ? 1 : 0.25);
     matWindowGlow.opacity = warmWindow * 0.42;
-    matWindowGlow.emissiveIntensity = warmWindow * 1.9;
+    matWindowGlow.emissiveIntensity = warmWindow * 1.8;
 
-    // Rotation douce de l'Astrolabe (Boussole du Temps)
     compassDial.rotation.z = -sunAngle + Math.PI * 0.5;
     ringMeridian.rotation.y = Math.PI * 0.5 + Math.sin(elapsed * 0.35) * 0.08;
 
@@ -812,7 +816,6 @@ export function createChaletAndLandmarks(scene, interactables, rockMat) {
     updateSmoke(coffeeSteam1, dt, elapsed, wind * 0.3, nightFactor);
     updateSmoke(coffeeSteam2, dt, elapsed, 0.08, nightFactor);
 
-    // Braises montantes au-dessus du feu de camp
     if (state.isFireOn) {
       const ep = campEmbers.geometry.attributes.position;
       for (let i = 0; i < emberCount; i++) {
