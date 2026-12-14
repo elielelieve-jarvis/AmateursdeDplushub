@@ -1,26 +1,34 @@
 /**
- * DeepTalk · Le Refuge — Socle Mathématique, Relief Alpin & Collisions (V9.2 Corrigé)
- * Module pur sans dépendance cyclique : importable par world.js, chalet.js, easels.js, exploration.js et main.js.
+ * DeepTalk · Le Refuge — Socle Mathématique, Relief Sculpté & Sentiers 360° (V10)
+ *
+ * Philosophie V10 :
+ *  - Les chemins de montagne ne sont plus posés sur des falaises aléatoires : ils sont
+ *    directement SCULPTÉS dans la forme de la montagne avec des pentes douces (10° à 17°),
+ *    un bassin glaciaire harmonieux (LAKE_Y = -12) et des clairières planes pour chaque
+ *    pont, entrée de tunnel et easter egg.
+ *  - Boucle complète 360° autour du lac, du ravin, du tunnel, de la cascade et des deux
+ *    grands sommets d'en face (Pic du D+ & Aiguille des Crêtes).
  */
 
 import * as THREE from 'three';
 
-// Constantes d'altitude du plateau, du plancher du chalet et du lac glaciaire
+// Constantes d'altitude partagées
 export const PLATEAU_Y = 12.0;
 export const CHALET_FLOOR_Y = PLATEAU_Y + 0.58;
-export const LAKE_Y = -32.0;
+export const LAKE_Y = -12.0;
+export const LAKE_CENTER_X = 0.0;
+export const LAKE_CENTER_Z = -104.0;
+export const LAKE_RX = 58.0;
+export const LAKE_RZ = 38.0;
 
-// Registre de surfaces praticables surélevées (pont suspendu, ponton, pierres sautées, passerelles)
+// Registre de surfaces praticables surélevées (ponts, ponton, pierres sautées, passerelles)
 const WALKABLE_SURFACES = [];
 
-/**
- * Enregistre une surface praticable (fn(x, z) -> hauteur Y ou null si hors zone).
- */
 export function registerWalkableSurface(fn) {
   WALKABLE_SURFACES.push(fn);
 }
 
-// Table de permutation déterministe (graine fixe = relief identique chez tous les joueurs)
+// Table de permutation déterministe (graine fixe = relief identique pour tout le salon)
 const PERM = new Uint8Array(512);
 (() => {
   const p = new Uint8Array(256);
@@ -50,9 +58,6 @@ function grad2(h, x, y) {
   return ((g & 1) ? -u : u) + ((g & 2) ? -2.0 * v : 2.0 * v);
 }
 
-/**
- * Bruit de Perlin 2D déterministe.
- */
 export function noise2D(x, y) {
   const X = Math.floor(x) & 255;
   const Y = Math.floor(y) & 255;
@@ -73,9 +78,6 @@ export function noise2D(x, y) {
   );
 }
 
-/**
- * Bruit fractal multi-octaves (FBM) pour les ondulations naturelles du terrain et des bouquets de fleurs.
- */
 export function fbm(x, y, oct = 4) {
   let val = 0;
   let amp = 0.5;
@@ -88,9 +90,6 @@ export function fbm(x, y, oct = 4) {
   return val;
 }
 
-/**
- * Bruit de crêtes acérées (Ridged Multifractal) pour les pics alpins.
- */
 export function ridgeNoise(x, y, oct = 4) {
   let val = 0;
   let amp = 0.5;
@@ -104,9 +103,6 @@ export function ridgeNoise(x, y, oct = 4) {
   return val;
 }
 
-/**
- * Distance euclidienne 2D entre un point (px, pz) et le segment [A, B].
- */
 export function distSeg(px, pz, ax, az, bx, bz) {
   const vx = bx - ax;
   const vz = bz - az;
@@ -116,135 +112,201 @@ export function distSeg(px, pz, ax, az, bx, bz) {
   return Math.hypot(px - (ax + t * vx), pz - (az + t * vz));
 }
 
+// =========================================================================
+// RÉSEAU DE SENTIERS SCULPTÉS [ax, az, ay, bx, bz, by, halfWidth, blendRadius]
+// Chaque segment a une pente douce (10° à 17°) et s'intègre dans le relief !
+// =========================================================================
+export const TRAIL_SEGMENTS = [
+  // 1. Plateau du chalet -> Belvédère & Feu de camp
+  [0, -7.2, 12.0, -13.5, -16.5, 10.6, 2.2, 5.5],
+  [0, -7.2, 12.0, 8.8, -8.2, 12.0, 2.2, 5.5],
+
+  // 2. Vers le Grand Pont Suspendu (et descente optionnelle SOUS le pont dans le ravin)
+  [-13.5, -16.5, 10.6, -28.0, -24.0, 7.6, 2.5, 6.2],
+  [-28.0, -24.0, 7.6, -36.0, -30.0, 6.0, 2.6, 6.2],
+  // Sentier discret descendant dans la gorge sous le pont et remontant de l'autre côté
+  [-28.0, -24.0, 7.6, -32.0, -44.0, -0.5, 2.2, 5.2],
+  [-32.0, -44.0, -0.5, -48.0, -41.0, -5.5, 2.5, 5.5],
+  [-48.0, -41.0, -5.5, -62.0, -40.0, -1.2, 2.2, 5.2],
+  [-62.0, -40.0, -1.2, -60.0, -52.0, 2.0, 2.4, 5.5],
+
+  // 3. Sortie Pont Suspendu -> Tunnel de la Galerie des Cristaux -> Crique Ouest
+  [-60.0, -52.0, 2.0, -68.0, -74.0, -4.0, 2.6, 6.2],
+  [-68.0, -74.0, -4.0, -68.0, -104.0, -9.5, 3.3, 6.5], // Sol plat & large du tunnel !
+  [-68.0, -104.0, -9.5, -60.0, -115.0, -10.8, 2.8, 6.2],
+
+  // 4. Contournement piéton de la crique ouest (alternative calme aux Pierres Sautées)
+  [-60.0, -115.0, -10.8, -66.0, -134.0, -10.5, 2.4, 5.8],
+  [-66.0, -134.0, -10.5, -46.0, -148.0, -10.2, 2.4, 5.8],
+  [-46.0, -148.0, -10.2, -22.0, -144.0, -10.4, 2.6, 6.0],
+
+  // 5. Descente directe du Belvédère vers la Rive Sud & le Ponton du Lac
+  [-13.5, -16.5, 10.6, -2.0, -36.0, 2.5, 2.5, 6.2],
+  [-2.0, -36.0, 2.5, 12.0, -50.0, -5.0, 2.5, 6.2],
+  [12.0, -50.0, -5.0, 4.0, -64.0, -10.8, 2.7, 6.2],
+
+  // 6. Lacets taillés montant la Grande Montagne d'en face jusqu'au Col du Printemps
+  [-22.0, -144.0, -10.4, 10.0, -155.0, -3.5, 2.6, 5.8],
+  [10.0, -155.0, -3.5, 36.0, -169.0, 4.5, 2.6, 5.8],
+  [36.0, -169.0, 4.5, 4.0, -183.0, 13.5, 2.6, 5.8],
+  [4.0, -183.0, 13.5, -26.0, -196.0, 20.5, 2.6, 5.8],
+  [-26.0, -196.0, 20.5, -4.0, -208.0, 26.0, 2.8, 6.2],
+
+  // 7. Crête Ouest : Col du Printemps -> Sommet Pic du D+ (3 420 m)
+  [-4.0, -208.0, 26.0, -36.0, -219.0, 36.0, 2.7, 6.2],
+  [-36.0, -219.0, 36.0, -66.0, -232.0, 46.0, 2.8, 6.5],
+
+  // 8. Crête Est : Col du Printemps -> Passerelle -> Aiguille des Crêtes (3 185 m)
+  [-4.0, -208.0, 26.0, 20.0, -217.0, 33.0, 2.7, 6.2],
+  // (Passerelle aérienne entre 20,-217 et 38,-225)
+  [38.0, -225.0, 38.0, 54.0, -234.0, 43.0, 2.8, 6.5],
+
+  // 9. Boucle panoramique Est (Cascade -> Corniche du Lac -> Promontoire -> Edelweiss -> Feu)
+  [36.0, -169.0, 4.5, 56.0, -150.0, 1.5, 2.5, 6.0],
+  [56.0, -150.0, 1.5, 68.0, -120.0, -2.5, 2.5, 6.0],
+  [68.0, -120.0, -2.5, 70.0, -86.0, -2.0, 2.5, 6.0],
+  [70.0, -86.0, -2.0, 62.0, -54.0, 5.0, 2.5, 6.0],
+  [62.0, -54.0, 5.0, 48.0, -32.0, 12.2, 2.6, 6.2],
+  [48.0, -32.0, 12.2, 28.0, -20.0, 11.4, 2.5, 6.0],
+  [28.0, -20.0, 11.4, 8.8, -8.2, 12.0, 2.4, 5.8],
+
+  // 10. Boucle forestière Sud derrière le chalet (Stèle de l'Alpiniste Inconnu)
+  [8.8, -8.2, 12.0, 18.0, 12.0, 14.5, 2.4, 5.8],
+  [18.0, 12.0, 14.5, 22.0, 38.0, 16.5, 2.6, 6.0],
+  [22.0, 38.0, 16.5, -8.0, 32.0, 14.8, 2.4, 5.8],
+  [-8.0, 32.0, 14.8, -14.0, 8.0, 12.2, 2.4, 5.8],
+  [-14.0, 8.0, 12.2, -13.5, -16.5, 10.6, 2.4, 5.8]
+];
+
+// Plateformes / clairières planes garanties autour des lieux clés & Easter Eggs
+// Format : [cx, cz, targetY, innerRadius, outerRadius]
+export const FLAT_CLEARINGS = [
+  [0, 0.5, PLATEAU_Y, 13.5, 23.0],       // Plateau du Chalet & Feu de camp
+  [-13.5, -16.5, 10.6, 4.2, 9.5],        // Esplanade du Belvédère
+  [-36.0, -30.0, 6.0, 3.8, 8.5],         // Ancrage A Pont Suspendu
+  [-60.0, -52.0, 2.0, 3.8, 8.5],         // Ancrage B Pont Suspendu
+  [-48.0, -41.0, -5.5, 4.2, 9.5],        // Fond du Ravin sous le Pont (Carnet)
+  [-60.0, -115.0, -10.8, 4.2, 9.0],      // Crique Ouest (départ Pierres Sautées)
+  [-22.0, -144.0, -10.4, 4.5, 9.5],      // Rive Nord (Cairn des Voyageurs)
+  [4.0, -64.0, -10.8, 4.5, 9.5],         // Rive Sud (départ Ponton du Lac)
+  [-4.0, -208.0, 26.0, 7.0, 14.0],       // Col du Printemps (Arche & Arbre Doré)
+  [-66.0, -232.0, 46.0, 6.8, 14.0],      // Sommet Pic du D+ (Croix & Sablier)
+  [54.0, -234.0, 43.0, 6.2, 13.0],       // Sommet Aiguille des Crêtes (Lanterne)
+  [28.0, -20.0, 11.4, 4.2, 8.8],         // Éperon de l'Edelweiss
+  [48.0, -32.0, 12.2, 5.2, 10.5],        // Promontoire Oriental (Cercle des Étoiles)
+  [22.0, 38.0, 16.5, 5.2, 10.5]          // Clairière Sud (Stèle de l'Alpiniste)
+];
+
 /**
- * Distance au sentier qui relie le chalet, le Belvédère, le feu de camp
- * et les grands circuits d'exploration (pont, tunnel, lac, sommets, sanctuaires).
+ * Distance minimale au réseau complet de sentiers (utilisé pour la couleur de piste et l'exclusion d'arbres).
  */
 export function distToPath(x, z) {
-  return Math.min(
-    distSeg(x, z, 0, -7.2, -13.5, -16.5),
-    distSeg(x, z, 0, -7.2, 8.8, -8.2),
-    // Vers le Pont Suspendu & le Tunnel
-    distSeg(x, z, -13.5, -16.5, -34, -26),
-    distSeg(x, z, -62, -56, -72, -84),
-    distSeg(x, z, -72, -84, -72, -114),
-    distSeg(x, z, -72, -114, -58, -118),
-    // Descente vers le Ponton du Lac
-    distSeg(x, z, -13.5, -16.5, -8, -42),
-    distSeg(x, z, -8, -42, 2, -68),
-    // Montée vers le Col du Printemps & les deux sommets d'en face
-    distSeg(x, z, -20, -152, 6, -170),
-    distSeg(x, z, 6, -170, -24, -192),
-    distSeg(x, z, -24, -192, -5, -212),
-    distSeg(x, z, -5, -212, -40, -224),
-    distSeg(x, z, -40, -224, -74, -236),
-    distSeg(x, z, -5, -212, 26, -226),
-    distSeg(x, z, 26, -226, 58, -242),
-    // Forêt secrète derrière le chalet & Promontoire Est
-    distSeg(x, z, 8.8, -8.2, 18, 12),
-    distSeg(x, z, 18, 12, 24, 44),
-    distSeg(x, z, 8.8, -8.2, 28, -22),
-    distSeg(x, z, 28, -22, 48, -32)
-  );
+  let minD = 999;
+  for (let i = 0; i < TRAIL_SEGMENTS.length; i++) {
+    const s = TRAIL_SEGMENTS[i];
+    const d = distSeg(x, z, s[0], s[1], s[3], s[4]);
+    if (d < minD) minD = d;
+  }
+  return minD;
 }
 
 /**
- * Retourne l'altitude exacte du terrain naturel à la position (x, z).
- * Inclut le massif alpin sculpté, le bassin du lac, le ravin sous le Pont Suspendu,
- * le couloir du Tunnel des Cristaux et les berges des Pierres Sautées & Ponton.
+ * Distance normalisée au centre du lac (< 1.0 = dans le bassin du lac).
+ */
+export function getLakeNormDist(x, z) {
+  return Math.hypot((x - LAKE_CENTER_X) / LAKE_RX, (z - LAKE_CENTER_Z) / LAKE_RZ);
+}
+
+/**
+ * Retourne l'altitude exacte du terrain alpin à la position (x, z).
+ * Combine un massif harmonieux + un lac glaciaire central + la sculpture fluide
+ * de tout le réseau de chemins et de clairières (zéro paroi bloquante !).
  */
 export function getTerrainHeight(x, z) {
-  const rCenter = Math.hypot(x, z - 0.5);
-  const rBelv = Math.hypot(x + 14, z + 17);
+  // 1. Relief naturel de base (massif doux et lisible façon Firewatch / Zelda)
+  const macro = fbm(x * 0.0068, z * 0.0068, 4) * 18.0;
+  const detail = fbm(x * 0.026, z * 0.026, 3) * 1.9;
 
-  // Déformation organique des coordonnées (domain warping) pour des arêtes naturelles
-  const warpX = x + fbm(x * 0.0045 + 3.1, z * 0.0045 - 1.7, 3) * 34;
-  const warpZ = z + fbm(x * 0.0045 - 2.4, z * 0.0045 + 4.2, 3) * 34;
+  // Bassin du lac central (z = -66..-142, x = -58..+58) + crique ouest pour les pierres sautées
+  const lakeNorm = getLakeNormDist(x, z);
+  const lakeCove = fbm(x * 0.02 + 4.1, z * 0.02 - 2.3, 2) * 0.14;
+  const lakeBowl = (1.0 - smoothstep(0.42, 1.18, lakeNorm + lakeCove)) * -25.0;
 
-  // Ondulations de l'alpage & micro-relief naturel
-  const macro = fbm(x * 0.0075, z * 0.0075, 4) * 24;
-  const detail = fbm(x * 0.032, z * 0.032, 3) * 2.6 + fbm(x * 0.085, z * 0.085, 2) * 0.55;
+  // Pente douce descendant du plateau chalet vers la vallée du lac
+  const southToValley = smoothstep(-16, -68, z) * -13.0 * (1.0 - smoothstep(55, 130, Math.abs(x)));
 
-  // Bassin glaciaire elliptique creusé pour le lac alpin (centré vers x = 0, z = -108)
-  const lakeDx = x / 118;
-  const lakeDz = (z + 108) / 64;
-  const lakeDist = Math.hypot(lakeDx, lakeDz);
-  const lakeCoveNoise = fbm(x * 0.018 + 5.2, z * 0.018 - 3.4, 3) * 0.24;
-  const valleyDrop =
-    smoothstep(-19, -86, z) * -44 +
-    (1.0 - smoothstep(0.45, 1.18, lakeDist + lakeCoveNoise)) * -20;
+  // Grande montagne d'en face (graduelle de z=-140 à z=-245, puis hauts pics grandioses en toile de fond)
+  const frontSlope = smoothstep(-140, -238, z) * 44.0;
+  const farBackdrop =
+    smoothstep(-230, -325, z) * (58.0 + ridgeNoise(x * 0.009 + 1.4, z * 0.009 - 2.1, 4) * 42.0);
+  const sideRanges =
+    smoothstep(86, 240, Math.abs(x)) *
+    smoothstep(50, -180, z) *
+    (36.0 + ridgeNoise(x * 0.011, z * 0.011, 3) * 38.0);
 
-  // Chaîne de hauts sommets alpins au nord + arêtes latérales (cirque grandiose)
-  const farNorth = smoothstep(-122, -285, z);
-  const farSides = smoothstep(82, 245, Math.abs(x)) * smoothstep(26, -155, z);
-  const mainRidges = ridgeNoise(warpX * 0.0068 + 2.5, warpZ * 0.0068 - 1.3, 5);
-  const sharpCrags = ridgeNoise(warpX * 0.019 - 4.1, warpZ * 0.019 + 2.7, 3);
-  const ridgeProfile = 0.32 + 1.05 * Math.pow(mainRidges, 1.15) + 0.28 * sharpCrags;
+  // Pics principaux alignés avec les deux sommets explorables
+  const picLeft = Math.exp(-Math.pow((x + 68) / 48, 2) - Math.pow((z + 234) / 46, 2)) * 22.0;
+  const picRight = Math.exp(-Math.pow((x - 56) / 46, 2) - Math.pow((z + 236) / 44, 2)) * 20.0;
+  const colSaddle = Math.exp(-Math.pow((x + 4) / 30, 2) - Math.pow((z + 208) / 34, 2)) * -10.0;
 
-  // Trois massifs emblématiques alignés avec la longue-vue (Pic du D+, Aiguille, Col)
-  const picLeft = Math.exp(-Math.pow((x + 74) / 62, 2) - Math.pow((z + 238) / 56, 2)) * 58;
-  const picRight = Math.exp(-Math.pow((x - 58) / 58, 2) - Math.pow((z + 246) / 54, 2)) * 54;
-  const colDip = Math.exp(-Math.pow((x + 5) / 38, 2) - Math.pow((z + 215) / 48, 2)) * -18;
+  // Collines boisées douces derrière le chalet (au sud)
+  const backHills = smoothstep(22, 115, z) * (18.0 + ridgeNoise(x * 0.012, z * 0.012, 3) * 20.0);
 
-  const peaks =
-    (farNorth * 148 + farSides * 96) * ridgeProfile +
-    (picLeft + picRight + colDip) * (0.65 + 0.55 * mainRidges);
-
-  // Crête boisée protectrice derrière le chalet (au sud)
-  const backRidge =
-    smoothstep(24, 118, z) *
-    (28 + ridgeNoise(warpX * 0.011, warpZ * 0.011, 4) * 44);
-
-  let h = 11.4 + macro + detail + valleyDrop + peaks + backRidge;
-
-  // Ancrage exact du plateau chalet/feu et de l'esplanade du Belvédère
-  h = lerp(h, PLATEAU_Y, 1.0 - smoothstep(13.5, 24.0, rCenter));
-  h = lerp(h, 10.6, 1.0 - smoothstep(3.8, 9.2, rBelv));
+  let h = 11.6 + macro + detail + southToValley + lakeBowl + frontSlope + farBackdrop + sideRanges + picLeft + picRight + colSaddle + backHills;
 
   // Ravin creusé sous le Grand Pont Suspendu (centre vers -48, -41)
-  const rGorge = Math.hypot((x + 48) / 13.5, (z + 41) / 13.5);
-  if (rGorge < 1.25) {
-    h -= (1.0 - smoothstep(0.15, 1.25, rGorge)) * 11.5;
+  const rGorge = Math.hypot((x + 48) / 13.0, (z + 41) / 13.0);
+  if (rGorge < 1.35) {
+    h = lerp(h, -6.2, 1.0 - smoothstep(0.2, 1.35, rGorge));
   }
 
-  // Ancrages stables aux deux extrémités du Pont Suspendu
-  const rBridgeA = Math.hypot(x + 34, z + 26);
-  if (rBridgeA < 8.5) h = lerp(h, 5.2, 1.0 - smoothstep(3.2, 8.5, rBridgeA));
-  const rBridgeB = Math.hypot(x + 62, z + 56);
-  if (rBridgeB < 8.5) h = lerp(h, -4.8, 1.0 - smoothstep(3.2, 8.5, rBridgeB));
+  // Brèche rocheuse dramatique sous la Passerelle de l'Aiguille (29, -221)
+  const rNotch = Math.hypot((x - 29) / 8.5, (z + 221) / 8.5);
+  if (rNotch < 1.2) {
+    h -= (1.0 - smoothstep(0.1, 1.2, rNotch)) * 8.5;
+  }
 
-  // Couloir du Tunnel de la Galerie des Cristaux (x = -72, z = -84..-114)
-  if (x > -84 && x < -60 && z < -78 && z > -120) {
-    const tTun = Math.max(0, Math.min(1, (-84 - z) / 30));
-    const dxTun = Math.abs(x + 72);
-    const zPad = z > -84 ? z + 84 : z < -114 ? -114 - z : 0;
-    const distTun = Math.hypot(dxTun, zPad);
-    if (distTun < 7.5) {
-      const floorTarget = lerp(-15.5, -27.5, tTun);
-      h = lerp(h, floorTarget, 1.0 - smoothstep(2.8, 7.5, distTun));
+  // Crique turquoise creusée sous les Pierres Sautées (-54,-118 -> -26,-138)
+  const dJumps = distSeg(x, z, -52, -119, -27, -138);
+  if (dJumps < 9.0) {
+    h = Math.min(h, lerp(LAKE_Y - 3.2, h, smoothstep(3.8, 9.0, dJumps)));
+  }
+
+  // 2. Sculpture fluide de TOUS les sentiers (moyenne pondérée douce sans arêtes dures)
+  let sumW = 0;
+  let sumWY = 0;
+  let maxBlend = 0;
+  for (let i = 0; i < TRAIL_SEGMENTS.length; i++) {
+    const s = TRAIL_SEGMENTS[i];
+    const vx = s[3] - s[0];
+    const vz = s[4] - s[1];
+    const lenSq = vx * vx + vz * vz;
+    const t = Math.max(0, Math.min(1, ((x - s[0]) * vx + (z - s[1]) * vz) / lenSq));
+    const d = Math.hypot(x - (s[0] + t * vx), z - (s[1] + t * vz));
+    if (d < s[7]) {
+      const w = 1.0 - smoothstep(s[6], s[7], d);
+      if (w > 0.0001) {
+        const segY = lerp(s[2], s[5], t);
+        const sharpW = w * w + 0.0001;
+        sumW += sharpW;
+        sumWY += sharpW * segY;
+        if (w > maxBlend) maxBlend = w;
+      }
+    }
+  }
+  if (maxBlend > 0.0001) {
+    h = lerp(h, sumWY / sumW, maxBlend);
+  }
+
+  // 3. Plateformes planes garanties autour du chalet, ponts, sommets & Easter Eggs
+  for (let i = 0; i < FLAT_CLEARINGS.length; i++) {
+    const c = FLAT_CLEARINGS[i];
+    const d = Math.hypot(x - c[0], z - c[1]);
+    if (d < c[4]) {
+      h = lerp(h, c[2], 1.0 - smoothstep(c[3], c[4], d));
     }
   }
 
-  // Rives accueillantes pour les Pierres Sautées du Lac & le Ponton Sud
-  const rJumpStart = Math.hypot(x + 58, z + 118);
-  if (rJumpStart < 8.5) h = lerp(h, LAKE_Y + 0.85, 1.0 - smoothstep(3.0, 8.5, rJumpStart));
-
-  const rJumpEnd = Math.hypot(x + 20, z + 152);
-  if (rJumpEnd < 9.5) h = lerp(h, LAKE_Y + 1.35, 1.0 - smoothstep(3.5, 9.5, rJumpEnd));
-
-  const rPierShore = Math.hypot(x - 2, z + 68);
-  if (rPierShore < 8.5) h = lerp(h, LAKE_Y + 1.4, 1.0 - smoothstep(3.0, 8.5, rPierShore));
-
-  // Creusement garanti de la crique turquoise sous les Pierres Sautées (-58,-118 -> -20,-152)
-  const dCove = distSeg(x, z, -52, -123, -25, -147);
-  if (dCove < 9.5) {
-    h = Math.min(h, lerp(LAKE_Y - 3.6, h, smoothstep(3.8, 9.5, dCove)));
-  }
-
-  const dp = distToPath(x, z);
-  if (dp < 2.0) {
-    h -= (1.0 - smoothstep(0.6, 2.0, dp)) * 0.12;
-  }
   return h;
 }
 
@@ -252,7 +314,7 @@ export function getTerrainHeight(x, z) {
  * Retourne la composante Y de la normale du sol (1 = plat, proche de 0 = falaise).
  */
 export function getTerrainSlope(x, z) {
-  const e = 0.6;
+  const e = 0.65;
   return new THREE.Vector3(
     getTerrainHeight(x - e, z) - getTerrainHeight(x + e, z),
     2 * e,
@@ -262,18 +324,15 @@ export function getTerrainSlope(x, z) {
 
 /**
  * Retourne l'altitude praticable (terrain + chalet + ponts/plateformes surélevées + flottabilité lac).
- * @param {number} x
- * @param {number} z
- * @param {number|null} refFootY Altitude actuelle des pieds (permet de passer SOUS un pont sans se téléporter dessus).
  */
 export function getWalkableHeight(x, z, refFootY = null) {
   let y = getTerrainHeight(x, z);
 
-  // Flottabilité douce sur le lac glaciaire (impossible de couler au fond)
+  // Flottabilité douce sur le lac glaciaire
   y = Math.max(y, LAKE_Y - 0.55);
 
   if (x >= -5.85 && x <= 5.85 && z >= -5.65 && z <= 6.45) {
-    if (refFootY === null || refFootY >= CHALET_FLOOR_Y - 1.35) {
+    if (refFootY === null || refFootY >= CHALET_FLOOR_Y - 1.45) {
       y = Math.max(y, CHALET_FLOOR_Y);
     }
   }
@@ -286,7 +345,7 @@ export function getWalkableHeight(x, z, refFootY = null) {
   // Surfaces surélevées enregistrées (Pont Suspendu, Ponton, Pierres Sautées, Passerelles)
   for (let i = 0; i < WALKABLE_SURFACES.length; i++) {
     const sy = WALKABLE_SURFACES[i](x, z);
-    if (sy !== null && (refFootY === null || refFootY >= sy - 1.35)) {
+    if (sy !== null && (refFootY === null || refFootY >= sy - 1.45)) {
       y = Math.max(y, sy);
     }
   }
@@ -294,8 +353,7 @@ export function getWalkableHeight(x, z, refFootY = null) {
 }
 
 /**
- * Empêche le joueur de traverser les murs du chalet (avec passage par la porte ouverte)
- * tout en ouvrant tout le massif alpin jusqu'aux grands sommets (-275..+275).
+ * Collisions murs du chalet + limites larges de tout le massif alpin (-265..+265).
  */
 export function resolveCollisions(nx, nz, playerPos, isDoorOpen) {
   const m = 0.36;
@@ -317,7 +375,7 @@ export function resolveCollisions(nx, nz, playerPos, isDoorOpen) {
     nx = playerPos.x < 4.5 ? 4.5 - m - 0.16 : 4.5 + m + 0.16;
   }
   return {
-    x: Math.max(-275, Math.min(275, nx)),
-    z: Math.max(-275, Math.min(275, nz))
+    x: Math.max(-255, Math.min(255, nx)),
+    z: Math.max(-265, Math.min(130, nz))
   };
 }
