@@ -2,6 +2,10 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.m
 import {
   WEAPONS,
   WEAPON_BY_ID,
+  PAP_TIERS,
+  normalizePapLevel,
+  getWeaponStats,
+  renderArsenalPanel,
   createArticulatedZombie,
   animateZombieMesh,
   createFirstPersonWeaponRig
@@ -20,145 +24,154 @@ const GRAVITY = 32;
 const JUMP_VEL = 9.4;
 const JUMP_VEL_STAMINA = 10.4;
 const BLEEDOUT_MS = 25000;
-const MAX_REPAIR_PTS_PER_WAVE = 120;
+const MAX_REPAIR_PTS_PER_WAVE = 140;
 
-// --- 4 MODES DE DIFFICULTÉ (DÉCALÉS + VRAI MODE IMPOSSIBLE) ---
+// --- 4 MODES DE DIFFICULTÉ À PROGRESSION MAÎTRISÉE ---
 const DIFFICULTIES = {
   facile: {
     id: "facile",
     label: "Facile",
     icon: "🟢",
     color: "#22c55e",
-    desc: "Ex-Moyen : vagues progressives, Sprinteurs dès la manche 2, 1 Boss blindé tous les 5 niveaux, bonus standards.",
-    startPoints: 500,
-    hpMult: 1.0,
-    spdMult: 1.0,
-    dmg: 34,
-    bossDmg: 58,
-    biteCd: 850,
-    waveMult: 1.0,
+    desc: "Progression fluide : zombies accessibles même après la manche 15, bonus généreux, 1 Boss toutes les 5 manches.",
+    startPoints: 650,
+    hpMult: 0.84,
+    spdMult: 0.96,
+    dmg: 28,
+    bossDmg: 50,
+    biteCd: 880,
+    waveMult: 0.92,
     maxActive: 16,
-    bossHpMult: 9.5,
+    bossHpMult: 6.5,
     bossCount: () => 1,
-    maxSprinters: (w) => (w < 2 ? 0 : (w < 5 ? 1 : 2)),
+    maxSprinters: (w) => (w < 3 ? 0 : (w < 8 ? 1 : 2)),
     maxSlows: (w) => (w < 2 ? 1 : 2),
-    dropChance: 0.12,
-    bossDropChance: 0.90,
+    dropChance: 0.14,
+    bossDropChance: 0.92,
     maxDropsPerWave: 4,
-    buffDurationMs: 20000,
-    dropLifetimeMs: 20000,
-    ripMult: 1.0,
-    regenDelay: 4000,
-    spawnDelayMult: 1.0
+    buffDurationMs: 22000,
+    dropLifetimeMs: 22000,
+    ripMult: 0.95,
+    regenDelay: 3600,
+    spawnDelayMult: 1.04
   },
   moyen: {
     id: "moyen",
     label: "Moyen",
     icon: "🟡",
     color: "#facc15",
-    desc: "Ex-Difficile : horde dense, zombies solides & rapides, bonus réduits, 2 Boss blindés dès la manche 10.",
-    startPoints: 500,
-    hpMult: 1.38,
-    spdMult: 1.14,
-    dmg: 46,
-    bossDmg: 78,
-    biteCd: 720,
-    waveMult: 1.30,
+    desc: "Équilibre arcade : vagues denses, Sprinteurs dès la manche 2, 2 Boss dès la manche 15, Pack-a-Punch II-III conseillé.",
+    startPoints: 550,
+    hpMult: 1.12,
+    spdMult: 1.08,
+    dmg: 38,
+    bossDmg: 68,
+    biteCd: 740,
+    waveMult: 1.15,
     maxActive: 20,
-    bossHpMult: 13.0,
-    bossCount: (w) => (w >= 10 ? 2 : 1),
-    maxSprinters: (w) => (w < 2 ? 0 : Math.min(4, Math.floor(w / 2) + 1)),
+    bossHpMult: 9.0,
+    bossCount: (w) => (w >= 15 ? 2 : 1),
+    maxSprinters: (w) => (w < 2 ? 0 : Math.min(4, Math.floor(w / 3) + 1)),
     maxSlows: () => 1,
-    dropChance: 0.075,
-    bossDropChance: 0.65,
+    dropChance: 0.10,
+    bossDropChance: 0.72,
     maxDropsPerWave: 3,
-    buffDurationMs: 16000,
-    dropLifetimeMs: 16000,
-    ripMult: 1.25,
-    regenDelay: 4800,
-    spawnDelayMult: 0.85
+    buffDurationMs: 18000,
+    dropLifetimeMs: 18000,
+    ripMult: 1.15,
+    regenDelay: 4400,
+    spawnDelayMult: 0.90
   },
   difficile: {
     id: "difficile",
     label: "Difficile",
     icon: "🔴",
     color: "#f97316",
-    desc: "Ex-Impossible : 2 coups = à terre, Sprinteurs dès la manche 1, bonus rares & escouades de Boss.",
+    desc: "Survie tendue : 2 coups = à terre sans Mastodonte, hordes rapides, bonus rares & escouades de Boss.",
     startPoints: 500,
-    hpMult: 1.80,
-    spdMult: 1.26,
-    dmg: 55,
-    bossDmg: 98,
-    biteCd: 600,
-    waveMult: 1.60,
+    hpMult: 1.46,
+    spdMult: 1.20,
+    dmg: 50,
+    bossDmg: 90,
+    biteCd: 620,
+    waveMult: 1.42,
     maxActive: 24,
-    bossHpMult: 17.5,
+    bossHpMult: 12.5,
     bossCount: (w) => Math.min(4, Math.floor(w / 5) + 1),
-    maxSprinters: (w) => Math.min(6, Math.ceil(w * 0.8) + 1),
+    maxSprinters: (w) => Math.min(6, Math.ceil(w * 0.65) + 1),
     maxSlows: () => 0,
-    dropChance: 0.04,
-    bossDropChance: 0.40,
+    dropChance: 0.06,
+    bossDropChance: 0.48,
     maxDropsPerWave: 2,
-    buffDurationMs: 13000,
-    dropLifetimeMs: 13000,
-    ripMult: 1.55,
-    regenDelay: 5800,
-    spawnDelayMult: 0.70
+    buffDurationMs: 14000,
+    dropLifetimeMs: 14000,
+    ripMult: 1.42,
+    regenDelay: 5400,
+    spawnDelayMult: 0.76
   },
   impossible: {
     id: "impossible",
     label: "Impossible",
     icon: "💀",
     color: "#ef4444",
-    desc: "Mode bâtard sans pitié : 2 claques = cimetière, hordes démentes ultra-rapides, bonus quasi inexistants & Boss increvables (2 dès la manche 5).",
+    desc: "Mode bâtard sans pitié : hordes ultra-rapides, 2 claques = cimetière, bonus rares & Boss blindés en meute.",
     startPoints: 450,
-    hpMult: 2.55,
-    spdMult: 1.42,
-    dmg: 75,
-    bossDmg: 140,
-    biteCd: 460,
-    waveMult: 2.05,
+    hpMult: 2.02,
+    spdMult: 1.34,
+    dmg: 70,
+    bossDmg: 130,
+    biteCd: 480,
+    waveMult: 1.82,
     maxActive: 30,
-    bossHpMult: 25.0,
+    bossHpMult: 17.5,
     bossCount: (w) => Math.min(6, Math.floor(w / 5) + 1),
-    maxSprinters: (w) => Math.min(12, Math.ceil(w * 1.4) + 3),
+    maxSprinters: (w) => Math.min(10, Math.ceil(w * 1.1) + 2),
     maxSlows: () => 0,
-    dropChance: 0.015,
-    bossDropChance: 0.18,
+    dropChance: 0.028,
+    bossDropChance: 0.25,
     maxDropsPerWave: 1,
-    buffDurationMs: 10000,
-    dropLifetimeMs: 10000,
-    ripMult: 2.10,
-    regenDelay: 7400,
-    spawnDelayMult: 0.50
+    buffDurationMs: 11000,
+    dropLifetimeMs: 11000,
+    ripMult: 1.85,
+    regenDelay: 6800,
+    spawnDelayMult: 0.56
   }
 };
 
 const DIFF_ORDER = ["facile", "moyen", "difficile", "impossible"];
 
 function computeWaveTotal(wave, nbPlayers, diffCfg) {
-  const base = 4 + wave * 4 + Math.max(0, nbPlayers - 1) * 3;
+  const base = 5 + wave * 3.5 + Math.max(0, nbPlayers - 1) * 3;
   const total = Math.max(6, Math.round(base * diffCfg.waveMult));
   const minBosses = (wave % 5 === 0) ? diffCfg.bossCount(wave) : 0;
   return Math.max(total, minBosses + 3);
 }
 
-// --- ÉQUILIBRAGE DES ARMES & RARETÉ BOÎTE MYSTÈRE ---
-const RARE_WEAPON_CATS = new Set(["Miracle", "Spécial", "Brainrot", "AD+"]);
-
-function getWeaponRarityWeight(w) {
-  if (!w) return 1;
-  if (RARE_WEAPON_CATS.has(w.cat) || w.dmg >= 280) return 0.55;
-  if (w.dmg >= 170 || (w.splash && w.splash > 0) || (w.pierce && w.pierce >= 3) || w.cat === "Sniper") return 1.5;
-  if (w.dmg >= 95) return 4.5;
-  return 10.0;
+// Courbe de PV progressive (fini le mur manche 10 !)
+function computeZombieBaseHp(wave, diffCfg) {
+  const w = Math.max(1, wave || 1);
+  let raw = 75 + (w - 1) * 38;
+  if (w > 5) raw += (w - 5) * 52;
+  if (w > 12) raw += Math.pow(w - 12, 1.24) * 44;
+  return Math.round(raw * diffCfg.hpMult);
 }
 
-function pickWeightedBoxWeapon(pool) {
+// --- BOÎTE MYSTÈRE FUN & ÉQUILIBRÉE (~60 % ARMES RARES / TACTIQUES / ÉPIQUES / MIRACLES) ---
+const RARITY_BOX_WEIGHTS = {
+  common:   2.6,
+  uncommon: 3.4,
+  rare:     4.6,
+  epic:     4.2,
+  miracle:  3.2
+};
+
+function pickWeightedBoxWeapon(pool, recentIds = []) {
   if (!pool || pool.length === 0) return WEAPONS[1] || WEAPONS[0];
+  const recentSet = new Set(recentIds);
   let totalW = 0;
   const weights = pool.map((w) => {
-    const wt = getWeaponRarityWeight(w);
+    let wt = RARITY_BOX_WEIGHTS[w.rarity] || 3.2;
+    if (recentSet.has(w.id)) wt *= 0.22; // Évite de retomber sur les mêmes armes
     totalW += wt;
     return wt;
   });
@@ -170,32 +183,20 @@ function pickWeightedBoxWeapon(pool) {
   return pool[pool.length - 1];
 }
 
-function computeBalancedWeaponDamage(def, isPap, hasDoubleTap, wave, isBoss) {
-  const rawDmg = def?.dmg || 30;
-  // Compression des armes à dégâts démesurés pour éviter le one-shot gratuit
-  const compressed = rawDmg <= 120
-    ? rawDmg * 0.84
-    : (120 * 0.84) + Math.pow(rawDmg - 120, 0.76) * 1.12;
-
-  const isHeavyBurst = rawDmg >= 140 || Boolean(def?.splash) || Boolean(def?.special) || RARE_WEAPON_CATS.has(def?.cat);
-  // Les armes one-shot/burst perdent vite leur efficacité au fil des manches
-  const waveFalloff = isHeavyBurst
-    ? 1 / (1 + Math.max(0, (wave || 1) - 2) * 0.17)
-    : 1 / (1 + Math.max(0, (wave || 1) - 5) * 0.05);
-
-  const papMult = isPap ? 1.65 : 1.0;
-  const dtMult = hasDoubleTap ? 1.45 : 1.0;
-  const bossArmor = isBoss ? (isHeavyBurst ? 0.58 : 0.82) : 1.0;
-
-  return Math.max(8, compressed * waveFalloff * papMult * dtMult * bossArmor);
+// Dégâts fidèles aux stats affichées (zéro nerf caché par manche !)
+function computeWeaponHitDamage(effDef, hasDoubleTap, isBoss) {
+  const base = effDef?.dmg || 30;
+  const dtMult = hasDoubleTap ? 1.40 : 1.0;
+  const bossArmor = isBoss ? 0.85 : 1.0;
+  return Math.max(10, Math.round(base * dtMult * bossArmor));
 }
 
-// --- MOTEUR AUDIO SPATIALISÉ (CHAOS MULTI + GROGNEMENTS + GORE DOOM) ---
+// --- MOTEUR AUDIO SPATIALISÉ BOOSTÉ (TIRS ALLIÉS + GROGNEMENTS + GORE DOOM) ---
 function createChaosAudioEngine() {
   let ac = null;
   let noiseBuf = null;
   let activeVoices = 0;
-  const MAX_VOICES = 14;
+  const MAX_VOICES = 20;
 
   function ensureCtx() {
     if (!ac) {
@@ -211,11 +212,11 @@ function createChaosAudioEngine() {
     return ac;
   }
 
-  function makeSpatialOut(ctx, dist, pan, baseVol) {
-    const atten = baseVol / (1 + Math.max(0, dist) * 0.085);
-    if (atten < 0.012) return null;
+  function makeSpatialOut(ctx, dist, pan, baseVol, minFloor = 0.04) {
+    const atten = Math.max(minFloor, baseVol / (1 + Math.max(0, dist) * 0.032));
+    if (atten < 0.015) return null;
     const g = ctx.createGain();
-    g.gain.value = Math.min(0.85, atten);
+    g.gain.value = Math.min(0.95, atten);
     if (ctx.createStereoPanner) {
       const p = ctx.createStereoPanner();
       p.pan.value = Math.max(-0.92, Math.min(0.92, pan || 0));
@@ -232,45 +233,48 @@ function createChaosAudioEngine() {
     setTimeout(() => { activeVoices = Math.max(0, activeVoices - 1); }, Math.ceil(durSec * 1000) + 40);
   }
 
-  function playRemoteShot(dist, pan, wDef, isPap) {
+  function playRemoteShot(dist, pan, wDef, papLevel = 0) {
     if (activeVoices >= MAX_VOICES) return;
     const ctx = ensureCtx();
     if (!ctx || !noiseBuf) return;
-    const out = makeSpatialOut(ctx, dist, pan, 0.42);
+    const shape = wDef?.shape || "pistol";
+    const isEnergy = ["raygun", "raygun2", "wunderwaffe", "railgun", "cryo", "vampire", "medic", "orbital"].includes(shape);
+    const isHeavy = (wDef?.dmg || 40) >= 130 || Boolean(wDef?.splash) || ["sniper", "barrett", "shotgun", "doublebarrel", "rpg", "zeus", "repulsor"].includes(shape);
+    const out = makeSpatialOut(ctx, dist, pan, isHeavy ? 0.88 : 0.72, isHeavy ? 0.12 : 0.08);
     if (!out) return;
 
     const t = ctx.currentTime;
-    const heavy = (wDef?.dmg || 40) >= 120 || Boolean(wDef?.splash);
-    const dur = heavy ? 0.24 : 0.13;
+    const dur = isHeavy ? 0.30 : (isEnergy ? 0.22 : 0.16);
     trackVoice(dur);
 
-    // Claquement balistique
+    // 1. Claquement balistique / souffle
     const src = ctx.createBufferSource();
     src.buffer = noiseBuf;
     const flt = ctx.createBiquadFilter();
-    flt.type = "bandpass";
-    flt.frequency.setValueAtTime(heavy ? 650 : 1450, t);
-    flt.frequency.exponentialRampToValueAtTime(220, t + dur);
-    flt.Q.value = 1.2;
+    flt.type = isEnergy ? "highpass" : "bandpass";
+    flt.frequency.setValueAtTime(isEnergy ? 2400 : (isHeavy ? 820 : 1650), t);
+    flt.frequency.exponentialRampToValueAtTime(isEnergy ? 900 : 210, t + dur);
+    flt.Q.value = isHeavy ? 0.9 : 1.3;
     const ng = ctx.createGain();
-    ng.gain.setValueAtTime(heavy ? 0.9 : 0.65, t);
+    ng.gain.setValueAtTime(isHeavy ? 0.95 : 0.72, t);
     ng.gain.exponentialRampToValueAtTime(0.001, t + dur);
     src.connect(flt); flt.connect(ng); ng.connect(out);
     src.start(t); src.stop(t + dur);
 
-    // Punch graves / laser PaP ou spécial
+    // 2. Corps de l'arme (graves lourds ou laser/PaP)
     const osc = ctx.createOscillator();
     const og = ctx.createGain();
-    if (isPap || wDef?.special) {
+    if (isEnergy || papLevel > 0) {
       osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(isPap ? 920 : 640, t);
-      osc.frequency.exponentialRampToValueAtTime(110, t + dur);
-      og.gain.setValueAtTime(0.32, t);
+      const startF = isEnergy ? 1550 : (920 + papLevel * 260);
+      osc.frequency.setValueAtTime(startF, t);
+      osc.frequency.exponentialRampToValueAtTime(140, t + dur);
+      og.gain.setValueAtTime(0.45, t);
     } else {
       osc.type = "triangle";
-      osc.frequency.setValueAtTime(heavy ? 185 : 260, t);
-      osc.frequency.exponentialRampToValueAtTime(42, t + dur);
-      og.gain.setValueAtTime(heavy ? 0.7 : 0.42, t);
+      osc.frequency.setValueAtTime(isHeavy ? 175 : 270, t);
+      osc.frequency.exponentialRampToValueAtTime(34, t + dur);
+      og.gain.setValueAtTime(isHeavy ? 0.88 : 0.55, t);
     }
     og.gain.exponentialRampToValueAtTime(0.001, t + dur);
     osc.connect(og); og.connect(out);
@@ -281,31 +285,31 @@ function createChaosAudioEngine() {
     if (activeVoices >= MAX_VOICES) return;
     const ctx = ensureCtx();
     if (!ctx || !noiseBuf) return;
-    const out = makeSpatialOut(ctx, dist, pan, 0.58);
+    const out = makeSpatialOut(ctx, dist, pan, 0.92, 0.16);
     if (!out) return;
 
     const t = ctx.currentTime;
-    const dur = 0.55;
+    const dur = 0.65;
     trackVoice(dur);
 
     const src = ctx.createBufferSource();
     src.buffer = noiseBuf;
     const flt = ctx.createBiquadFilter();
     flt.type = "lowpass";
-    flt.frequency.setValueAtTime(isVortex ? 1100 : 520, t);
-    flt.frequency.exponentialRampToValueAtTime(75, t + dur);
+    flt.frequency.setValueAtTime(isVortex ? 1200 : 620, t);
+    flt.frequency.exponentialRampToValueAtTime(65, t + dur);
     const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.95, t);
+    ng.gain.setValueAtTime(1.0, t);
     ng.gain.exponentialRampToValueAtTime(0.001, t + dur);
     src.connect(flt); flt.connect(ng); ng.connect(out);
     src.start(t); src.stop(t + dur);
 
     const sub = ctx.createOscillator();
     sub.type = "sine";
-    sub.frequency.setValueAtTime(isVortex ? 160 : 95, t);
-    sub.frequency.exponentialRampToValueAtTime(24, t + dur);
+    sub.frequency.setValueAtTime(isVortex ? 170 : 105, t);
+    sub.frequency.exponentialRampToValueAtTime(22, t + dur);
     const sg = ctx.createGain();
-    sg.gain.setValueAtTime(0.85, t);
+    sg.gain.setValueAtTime(0.92, t);
     sg.gain.exponentialRampToValueAtTime(0.001, t + dur);
     sub.connect(sg); sg.connect(out);
     sub.start(t); sub.stop(t + dur);
@@ -315,7 +319,7 @@ function createChaosAudioEngine() {
     if (activeVoices >= MAX_VOICES) return;
     const ctx = ensureCtx();
     if (!ctx || !noiseBuf) return;
-    const out = makeSpatialOut(ctx, dist, pan, isBoss ? 0.62 : 0.34);
+    const out = makeSpatialOut(ctx, dist, pan, isBoss ? 0.65 : 0.36, 0.01);
     if (!out) return;
 
     const t = ctx.currentTime;
@@ -329,13 +333,11 @@ function createChaosAudioEngine() {
     osc.frequency.linearRampToValueAtTime(baseF * (kind === "sprinter" ? 1.38 : 0.74), t + dur * 0.55);
     osc.frequency.exponentialRampToValueAtTime(Math.max(34, baseF * 0.52), t + dur);
 
-    // Modulation gutturale (LFO râpeux)
     const lfo = ctx.createOscillator();
     const lfoG = ctx.createGain();
     lfo.frequency.value = isBoss ? 19 : (kind === "sprinter" ? 38 : 26);
     lfoG.gain.value = isBoss ? 22 : 18;
-    lfo.connect(lfoG);
-    lfoG.connect(osc.frequency);
+    lfo.connect(lfoG); lfoG.connect(osc.frequency);
 
     const formant = ctx.createBiquadFilter();
     formant.type = "bandpass";
@@ -356,14 +358,13 @@ function createChaosAudioEngine() {
     if (activeVoices >= MAX_VOICES) return;
     const ctx = ensureCtx();
     if (!ctx || !noiseBuf) return;
-    const out = makeSpatialOut(ctx, dist, pan, isBoss ? 0.78 : (isHeadshot ? 0.52 : 0.44));
+    const out = makeSpatialOut(ctx, dist, pan, isBoss ? 0.80 : (isHeadshot ? 0.54 : 0.46), 0.015);
     if (!out) return;
 
     const t = ctx.currentTime;
     const dur = isBoss ? 0.85 : 0.36;
     trackVoice(dur);
 
-    // 1. Éclaboussure sanglante (DOOM wet crunch)
     const splat = ctx.createBufferSource();
     splat.buffer = noiseBuf;
     const bp = ctx.createBiquadFilter();
@@ -377,7 +378,6 @@ function createChaosAudioEngine() {
     splat.connect(bp); bp.connect(sg); sg.connect(out);
     splat.start(t); splat.stop(t + dur);
 
-    // 2. Craquement / impact viscéral grave
     const thump = ctx.createOscillator();
     thump.type = isBoss ? "sawtooth" : "triangle";
     thump.frequency.setValueAtTime(isBoss ? 140 : (isHeadshot ? 310 : 180), t);
@@ -388,7 +388,6 @@ function createChaosAudioEngine() {
     thump.connect(tg); tg.connect(out);
     thump.start(t); thump.stop(t + (isBoss ? 0.8 : 0.28));
 
-    // 3. Râle d'agonie guttural
     const rattle = ctx.createOscillator();
     rattle.type = "sawtooth";
     rattle.frequency.setValueAtTime(isBoss ? 92 : 165, t + 0.03);
@@ -422,7 +421,7 @@ function createDoomGoreFX(scene) {
   const dropGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
   const gibGeo = new THREE.DodecahedronGeometry(0.14, 0);
   const poolGeo = new THREE.CircleGeometry(0.55, 10);
-  const flashGeo = new THREE.OctahedronGeometry(0.24, 0);
+  const flashGeo = new THREE.OctahedronGeometry(0.28, 0);
 
   const bloodBrightMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
   const bloodDarkMat = new THREE.MeshLambertMaterial({ color: 0x7f1d1d });
@@ -502,35 +501,26 @@ function createDoomGoreFX(scene) {
         floorY: Math.max(0.05, basePos.y + 0.05)
       });
     }
-
     spawnBloodPool(basePos.x, basePos.y, basePos.z, isBoss ? 2.6 : (isHeadshot ? 1.5 : 1.2));
-    if (isBoss) {
-      spawnBloodPool(basePos.x + (Math.random() - 0.5) * 1.4, basePos.y, basePos.z + (Math.random() - 0.5) * 1.4, 1.6);
-      spawnBloodPool(basePos.x + (Math.random() - 0.5) * 1.4, basePos.y, basePos.z + (Math.random() - 0.5) * 1.4, 1.4);
-    }
   }
 
-  function spawnRemoteMuzzleFlash(pt, col = "#ff9900", scale = 1.0) {
+  function spawnRemoteMuzzleFlash(pt, col = "#ff9900", scale = 1.2) {
     const mat = new THREE.MeshBasicMaterial({
-      color: col || "#ff9900", transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false
+      color: col || "#ff9900", transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false
     });
     const mesh = new THREE.Mesh(flashGeo, mat);
     mesh.position.copy(pt);
     mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
-    mesh.scale.setScalar(Math.max(0.7, Math.min(2.2, scale)));
+    mesh.scale.setScalar(Math.max(0.9, Math.min(2.6, scale)));
     scene.add(mesh);
-    flashes.push({ mesh, mat, life: 0.085, maxLife: 0.085 });
+    flashes.push({ mesh, mat, life: 0.11, maxLife: 0.11 });
   }
 
   function update(dt) {
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.life -= dt;
-      if (p.life <= 0) {
-        scene.remove(p.mesh);
-        particles.splice(i, 1);
-        continue;
-      }
+      if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); continue; }
       p.vy -= 22 * dt;
       p.mesh.position.x += p.vx * dt;
       p.mesh.position.y += p.vy * dt;
@@ -539,9 +529,7 @@ function createDoomGoreFX(scene) {
       p.mesh.rotation.y += p.rot * 0.7 * dt;
       if (p.mesh.position.y <= p.floorY) {
         p.mesh.position.y = p.floorY;
-        p.vy *= -0.25;
-        p.vx *= 0.62;
-        p.vz *= 0.62;
+        p.vy *= -0.25; p.vx *= 0.62; p.vz *= 0.62;
       }
       if (p.life < 0.25) p.mesh.scale.multiplyScalar(Math.max(0.82, 1 - dt * 3.5));
     }
@@ -549,12 +537,7 @@ function createDoomGoreFX(scene) {
     for (let i = pools.length - 1; i >= 0; i--) {
       const pl = pools[i];
       pl.age += dt;
-      if (pl.age >= pl.maxAge) {
-        scene.remove(pl.mesh);
-        pl.mat.dispose();
-        pools.splice(i, 1);
-        continue;
-      }
+      if (pl.age >= pl.maxAge) { scene.remove(pl.mesh); pl.mat.dispose(); pools.splice(i, 1); continue; }
       if (pl.age < 0.35) {
         const k = Math.min(1, pl.age / 0.35);
         pl.mesh.scale.set(pl.targetSx * (0.25 + 0.75 * k), pl.targetSy * (0.25 + 0.75 * k), 1);
@@ -566,12 +549,7 @@ function createDoomGoreFX(scene) {
     for (let i = flashes.length - 1; i >= 0; i--) {
       const f = flashes[i];
       f.life -= dt;
-      if (f.life <= 0) {
-        scene.remove(f.mesh);
-        f.mat.dispose();
-        flashes.splice(i, 1);
-        continue;
-      }
+      if (f.life <= 0) { scene.remove(f.mesh); f.mat.dispose(); flashes.splice(i, 1); continue; }
       f.mat.opacity = f.life / f.maxLife;
       f.mesh.scale.multiplyScalar(1 + dt * 6);
     }
@@ -687,6 +665,7 @@ export function mount(container, ctx) {
   let latestState = null;
   let allRecords = {};
   let recordTabDiff = null;
+  let showLobbyArsenal = false;
   let currentMatchId = null;
   let engine = null;
 
@@ -759,7 +738,6 @@ export function mount(container, ctx) {
       .zm-canvas-host canvas { display: block; width: 100%; height: 100%; }
 
       .zm-hud { position: absolute; inset: 0; pointer-events: none; font-family: 'Segoe UI', system-ui, sans-serif; }
-
       .zm-aim-vig {
         position: absolute; inset: 0;
         background: radial-gradient(circle at center, transparent 50%, rgba(0,0,0,0.62) 100%);
@@ -772,23 +750,14 @@ export function mount(container, ctx) {
         opacity: 0; transition: opacity 0.15s;
       }
       .zm-hurt-vig.show { opacity: 1; }
+      .zm-screen-flash { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity 0.9s ease-out; }
+      .zm-screen-flash.nuke { background: radial-gradient(circle at center, rgba(255,255,255,0.96), rgba(74,222,128,0.85)); opacity: 0.95; transition: none; }
+      .zm-screen-flash.power { background: radial-gradient(circle at center, transparent 35%, var(--fl-col, rgba(250,204,21,0.45)) 100%); opacity: 0.85; transition: none; }
 
-      .zm-screen-flash {
-        position: absolute; inset: 0; opacity: 0; pointer-events: none;
-        transition: opacity 0.9s ease-out;
-      }
-      .zm-screen-flash.nuke {
-        background: radial-gradient(circle at center, rgba(255,255,255,0.96), rgba(74,222,128,0.85));
-        opacity: 0.95; transition: none;
-      }
-      .zm-screen-flash.power {
-        background: radial-gradient(circle at center, transparent 35%, var(--fl-col, rgba(250,204,21,0.45)) 100%);
-        opacity: 0.85; transition: none;
-      }
-
+      /* Réticules dynamiques selon niveau PaP (0 classic / 1 holo / 2 prism / 3 cosmic) */
       .zm-crosshair {
         position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-        width: 28px; height: 28px;
+        width: 30px; height: 30px; transition: transform 0.12s;
       }
       .zm-ch-dot {
         position: absolute; top: 50%; left: 50%; width: 4px; height: 4px;
@@ -796,15 +765,26 @@ export function mount(container, ctx) {
         box-shadow: 0 0 3px #000;
       }
       .zm-ch-l { position: absolute; background: #ffffff; box-shadow: 0 0 3px #000; }
+      .zm-ch-ring {
+        position: absolute; inset: 3px; border-radius: 50%; border: 2px solid transparent;
+        opacity: 0; transition: 0.12s;
+      }
       .zm-crosshair.aiming .zm-ch-dot, .zm-crosshair.aiming .zm-ch-l { background: #facc15; }
+      .zm-crosshair.ret-holo .zm-ch-dot { background: #e879f9; box-shadow: 0 0 8px #e879f9; width: 5px; height: 5px; }
+      .zm-crosshair.ret-holo .zm-ch-ring { opacity: 0.85; border-color: #e879f9; box-shadow: 0 0 8px #e879f9; }
+      .zm-crosshair.ret-prism .zm-ch-dot { background: #00f5ff; box-shadow: 0 0 10px #00f5ff; width: 5px; height: 5px; }
+      .zm-crosshair.ret-prism .zm-ch-l { background: #00f5ff; }
+      .zm-crosshair.ret-prism .zm-ch-ring { opacity: 0.9; border-radius: 3px; transform: rotate(45deg); border-color: #00f5ff; box-shadow: 0 0 10px #00f5ff; }
+      .zm-crosshair.ret-cosmic .zm-ch-dot { background: #facc15; box-shadow: 0 0 12px #ff2a6d; width: 6px; height: 6px; }
+      .zm-crosshair.ret-cosmic .zm-ch-l { background: #ff2a6d; box-shadow: 0 0 8px #ff2a6d; }
+      .zm-crosshair.ret-cosmic .zm-ch-ring { opacity: 1; border-color: #ff2a6d; border-style: dashed; box-shadow: 0 0 12px #ff2a6d; }
+
       .zm-hitm {
         position: absolute; top: 50%; left: 50%; width: 24px; height: 24px;
         transform: translate(-50%, -50%) scale(0.8); opacity: 0; transition: 0.1s;
       }
       .zm-hitm.show { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
-      .zm-hitm::before, .zm-hitm::after {
-        content: ""; position: absolute; top: 50%; left: 50%; width: 22px; height: 3px; background: #fff;
-      }
+      .zm-hitm::before, .zm-hitm::after { content: ""; position: absolute; top: 50%; left: 50%; width: 22px; height: 3px; background: #fff; }
       .zm-hitm.crit::before, .zm-hitm.crit::after { background: #ef4444; }
       .zm-hitm::before { transform: translate(-50%, -50%) rotate(45deg); }
       .zm-hitm::after { transform: translate(-50%, -50%) rotate(-45deg); }
@@ -815,31 +795,15 @@ export function mount(container, ctx) {
         border: 1px solid rgba(255,255,255,0.2); border-radius: 12px;
         padding: 9px 12px; min-width: 235px; display: flex; flex-direction: column; gap: 6px;
       }
-      .zm-wave-row {
-        display: flex; justify-content: space-between; align-items: center; gap: 8px;
-        border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 5px;
-      }
+      .zm-wave-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 5px; }
       .zm-wave-num { font-size: 1.32rem; font-weight: 900; color: #ef4444; text-shadow: 0 0 10px rgba(239,68,68,0.6); }
-      .zm-diff-tag {
-        font-size: 0.68rem; font-weight: 900; padding: 2px 7px; border-radius: 99px;
-        border: 1px solid var(--dc); color: var(--dc); background: rgba(0,0,0,0.45);
-        letter-spacing: 0.4px; text-transform: uppercase;
-      }
-      .zm-sb-row {
-        display: flex; justify-content: space-between; align-items: center; gap: 8px;
-        font-size: 0.78rem; font-weight: 700; padding: 2px 5px; border-radius: 5px;
-      }
+      .zm-diff-tag { font-size: 0.68rem; font-weight: 900; padding: 2px 7px; border-radius: 99px; border: 1px solid var(--dc); color: var(--dc); background: rgba(0,0,0,0.45); letter-spacing: 0.4px; text-transform: uppercase; }
+      .zm-sb-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.78rem; font-weight: 700; padding: 2px 5px; border-radius: 5px; }
       .zm-sb-row.me { background: rgba(0, 212, 255, 0.16); }
       .zm-sb-pts { color: #facc15; font-weight: 900; }
 
-      .zm-buffs {
-        position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
-        display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
-      }
-      .zm-buff-pill {
-        padding: 5px 12px; border-radius: 99px; font-size: 0.82rem; font-weight: 900;
-        background: rgba(15, 23, 42, 0.9); border: 1.5px solid var(--bc); box-shadow: 0 0 12px var(--bc);
-      }
+      .zm-buffs { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+      .zm-buff-pill { padding: 5px 12px; border-radius: 99px; font-size: 0.82rem; font-weight: 900; background: rgba(15, 23, 42, 0.9); border: 1.5px solid var(--bc); box-shadow: 0 0 12px var(--bc); }
 
       .zm-boss-hud {
         position: absolute; top: 52px; left: 50%; transform: translateX(-50%);
@@ -849,36 +813,26 @@ export function mount(container, ctx) {
         display: none; flex-direction: column; gap: 4px;
       }
       .zm-boss-hud.show { display: flex; }
-      .zm-boss-top {
-        display: flex; justify-content: space-between; align-items: center; gap: 8px;
-        font-size: 0.78rem; font-weight: 900; color: #fecaca; letter-spacing: 0.4px;
-      }
-      .zm-boss-track {
-        width: 100%; height: 10px; border-radius: 99px; overflow: hidden;
-        background: rgba(255,255,255,0.14);
-      }
-      .zm-boss-fill {
-        height: 100%; width: 100%;
-        background: linear-gradient(90deg, #991b1b, #ef4444, #f97316);
-        transition: width 0.12s linear;
-      }
+      .zm-boss-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.78rem; font-weight: 900; color: #fecaca; letter-spacing: 0.4px; }
+      .zm-boss-track { width: 100%; height: 10px; border-radius: 99px; overflow: hidden; background: rgba(255,255,255,0.14); }
+      .zm-boss-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #991b1b, #ef4444, #f97316); transition: width 0.12s linear; }
 
       .zm-prompt {
         position: absolute; bottom: 112px; left: 50%; transform: translateX(-50%);
         background: rgba(10, 14, 26, 0.92); color: #f8fafc;
         border: 1.5px solid #facc15; border-radius: 11px; padding: 8px 16px;
         font-size: 0.92rem; font-weight: 800; text-align: center;
-        display: none; flex-direction: column; gap: 5px; min-width: 250px;
+        display: none; flex-direction: column; gap: 5px; min-width: 260px;
       }
       .zm-prompt.show { display: flex; }
       .zm-prog-bar { width: 100%; height: 8px; background: rgba(255,255,255,0.18); border-radius: 99px; overflow: hidden; }
       .zm-prog-fill { height: 100%; width: 0%; background: #38bdf8; }
 
       .zm-toast {
-        position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
-        background: rgba(10, 14, 26, 0.9); color: #facc15;
-        padding: 7px 16px; border-radius: 99px; font-weight: 900; font-size: 0.96rem;
-        border: 1px solid rgba(250, 204, 21, 0.55); opacity: 0; transition: opacity 0.18s;
+        position: absolute; top: 20%; left: 50%; transform: translateX(-50%);
+        background: rgba(10, 14, 26, 0.92); color: #facc15; max-width: 82%;
+        padding: 7px 16px; border-radius: 99px; font-weight: 900; font-size: 0.94rem;
+        border: 1px solid rgba(250, 204, 21, 0.55); opacity: 0; transition: opacity 0.18s; text-align: center;
       }
       .zm-toast.show { opacity: 1; }
 
@@ -891,34 +845,32 @@ export function mount(container, ctx) {
       .zm-hp-bar { width: 100%; height: 10px; background: rgba(255,255,255,0.16); border-radius: 99px; overflow: hidden; }
       .zm-hp-fill { height: 100%; width: 100%; background: #22c55e; transition: width 0.1s; }
       .zm-perks-row { display: flex; gap: 5px; flex-wrap: wrap; min-height: 22px; }
-      .zm-perk-ic {
-        font-size: 0.78rem; font-weight: 800; padding: 2px 7px; border-radius: 6px;
-        background: rgba(255,255,255,0.1); border: 1px solid var(--pc);
-      }
+      .zm-perk-ic { font-size: 0.78rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,0.1); border: 1px solid var(--pc); }
 
       .zm-bottom-right {
         position: absolute; bottom: 14px; right: 14px;
         background: rgba(10, 14, 26, 0.88); padding: 10px 14px; border-radius: 12px;
-        border: 1px solid rgba(255,255,255,0.2); min-width: 245px; text-align: right;
+        border: 1px solid rgba(255,255,255,0.2); min-width: 265px; text-align: right;
         display: flex; flex-direction: column; gap: 4px;
       }
       .zm-wname { font-size: 0.98rem; font-weight: 900; color: #f8fafc; }
-      .zm-wname.pap { color: #e879f9; text-shadow: 0 0 10px rgba(232,121,249,0.6); }
+      .zm-wmeta { font-size: 0.72rem; color: #94a3b8; font-weight: 700; }
       .zm-ammo { font-size: 1.55rem; font-weight: 900; color: #facc15; line-height: 1.1; }
       .zm-slots { display: flex; justify-content: flex-end; gap: 6px; font-size: 0.74rem; color: #94a3b8; }
       .zm-slot-pill { padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); }
       .zm-slot-pill.active { border-color: #00d4ff; color: #ffffff; background: rgba(0,212,255,0.16); }
 
       .zm-overlay {
-        position: absolute; inset: 0; background: rgba(6, 9, 18, 0.78); backdrop-filter: blur(5px);
-        display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 5;
+        position: absolute; inset: 0; background: rgba(6, 9, 18, 0.82); backdrop-filter: blur(5px);
+        display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 5; overflow-y: auto;
       }
       .zm-overlay.hidden { display: none; }
       .zm-ov-box {
         background: rgba(14, 19, 34, 0.96); border: 1.5px solid rgba(255,255,255,0.22);
-        border-radius: 16px; padding: 22px 26px; max-width: 500px; width: 100%;
-        display: flex; flex-direction: column; gap: 12px; text-align: center;
+        border-radius: 16px; padding: 20px 24px; max-width: 540px; width: 100%;
+        display: flex; flex-direction: column; gap: 11px; text-align: center;
       }
+      .zm-ov-box.wide { max-width: 820px; text-align: left; }
 
       .zm-rematch-cd {
         position: absolute; inset: 0; z-index: 15; pointer-events: none;
@@ -926,19 +878,9 @@ export function mount(container, ctx) {
         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
       }
       .zm-rematch-cd.hidden { display: none; }
-      .zm-cd-label {
-        font-size: 1.05rem; font-weight: 900; letter-spacing: 2px; color: #ffb703;
-        text-shadow: 0 2px 12px #000;
-      }
-      .zm-cd-num {
-        font-size: 5.5rem; font-weight: 900; line-height: 1; color: #ef4444;
-        text-shadow: 0 0 32px rgba(239, 68, 68, 0.85), 0 4px 16px #000;
-        animation: zmCdPop 0.4s ease-out;
-      }
-      @keyframes zmCdPop {
-        from { transform: scale(1.45); opacity: 0.35; }
-        to { transform: scale(1); opacity: 1; }
-      }
+      .zm-cd-label { font-size: 1.05rem; font-weight: 900; letter-spacing: 2px; color: #ffb703; text-shadow: 0 2px 12px #000; }
+      .zm-cd-num { font-size: 5.5rem; font-weight: 900; line-height: 1; color: #ef4444; text-shadow: 0 0 32px rgba(239, 68, 68, 0.85), 0 4px 16px #000; animation: zmCdPop 0.4s ease-out; }
+      @keyframes zmCdPop { from { transform: scale(1.45); opacity: 0.35; } to { transform: scale(1); opacity: 1; } }
     </style>
     <div id="zm-fs-shell" class="zm-fs-shell"><div id="zm-root"></div></div>
   `;
@@ -1018,6 +960,8 @@ export function mount(container, ctx) {
       zHits: null,
       drops: null,
       tracers: null,
+      gadgets: null,
+      heals: null,
       revives: null
     });
   }
@@ -1031,6 +975,7 @@ export function mount(container, ctx) {
     const diffId = DIFFICULTIES[initialState.difficulty] ? initialState.difficulty : "facile";
     const mapCfg = MAPS[mapId];
     const diffCfg = DIFFICULTIES[diffId];
+    const matchIdVal = initialState.matchId || Date.now();
     const amInRoster = Boolean(initialState.roster?.[ctx.myId]);
     const fallbackSpawn = getMapSpawns(mapId)[0];
     const myInit = initialState.playersState?.[ctx.myId] || fallbackSpawn;
@@ -1043,10 +988,11 @@ export function mount(container, ctx) {
           <span class="zm-key"><strong>Clic G / D</strong> Tirer / Viser</span>
           <span class="zm-key"><strong>Molette / 1-2</strong> Armes</span>
           <span class="zm-key"><strong>R</strong> Recharger</span>
-          <span class="zm-key"><strong>E</strong> Acheter / Réparer / Réanimer</span>
+          <span class="zm-key"><strong>E</strong> Acheter / PaP I-III / Réparer</span>
           <span class="zm-key"><strong>V</strong> Cut 🔪</span>
         </div>
-        <div style="display:flex; gap:8px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="zm-tb-arsenal" class="btn-ghost btn-mini">📊 Arsenal (43)</button>
           <button type="button" id="zm-fullscreen" class="btn-ghost btn-mini">⛶ Plein écran</button>
           <button type="button" id="zm-tb-rematch" class="btn-ghost btn-mini ${ctx.isHost() ? "" : "hidden"}">🔄 Relancer (3-2-1)</button>
           <button type="button" id="zm-tb-setup" class="btn-ghost btn-mini ${ctx.isHost() ? "" : "hidden"}">🗺️ Cartes & Mode</button>
@@ -1071,7 +1017,8 @@ export function mount(container, ctx) {
             <div class="zm-boss-track"><div id="zm-boss-fill" class="zm-boss-fill"></div></div>
           </div>
 
-          <div class="zm-crosshair" id="zm-ch">
+          <div class="zm-crosshair ret-classic" id="zm-ch">
+            <div class="zm-ch-ring"></div>
             <div class="zm-ch-dot"></div>
             <div class="zm-ch-l" style="width:2px;height:7px;left:50%;top:0;transform:translateX(-50%);"></div>
             <div class="zm-ch-l" style="width:2px;height:7px;left:50%;bottom:0;transform:translateX(-50%);"></div>
@@ -1097,26 +1044,31 @@ export function mount(container, ctx) {
 
           <div class="zm-bottom-right">
             <div id="zm-wname" class="zm-wname">M1911</div>
-            <div id="zm-ammo" class="zm-ammo">8 / 64</div>
+            <div id="zm-wmeta" class="zm-wmeta">💥 28 • ⚡ 182 DPS</div>
+            <div id="zm-ammo" class="zm-ammo">8 / 72</div>
             <div id="zm-slots" class="zm-slots"></div>
           </div>
         </div>
 
         <div id="zm-overlay" class="zm-overlay">
-          <div class="zm-ov-box">
+          <div id="zm-ov-box" class="zm-ov-box">
             <h2 id="zm-ov-title" style="color:#ffb703;">🧟 ${ctx.esc(mapCfg.icon + " " + mapCfg.name)}</h2>
             <div style="display:inline-flex;align-self:center;padding:3px 12px;border-radius:99px;font-weight:900;font-size:0.82rem;border:1.5px solid ${diffCfg.color};color:${diffCfg.color};background:rgba(0,0,0,0.4);">
-              ${diffCfg.icon} MODE ${diffCfg.label.toUpperCase()} • BOSS BLINDÉS TOUTES LES 5 MANCHES
+              ${diffCfg.icon} MODE ${diffCfg.label.toUpperCase()} • PACK-A-PUNCH 3 NIVEAUX • RECORD AUTO-SAUVÉ
             </div>
             <p id="zm-ov-sub" style="color:#cbd5e1; font-size:0.86rem;">
               ${ctx.esc(diffCfg.desc)}
             </p>
             <div id="zm-ov-recap" class="hidden" style="background:rgba(255,255,255,0.05);border-radius:10px;padding:10px;text-align:left;font-size:0.84rem;"></div>
+            <div id="zm-ov-arsenal" class="hidden"></div>
             <label id="zm-sens-row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;color:#f8fafc;font-size:0.84rem;">
               Sensibilité souris :
               <input id="zm-sens" type="range" min="0.5" max="3.0" step="0.1" value="${localStorage.getItem("dplus_fps_sens") || "1.3"}" style="width:160px;padding:0;" />
             </label>
-            <button type="button" id="zm-play-btn" class="btn-primary">CLIQUE POUR SURVIVRE</button>
+            <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+              <button type="button" id="zm-play-btn" class="btn-primary">CLIQUE POUR SURVIVRE</button>
+              <button type="button" id="zm-ov-arsenal-btn" class="btn-ghost">📊 Graphique des 43 armes</button>
+            </div>
             <button type="button" id="zm-ov-rematch" class="btn-primary hidden">🔄 REJOUER (3-2-1)</button>
             <button type="button" id="zm-ov-setup" class="btn-ghost hidden">🗺️ Changer de carte / difficulté</button>
           </div>
@@ -1131,9 +1083,12 @@ export function mount(container, ctx) {
 
     const hostEl = root.querySelector("#zm-canvas-host");
     const overlay = root.querySelector("#zm-overlay");
+    const ovBox = root.querySelector("#zm-ov-box");
     const ovTitle = root.querySelector("#zm-ov-title");
     const ovSub = root.querySelector("#zm-ov-sub");
     const ovRecap = root.querySelector("#zm-ov-recap");
+    const ovArsenal = root.querySelector("#zm-ov-arsenal");
+    const ovArsenalBtn = root.querySelector("#zm-ov-arsenal-btn");
     const sensRow = root.querySelector("#zm-sens-row");
     const sensSlider = root.querySelector("#zm-sens");
     const playBtn = root.querySelector("#zm-play-btn");
@@ -1141,6 +1096,7 @@ export function mount(container, ctx) {
     const ovSetup = root.querySelector("#zm-ov-setup");
     const tbRematch = root.querySelector("#zm-tb-rematch");
     const tbSetup = root.querySelector("#zm-tb-setup");
+    const tbArsenal = root.querySelector("#zm-tb-arsenal");
     const rematchCdEl = root.querySelector("#zm-rematch-cd");
     const rematchCdNum = root.querySelector("#zm-cd-num");
 
@@ -1164,15 +1120,16 @@ export function mount(container, ctx) {
     const hudHpFill = root.querySelector("#zm-hp-fill");
     const hudPerks = root.querySelector("#zm-perks-row");
     const hudWname = root.querySelector("#zm-wname");
+    const hudWmeta = root.querySelector("#zm-wmeta");
     const hudAmmo = root.querySelector("#zm-ammo");
     const hudSlots = root.querySelector("#zm-slots");
 
     // --- SCÈNE THREE.JS + MAP + VFX + GORE DOOM ---
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(mapCfg.sky);
-    scene.fog = new THREE.Fog(mapCfg.fog, mapCfg.fogNear || 26, mapCfg.fogFar || 100);
+    scene.fog = new THREE.Fog(mapCfg.fog, mapCfg.fogNear || 26, mapCfg.fogFar || 105);
 
-    const camera = new THREE.PerspectiveCamera(75, hostEl.clientWidth / hostEl.clientHeight, 0.1, 220);
+    const camera = new THREE.PerspectiveCamera(75, hostEl.clientWidth / hostEl.clientHeight, 0.1, 230);
     camera.rotation.order = "YXZ";
     scene.add(camera);
 
@@ -1182,7 +1139,7 @@ export function mount(container, ctx) {
     hostEl.appendChild(renderer.domElement);
 
     scene.add(new THREE.HemisphereLight(mapCfg.ambientSky, mapCfg.ambientGround, 1.25));
-    const dirLight = new THREE.DirectionalLight(mapCfg.sunCol, mapCfg.sunInt || 0.65);
+    const dirLight = new THREE.DirectionalLight(mapCfg.sunCol, mapCfg.sunInt || 0.70);
     dirLight.position.set(22, 36, 18);
     scene.add(dirLight);
 
@@ -1198,17 +1155,17 @@ export function mount(container, ctx) {
     const fpGun = createFirstPersonWeaponRig();
     camera.add(fpGun);
 
-    function makeWeaponSlot(wId, pap = false) {
-      const def = WEAPON_BY_ID[wId] || WEAPONS[0];
-      const magMax = pap ? Math.ceil(def.mag * 1.35) : def.mag;
-      const resMax = pap ? Math.ceil(def.res * 1.35) : def.res;
-      return { id: def.id, pap, ammo: magMax, reserve: resMax, magMax, resMax };
+    function makeWeaponSlot(wId, papInput = 0) {
+      const pap = normalizePapLevel(papInput);
+      const eff = getWeaponStats(wId, pap);
+      return { id: eff.id, pap, ammo: eff.mag, reserve: eff.res, magMax: eff.mag, resMax: eff.res };
     }
 
-    let weaponSlots = [makeWeaponSlot("m1911", false)];
+    let weaponSlots = [makeWeaponSlot("m1911", 0)];
     let activeSlot = 0;
+    const recentBoxIds = [];
     const curSlot = () => weaponSlots[activeSlot] || weaponSlots[0];
-    const curDef = () => WEAPON_BY_ID[curSlot().id] || WEAPONS[0];
+    const curDef = () => getWeaponStats(curSlot().id, curSlot().pap);
 
     // --- ÉTAT DU JOUEUR LOCAL ---
     const pos = new THREE.Vector3(myInit.x ?? fallbackSpawn.x, myInit.y ?? 0, myInit.z ?? fallbackSpawn.z);
@@ -1231,11 +1188,12 @@ export function mount(container, ctx) {
     let lastNukePulse = initialState.nukePulse || 0;
     let lastInstaUntil = initialState.instaUntil || 0;
     let lastDoubleUntil = initialState.doubleUntil || 0;
-    let lastSeenWave = 1, lastNetSync = 0, lastHostSimSync = 0, lastGcAt = 0;
+    let lastSeenWave = 1, lastNetSync = 0, lastTracerNetAt = 0, lastHostSimSync = 0, lastGcAt = 0;
     let nextZombieGroanAt = performance.now() + 2000;
     let reviveHoldTime = 0, reviveTargetId = null;
     let repairHoldTime = 0, repairTargetId = null, isRepairingNow = false;
-    let recordSaved = false;
+    let matchStatsRecorded = false;
+    let lastSavedWave = 0;
 
     let rematchAt = 0, rematchMapId = null, rematchDiffId = null, rematchFired = false, lastCdShown = null;
     const barricadeCounts = { bar_1: 5, bar_2: 5, bar_3: 5, bar_4: 5, bar_5: 5, bar_6: 5 };
@@ -1245,9 +1203,12 @@ export function mount(container, ctx) {
     const remoteMeshes = new Map();
     const zombieMeshes = new Map();
     const dropMeshes = new Map();
+    const gadgetMeshes = new Map(); // Singes, Mines, Tourelles, Napalm, Orbital synchronisés !
+    const activeGadgets = new Map();
     const seenTracers = new Set();
     const seenZHits = new Set();
     const seenRevives = new Set();
+    const seenHeals = new Set();
     const raycaster = new THREE.Raycaster();
 
     // Simulation horde (Hôte uniquement)
@@ -1263,7 +1224,7 @@ export function mount(container, ctx) {
     function showToast(msg, col = "#facc15") {
       hudToast.textContent = msg; hudToast.style.color = col;
       hudToast.classList.add("show");
-      clearTimeout(toastTimer); toastTimer = setTimeout(() => hudToast.classList.remove("show"), 2200);
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => hudToast.classList.remove("show"), 2500);
     }
     function triggerHitm(crit) {
       hudHitm.classList.toggle("crit", crit); hudHitm.classList.add("show");
@@ -1306,17 +1267,89 @@ export function mount(container, ctx) {
       else if (dist < 5.5) triggerCamShake(0.014, 150);
     }
 
+    // --- SAUVEGARDE AUTOMATIQUE DES RECORDS (CHECKPOINT PAR MANCHE + AVANT QUIT) ---
+    function saveCurrentRecord(finalizeLeaderboard = false) {
+      if (!ctx.isHost() || !latestState) return;
+      const stats = latestState.stats || {};
+      const roster = latestState.roster || {};
+      const names = Object.values(roster).map((p) => p.name);
+      if (names.length === 0) return;
+
+      const getKills = (pid) => (pid === ctx.myId ? Math.max(myKills, stats[pid]?.kills || 0) : (stats[pid]?.kills || 0));
+      const totalKills = Object.keys(roster).reduce((s, pid) => s + getKills(pid), 0);
+      const wave = Math.max(hostWave || 1, latestState.wave || 1);
+
+      // Ne pollue pas le tableau avec une partie lancée puis quittée à 0 kill manche 1
+      if (wave <= 1 && totalKills < 3 && !finalizeLeaderboard) return;
+      if (wave <= 1 && totalKills === 0) return;
+
+      const recId = `zm_${diffCfg.id}_${matchIdVal}`;
+      const recPayload = {
+        difficulty: diffCfg.id,
+        difficultyLabel: diffCfg.label,
+        difficultyIcon: diffCfg.icon,
+        mapId: mapCfg.id,
+        mapName: mapCfg.name,
+        wave,
+        totalKills,
+        title: `${mapCfg.icon} ${mapCfg.name} — ${names.join(", ")}`,
+        scoreLabel: `Manche ${wave} (${totalKills} kills)`,
+        detail: `${diffCfg.icon} ${diffCfg.label} • ` + Object.entries(roster).map(([pid, p]) => `${p.name}: ${getKills(pid)} kills`).join(" • "),
+        sortValue: wave * 100000 + totalKills,
+        ts: Date.now()
+      };
+
+      if (ctx.saveRecord) {
+        ctx.saveRecord("zombies", recId, recPayload);
+        lastSavedWave = wave;
+      }
+
+      if (finalizeLeaderboard && !matchStatsRecorded && ctx.recordMatch) {
+        matchStatsRecorded = true;
+        ctx.recordMatch("zombies", {
+          matchKey: `zm_${matchIdVal}`,
+          record: {
+            ...recPayload,
+            title: `${diffCfg.icon} [${diffCfg.label}] ${mapCfg.icon} ${mapCfg.name} — ${names.join(", ")}`
+          },
+          players: Object.values(roster).map((p) => ({
+            name: p.name,
+            color: p.color,
+            pts: wave,
+            kills: getKills(p.id),
+            best: wave,
+            wins: wave >= 5 ? 1 : 0,
+            games: 1
+          }))
+        });
+      }
+    }
+
     function updateWeaponUI() {
       const s = curSlot(), d = curDef();
-      fpGun.userData.applyWeapon(d, s.pap);
-      hudWname.textContent = `${s.pap ? "✨ " : ""}${d.name}${s.pap ? " PaP" : ""} (${d.cat})`;
-      hudWname.classList.toggle("pap", s.pap);
+      const tier = PAP_TIERS[s.pap] || PAP_TIERS[0];
+      fpGun.userData.applyWeapon(WEAPON_BY_ID[s.id] || WEAPONS[0], s.pap);
+
+      hudWname.textContent = `${s.pap > 0 ? tier.short + " " : ""}${d.displayName} (${d.cat})`;
+      hudWname.style.color = s.pap > 0 ? tier.accent : "#f8fafc";
+      hudWname.style.textShadow = s.pap > 0 ? `0 0 10px ${tier.accent}88` : "none";
+
+      const metaParts = [`💥 ${d.burstDmg}`, `⚡ ${d.dps} DPS`, `🔄 ${d.rel}s`];
+      if (d.pierce > 1) metaParts.push(`🗡️ ×${d.pierce}`);
+      if (d.splash > 0) metaParts.push(`💣 ${d.splash}m`);
+      hudWmeta.textContent = metaParts.join(" • ");
+
       hudAmmo.textContent = performance.now() < reloadUntil ? "RECHARGEMENT..." : `${s.ammo} / ${s.reserve}`;
       hudAmmo.style.color = s.ammo <= Math.ceil(s.magMax * 0.25) ? "#ef4444" : "#facc15";
+
       hudSlots.innerHTML = weaponSlots.map((sl, i) => {
-        const wd = WEAPON_BY_ID[sl.id];
-        return `<span class="zm-slot-pill ${i === activeSlot ? "active" : ""}">[${i + 1}] ${ctx.esc(wd.name)}${sl.pap ? " ✨" : ""}</span>`;
+        const wd = getWeaponStats(sl.id, sl.pap);
+        const stars = sl.pap > 0 ? ` ${"★".repeat(sl.pap)}` : "";
+        return `<span class="zm-slot-pill ${i === activeSlot ? "active" : ""}">[${i + 1}] ${ctx.esc(wd.displayName)}${stars}</span>`;
       }).join("");
+
+      hudCh.classList.remove("ret-classic", "ret-holo", "ret-prism", "ret-cosmic");
+      hudCh.classList.add(`ret-${d.reticle || "classic"}`);
     }
 
     function updateHpPerksUI() {
@@ -1340,16 +1373,14 @@ export function mount(container, ctx) {
       const pList = [];
       if (perks.revive) pList.push(`<span class="zm-perk-ic" style="--pc:#38bdf8;">💙 Revive</span>`);
       if (perks.jugg) pList.push(`<span class="zm-perk-ic" style="--pc:#ef4444;">❤️ 250 HP</span>`);
-      if (perks.double) pList.push(`<span class="zm-perk-ic" style="--pc:#f97316;">🔥 Dégâts +45%</span>`);
+      if (perks.double) pList.push(`<span class="zm-perk-ic" style="--pc:#f97316;">🔥 Dégâts +40%</span>`);
       if (perks.speed) pList.push(`<span class="zm-perk-ic" style="--pc:#10b981;">🔄 Recharge</span>`);
       if (perks.stamina) pList.push(`<span class="zm-perk-ic" style="--pc:#22c55e;">⚡ Vitesse</span>`);
       hudPerks.innerHTML = pList.join("");
     }
 
     function updateBossHud() {
-      let bossCount = 0;
-      let totalHp = 0;
-      let totalMax = 0;
+      let bossCount = 0, totalHp = 0, totalMax = 0;
       for (const zm of zombieMeshes.values()) {
         if (!zm.visible || !zm.userData.isBoss) continue;
         bossCount++;
@@ -1419,7 +1450,182 @@ export function mount(container, ctx) {
       updateWeaponUI();
     }
 
-    // --- GESTION UNIFIÉE DES DÉGÂTS ZOMBIES & DROPS DÉGRESSIFS ---
+    // --- GESTION DES GADGETS TACTIQUES (SINGES, MINES, TOURELLES, NAPALM, ORBITAL) ---
+    function deployGadget(kind, pt, def, pap) {
+      const now = Date.now();
+      const gid = `g_${kind}_${ctx.myId}_${now}_${Math.random().toString(36).slice(2, 5)}`;
+      const clampedX = Math.max(mapBounds.minX + 0.6, Math.min(mapBounds.maxX - 0.6, pt.x));
+      const clampedZ = Math.max(mapBounds.minZ + 0.6, Math.min(mapBounds.maxZ - 0.6, pt.z));
+      const gy = Math.max(0, Math.min(8, pt.y));
+
+      const durMap = { monkey: 4200, mine: 45000, turret: 16000, firezone: 5500, orbital: 950 };
+      const payload = {
+        id: gid,
+        kind,
+        ownerId: ctx.myId,
+        x: Math.round(clampedX * 10) / 10,
+        y: Math.round(gy * 10) / 10,
+        z: Math.round(clampedZ * 10) / 10,
+        dmg: Math.round(computeWeaponHitDamage(def, perks.double, false)),
+        splash: def.splash || 5.0,
+        pap: normalizePapLevel(pap),
+        bornAt: now,
+        expAt: now + (durMap[kind] || 5000)
+      };
+
+      ctx.setData(`gadgets/${gid}`, payload);
+      if (kind === "monkey") fx.monkeyChime();
+      else if (kind === "mine") fx.mineBeep();
+    }
+
+    function syncGadgetVisuals(gadgetsObj) {
+      const gMap = gadgetsObj || {};
+      const validIds = new Set(Object.keys(gMap));
+
+      for (const [gid, gm] of gadgetMeshes.entries()) {
+        if (!validIds.has(gid)) {
+          scene.remove(gm);
+          gadgetMeshes.delete(gid);
+          activeGadgets.delete(gid);
+        }
+      }
+
+      for (const [gid, gd] of Object.entries(gMap)) {
+        if (!gd) continue;
+        activeGadgets.set(gid, gd);
+        if (gadgetMeshes.has(gid)) continue;
+
+        if (gd.kind === "monkey" || gd.kind === "mine" || gd.kind === "turret") {
+          const mesh = vfx.createDeployableMesh(gd.kind, gd.pap || 0);
+          mesh.position.set(gd.x, gd.y || 0, gd.z);
+          scene.add(mesh);
+          gadgetMeshes.set(gid, mesh);
+          if (gd.ownerId !== ctx.myId && gd.kind === "monkey") fx.monkeyChime();
+        } else if (gd.kind === "firezone" || gd.kind === "orbital") {
+          const ringCol = gd.kind === "orbital" ? (gd.pap >= 3 ? 0xff2a6d : 0x38bdf8) : (gd.pap >= 3 ? 0xfacc15 : 0xf97316);
+          const m = new THREE.Mesh(
+            new THREE.RingGeometry(Math.max(0.3, (gd.splash || 4) * 0.25), Math.max(0.9, (gd.splash || 4) * 0.65), 18),
+            new THREE.MeshBasicMaterial({ color: ringCol, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
+          );
+          m.rotation.x = -Math.PI / 2;
+          m.position.set(gd.x, (gd.y || 0) + 0.08, gd.z);
+          scene.add(m);
+          gadgetMeshes.set(gid, m);
+        }
+      }
+    }
+
+    function hostTickGadgets(nowDate, dt) {
+      if (!ctx.isHost() || matchEnded) return;
+      for (const [gid, gd] of activeGadgets.entries()) {
+        const gPt = new THREE.Vector3(gd.x, (gd.y || 0) + 0.5, gd.z);
+
+        // 1. SINGE À CYMBALES -> Explose à la fin du compte à rebours !
+        if (gd.kind === "monkey" && nowDate >= gd.expAt) {
+          ctx.setData(`gadgets/${gid}`, null);
+          vfx.spawnExplosion(gPt, (gd.splash || 7.2) * 0.72, gd.pap >= 3 ? "#ff2a6d" : "#facc15", "fire");
+          const sp = computeSpatialParams(gPt);
+          chaosAudio.playRemoteExplosion(sp.dist, sp.pan, false);
+          if (sp.dist < 16) triggerCamShake(0.04, 420);
+          const dmgVal = Math.round((gd.dmg || 360) * 1.45);
+          for (const [zid, z] of [...hostZombies.entries()]) {
+            const d = Math.hypot(z.x - gd.x, z.z - gd.z);
+            if (d <= (gd.splash || 7.2)) {
+              applyZombieDamageOnHost(zid, gd.ownerId, z.isBoss ? dmgVal * 0.8 : dmgVal, false, "fire", null, null, false);
+            }
+          }
+          continue;
+        }
+
+        // 2. FRAPPE ORBITALE -> Pilier du ciel après verrouillage de 0,95s !
+        if (gd.kind === "orbital" && nowDate >= gd.expAt) {
+          ctx.setData(`gadgets/${gid}`, null);
+          vfx.spawnOrbitalBeam(new THREE.Vector3(gd.x, gd.y || 0, gd.z), gd.splash || 7.2, gd.pap || 0);
+          fx.orbitalStrike();
+          triggerCamShake(0.055, 620);
+          const dmgVal = Math.round((gd.dmg || 540) * 1.35);
+          for (const [zid, z] of [...hostZombies.entries()]) {
+            const d = Math.hypot(z.x - gd.x, z.z - gd.z);
+            if (d <= (gd.splash || 7.2)) {
+              applyZombieDamageOnHost(zid, gd.ownerId, z.isBoss ? dmgVal * 0.85 : dmgVal, true, "orbital", null, null, false);
+            }
+          }
+          continue;
+        }
+
+        // 3. MINE CLAYMORE -> Explose dès qu'un zombie passe dessus !
+        if (gd.kind === "mine") {
+          if (nowDate >= gd.expAt) { ctx.setData(`gadgets/${gid}`, null); continue; }
+          let triggered = false;
+          for (const z of hostZombies.values()) {
+            if (Math.hypot(z.x - gd.x, z.z - gd.z) <= 2.2 && Math.abs((z.y || 0) - (gd.y || 0)) < 1.8) {
+              triggered = true; break;
+            }
+          }
+          if (triggered) {
+            ctx.setData(`gadgets/${gid}`, null);
+            vfx.spawnExplosion(gPt, (gd.splash || 5.6) * 0.7, gd.pap >= 3 ? "#00f5ff" : "#ef4444", "fire");
+            const sp = computeSpatialParams(gPt);
+            chaosAudio.playRemoteExplosion(sp.dist, sp.pan, false);
+            const dmgVal = Math.round((gd.dmg || 340) * 1.3);
+            for (const [zid, z] of [...hostZombies.entries()]) {
+              if (Math.hypot(z.x - gd.x, z.z - gd.z) <= (gd.splash || 5.6)) {
+                applyZombieDamageOnHost(zid, gd.ownerId, z.isBoss ? dmgVal * 0.82 : dmgVal, false, "fire", null, null, false);
+              }
+            }
+            if ((gd.pap || 0) >= 3) {
+              deployGadget("firezone", gPt, { dmg: Math.round(dmgVal * 0.4), splash: 4.5 }, 3);
+            }
+          }
+          continue;
+        }
+
+        // 4. FLAQUE DE NAPALM / THERMITE -> Brûle en continu !
+        if (gd.kind === "firezone") {
+          if (nowDate >= gd.expAt) { ctx.setData(`gadgets/${gid}`, null); continue; }
+          if (!gd._nextTick || nowDate >= gd._nextTick) {
+            gd._nextTick = nowDate + 450;
+            const rad = Math.max(2.6, (gd.splash || 4.8) * 0.72);
+            const tickDmg = Math.max(25, Math.round((gd.dmg || 160) * 0.34));
+            for (const [zid, z] of [...hostZombies.entries()]) {
+              if (Math.hypot(z.x - gd.x, z.z - gd.z) <= rad && Math.abs((z.y || 0) - (gd.y || 0)) < 1.8) {
+                z.slowUntil = Math.max(z.slowUntil || 0, nowDate + 650);
+                applyZombieDamageOnHost(zid, gd.ownerId, tickDmg, false, "flame", null, null, false);
+              }
+            }
+          }
+          continue;
+        }
+
+        // 5. TOURELLE SENTINELLE -> Verrouille et arrose automatiquement !
+        if (gd.kind === "turret") {
+          if (nowDate >= gd.expAt) { ctx.setData(`gadgets/${gid}`, null); continue; }
+          const fireCd = (gd.pap || 0) >= 3 ? 165 : ((gd.pap || 0) >= 2 ? 210 : 270);
+          if (!gd._nextTick || nowDate >= gd._nextTick) {
+            gd._nextTick = nowDate + fireCd;
+            let bestZ = null, bestD = 23;
+            for (const z of hostZombies.values()) {
+              if (z.phase !== "walk") continue;
+              const d = Math.hypot(z.x - gd.x, z.z - gd.z);
+              if (d < bestD) { bestD = d; bestZ = z; }
+            }
+            if (bestZ) {
+              const tOrigin = new THREE.Vector3(gd.x, (gd.y || 0) + 0.85, gd.z);
+              const tTarget = new THREE.Vector3(bestZ.x, (bestZ.y || 0) + 1.1, bestZ.z);
+              const tMesh = gadgetMeshes.get(gid);
+              if (tMesh?.userData?.animPart) {
+                tMesh.userData.animPart.rotation.y = Math.atan2(gd.x - bestZ.x, gd.z - bestZ.z);
+              }
+              vfx.spawnRemoteTracer(tOrigin, tTarget, gd.pap >= 3 ? 0x00f5ff : 0x2dd4bf, gd.pap >= 3 ? 0.045 : 0.032);
+              fx.turretShot();
+              applyZombieDamageOnHost(bestZ.id, gd.ownerId, gd.dmg || 70, false, "turret", null, null, false);
+            }
+          }
+        }
+      }
+    }
+
+    // --- GESTION UNIFIÉE DES DÉGÂTS ZOMBIES & DROPS ---
     function maybeSpawnDrop(x, y, z, isBoss = false) {
       if (hostDropsThisWave >= diffCfg.maxDropsPerWave) return;
       const chance = isBoss ? diffCfg.bossDropChance : diffCfg.dropChance;
@@ -1445,18 +1651,34 @@ export function mount(container, ctx) {
       if (z.isBoss && special === "nuke") return;
 
       if (special === "freeze" || special === "toxic") {
-        z.slowUntil = Date.now() + (z.isBoss ? 1500 : 4000);
+        z.slowUntil = Date.now() + (z.isBoss ? 1800 : 4200);
       }
       if (special === "vortex" && !z.isBoss && typeof px === "number" && z.phase === "walk") {
-        z.x = Math.max(mapBounds.minX, Math.min(mapBounds.maxX, z.x + (px - z.x) * 0.55));
-        z.z = Math.max(mapBounds.minZ, Math.min(mapBounds.maxZ, z.z + (pz - z.z) * 0.55));
+        const tx = Math.max(mapBounds.minX + 0.8, Math.min(mapBounds.maxX - 0.8, z.x + (px - z.x) * 0.55));
+        const tz = Math.max(mapBounds.minZ + 0.8, Math.min(mapBounds.maxZ - 0.8, z.z + (pz - z.z) * 0.55));
+        if (!pointHitsWallXZ(tx, tz, z.y, 0.42)) { z.x = tx; z.z = tz; z.toNodeId = null; }
+      }
+      // RÉPULSEUR (Canon Répulseur / Zeus PaP III) : projette la horde en arrière sans traverser les murs !
+      if (special === "knockback" && typeof px === "number" && z.phase === "walk") {
+        const dx = z.x - px, dz = z.z - pz;
+        const d = Math.hypot(dx, dz) || 1;
+        const pushDist = z.isBoss ? 1.8 : 4.6;
+        const steps = 6;
+        for (let s = 1; s <= steps; s++) {
+          const nx = z.x + (dx / d) * (pushDist / steps);
+          const nz = z.z + (dz / d) * (pushDist / steps);
+          if (nx < mapBounds.minX + 0.8 || nx > mapBounds.maxX - 0.8 || nz < mapBounds.minZ + 0.8 || nz > mapBounds.maxZ - 0.8) break;
+          if (pointHitsWallXZ(nx, nz, z.y, 0.45)) break;
+          z.x = nx; z.z = nz;
+        }
         z.toNodeId = null;
+        z.slowUntil = Math.max(z.slowUntil || 0, Date.now() + 900);
       }
 
-      // IMMUNITÉ TOTALE DES BOSS À LA MORT INSTANTANÉE (garde-fou serveur/hôte)
+      // IMMUNITÉ TOTALE DES BOSS À LA MORT INSTANTANÉE
       let appliedDmg = dmg || 30;
       if (z.isBoss && (isInsta || appliedDmg >= 5000)) {
-        appliedDmg = Math.min(appliedDmg, 180);
+        appliedDmg = Math.min(appliedDmg, 240);
       }
 
       z.hp -= appliedDmg;
@@ -1506,15 +1728,35 @@ export function mount(container, ctx) {
       });
     }
 
-    // --- TIR HITSCAN + EFFETS VISUELS & AUDIO + SYNCHRO MULTI CHAOS ---
+    // --- RAYCAST ZOMBIES SUR UN SEGMENT ---
+    function collectZombieHitsOnRay(rayOrig, rayDir, maxDist) {
+      const hits = [];
+      for (const [zid, zm] of zombieMeshes.entries()) {
+        if (!zm.visible) continue;
+        const zp = zm.position;
+        const sc = zm.userData.isBoss ? 1.46 : 1.0;
+        const bodyC = new THREE.Vector3(zp.x, zp.y + 1.0 * sc, zp.z);
+        const headC = new THREE.Vector3(zp.x, zp.y + 1.62 * sc, zp.z);
+        const tB = bodyC.clone().sub(rayOrig).dot(rayDir);
+        if (tB < 0 || tB > maxDist) continue;
+        const dHead = rayOrig.clone().addScaledVector(rayDir, Math.max(0, headC.clone().sub(rayOrig).dot(rayDir))).distanceTo(headC);
+        const dBody = rayOrig.clone().addScaledVector(rayDir, tB).distanceTo(bodyC);
+        if (dHead <= 0.44 * sc) hits.push({ zid, dist: tB, head: true, pt: headC, isBoss: Boolean(zm.userData.isBoss) });
+        else if (dBody <= 0.66 * sc) hits.push({ zid, dist: tB, head: false, pt: bodyC, isBoss: Boolean(zm.userData.isBoss) });
+      }
+      hits.sort((a, b) => a.dist - b.dist);
+      return hits;
+    }
+
+    // --- TIR HITSCAN + 10 MÉCANIQUES TACTIQUES + SYNCHRO MULTI COMPLÈTE ---
     function fireWeapon() {
       const nowPerf = performance.now();
       if (!isLocked || matchEnded || myStatus === "dead" || nowPerf < reloadUntil || isRepairingNow) return;
 
       const isDowned = myStatus === "down";
       const s = curSlot();
-      const d = isDowned ? WEAPON_BY_ID.m1911 : curDef();
-      const isPapActive = s.pap && !isDowned;
+      const papLvl = isDowned ? 0 : s.pap;
+      const d = isDowned ? getWeaponStats("m1911", 0) : curDef();
       const rpm = d.rpm * (perks.double ? 1.15 : 1.0);
       if (nowPerf - lastFireAt < (60000 / rpm)) return;
 
@@ -1526,21 +1768,20 @@ export function mount(container, ctx) {
       }
 
       lastFireAt = nowPerf;
-      const powerFactor = Math.min(2.2, Math.max(0.7, d.dmg / 90));
-      gunRecoil = Math.min(1.6, 0.75 + powerFactor * 0.45);
-      kickPitch = Math.min(0.065, 0.008 + powerFactor * 0.018);
+      const powerFactor = Math.min(2.2, Math.max(0.7, d.dmg / 95));
+      gunRecoil = Math.min(1.6, 0.72 + powerFactor * 0.40);
+      kickPitch = Math.min(0.06, 0.008 + powerFactor * 0.015);
       flashUntil = nowPerf + 60;
       fpGun.userData.triggerShotFlip();
 
-      fx.shoot(d, isPapActive);
-      vfx.flashMuzzle(isPapActive ? "#e879f9" : (d.special ? d.tr : "#ff5500"), 12 + powerFactor * 10);
+      fx.shoot(d, papLvl);
+      vfx.flashMuzzle(papLvl > 0 ? PAP_TIERS[papLvl].accent : (d.special ? d.tr : "#ff5500"), 12 + powerFactor * 10);
 
-      const waveNow = latestState?.wave || hostWave || 1;
       const insta = (latestState?.instaUntil || 0) > Date.now();
-      const normalDmg = computeBalancedWeaponDamage(d, isPapActive, perks.double, waveNow, false);
-      const bossNormalDmg = computeBalancedWeaponDamage(d, isPapActive, perks.double, waveNow, true);
+      const normalDmg = computeWeaponHitDamage(d, perks.double, false);
+      const bossNormalDmg = computeWeaponHitDamage(d, perks.double, true);
 
-      const maxRange = d.range || 85;
+      const maxRange = d.range || 90;
       const spread = isAiming ? d.spr * 0.35 : d.spr;
       const origin = camera.position.clone();
       const baseDir = new THREE.Vector3();
@@ -1556,6 +1797,26 @@ export function mount(container, ctx) {
       let firstEnd = null;
       const damagedThisShot = new Set();
 
+      // --- SOIN ALLIÉS POUR LE STIM-MÉDIC BIO ---
+      if (d.special === "heal") {
+        for (const [pid, rm] of remoteMeshes.entries()) {
+          if (!rm.visible) continue;
+          const allyC = rm.position.clone().add(new THREE.Vector3(0, 1.1, 0));
+          const tA = allyC.clone().sub(origin).dot(baseDir);
+          if (tA > 0 && tA < 42) {
+            const distToRay = origin.clone().addScaledVector(baseDir, tA).distanceTo(allyC);
+            if (distToRay <= (papLvl >= 3 ? 2.6 : 1.4)) {
+              const healAmt = papLvl >= 3 ? 75 : (papLvl >= 2 ? 50 : 35);
+              const hid = `hl_${ctx.myId}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+              ctx.setData(`heals/${hid}`, { id: hid, toId: pid, fromName: ctx.myPseudo, amount: healAmt, revive: papLvl >= 3, ts: Date.now() });
+              fx.healPulse();
+              addPoints(35);
+              showToast(`💚 Allié soigné (+${healAmt} HP) !`, "#34d399");
+            }
+          }
+        }
+      }
+
       for (let p = 0; p < (d.pel || 1); p++) {
         const dir = baseDir.clone();
         dir.x += (Math.random() - 0.5) * spread * 2;
@@ -1570,22 +1831,26 @@ export function mount(container, ctx) {
         const endPt = origin.clone().addScaledVector(dir, wallDist);
         if (!firstEnd) firstEnd = endPt;
 
-        const hits = [];
-        for (const [zid, zm] of zombieMeshes.entries()) {
-          if (!zm.visible) continue;
-          const zp = zm.position;
-          const sc = zm.userData.isBoss ? 1.46 : 1.0;
-          const bodyC = new THREE.Vector3(zp.x, zp.y + 1.0 * sc, zp.z);
-          const headC = new THREE.Vector3(zp.x, zp.y + 1.62 * sc, zp.z);
-          const tB = bodyC.clone().sub(origin).dot(dir);
-          if (tB < 0 || tB > wallDist) continue;
-          const dHead = origin.clone().addScaledVector(dir, Math.max(0, headC.clone().sub(origin).dot(dir))).distanceTo(headC);
-          const dBody = origin.clone().addScaledVector(dir, tB).distanceTo(bodyC);
-          if (dHead <= 0.42 * sc) hits.push({ zid, dist: tB, head: true, pt: headC, isBoss: Boolean(zm.userData.isBoss) });
-          else if (dBody <= 0.65 * sc) hits.push({ zid, dist: tB, head: false, pt: bodyC, isBoss: Boolean(zm.userData.isBoss) });
+        // --- ARMES DÉPLOYABLES (SINGE COD, MINE CLAYMORE, TOURELLE SENTINELLE, ORBITAL) ---
+        if (d.special === "decoy" || d.special === "mine" || d.special === "turret" || d.special === "orbital") {
+          const dropPt = endPt.clone();
+          if (wHits.length === 0) dropPt.y = pos.y;
+          const kind = d.special === "decoy" ? "monkey" : d.special;
+          deployGadget(kind, dropPt, d, papLvl);
+          vfx.spawnShotFX(gunMuzzleStart, dropPt, d, papLvl);
+          if (p === 0) {
+            const labelMap = {
+              monkey: "🐒 Singe à Cymbales lancé ! La horde accourt !",
+              mine: "🔴 Mine Claymore laser posée !",
+              turret: "🤖 Tourelle Sentinelle déployée (16s) !",
+              orbital: "🛰️ Frappe Orbitale verrouillée — IMPACT IMMINENT !"
+            };
+            showToast(labelMap[kind], d.tr || "#facc15");
+          }
+          continue;
         }
-        hits.sort((a, b) => a.dist - b.dist);
 
+        const hits = collectZombieHitsOnRay(origin, dir, wallDist);
         const maxTargets = d.pierce || 1;
         let hitPt = endPt;
         let hitZombie = false;
@@ -1596,7 +1861,7 @@ export function mount(container, ctx) {
           hitZombie = true;
           const useInsta = insta && !h.isBoss;
           const baseForTarget = useInsta ? 9999 : (h.isBoss ? bossNormalDmg : normalDmg);
-          const dmg = h.head ? baseForTarget * 1.55 : baseForTarget;
+          const dmg = h.head ? baseForTarget * 1.65 : baseForTarget;
 
           triggerHitm(h.head || Boolean(d.special));
           vfx.spawnImpact(h.pt, true, h.head ? 0xff0033 : 0xb91c1c);
@@ -1606,18 +1871,31 @@ export function mount(container, ctx) {
             damagedThisShot.add(h.zid);
             addPoints(10);
           }
-          sendZombieDamage(h.zid, dmg, h.head, d.special, null, useInsta);
 
+          const knockRef = d.special === "knockback" ? pos : null;
+          sendZombieDamage(h.zid, dmg, h.head, d.special, knockRef, useInsta);
+
+          // VOL DE VIE (Siphon Vampirique) & Auto-soin léger Stim-Médic
+          if (d.special === "lifesteal" && myStatus === "alive") {
+            myHp = Math.min(myMaxHp, myHp + (papLvl >= 3 ? 10 : 6));
+            updateHpPerksUI();
+          } else if (d.special === "heal" && myStatus === "alive") {
+            myHp = Math.min(myMaxHp, myHp + 4);
+            updateHpPerksUI();
+          }
+
+          // Chaîne électrique (Wunderwaffe / Beretta PaP III / Barrett PaP III / Trailpole PaP III)
           if (d.special === "chain") {
             let chainCount = 0;
+            const maxChains = papLvl >= 3 ? 6 : 4;
             for (const [ozId, ozm] of zombieMeshes.entries()) {
-              if (!ozm.visible || ozId === h.zid || chainCount >= 4) continue;
+              if (!ozm.visible || ozId === h.zid || chainCount >= maxChains) continue;
               const op = ozm.position.clone().add(new THREE.Vector3(0, 1.1, 0));
-              if (op.distanceTo(h.pt) <= 8.0) {
+              if (op.distanceTo(h.pt) <= 8.5) {
                 vfx.spawnChainLightning(h.pt, op);
                 const ozBoss = Boolean(ozm.userData.isBoss);
                 const chainUseInsta = insta && !ozBoss;
-                const chainDmg = chainUseInsta ? 9999 : (ozBoss ? bossNormalDmg : normalDmg) * 0.55;
+                const chainDmg = chainUseInsta ? 9999 : (ozBoss ? bossNormalDmg : normalDmg) * 0.65;
                 sendZombieDamage(ozId, chainDmg, false, "chain", null, chainUseInsta);
                 chainCount++;
               }
@@ -1625,47 +1903,100 @@ export function mount(container, ctx) {
           }
         }
 
+        // BOOMERANG RASOIR : 2e passage retour après 210ms !
+        if (d.special === "boomerang" && hits.length > 0) {
+          const returnTargets = hits.slice(0, maxTargets).map((h) => ({ zid: h.zid, isBoss: h.isBoss, head: h.head }));
+          setTimeout(() => {
+            if (matchEnded) return;
+            returnTargets.forEach((rt) => {
+              if (!zombieMeshes.has(rt.zid)) return;
+              const retDmg = (rt.isBoss ? bossNormalDmg : normalDmg) * 0.85;
+              sendZombieDamage(rt.zid, retDmg, rt.head, "boomerang", null, insta && !rt.isBoss);
+              triggerHitm(true);
+            });
+          }, 210);
+        }
+
+        // LANCE-SCIES RICOCHET : Rebondit 2 à 3 fois sur les murs !
+        if (d.special === "ricochet" && wHits.length > 0 && wHits[0].face) {
+          const maxBounces = papLvl >= 3 ? 3 : 2;
+          let curOrig = endPt.clone();
+          let curDir = dir.clone();
+          let curNorm = wHits[0].face.normal.clone();
+          for (let b = 0; b < maxBounces; b++) {
+            curDir = curDir.reflect(curNorm).normalize();
+            curOrig.addScaledVector(curDir, 0.15);
+            raycaster.set(curOrig, curDir);
+            raycaster.far = 28;
+            const bwHits = raycaster.intersectObjects(worldMeshes, false);
+            const bDist = bwHits.length > 0 ? bwHits[0].distance : 28;
+            const bEnd = curOrig.clone().addScaledVector(curDir, bDist);
+            vfx.spawnShotFX(curOrig, bEnd, d, papLvl);
+            const bZHits = collectZombieHitsOnRay(curOrig, curDir, bDist);
+            for (let j = 0; j < Math.min(maxTargets, bZHits.length); j++) {
+              const bh = bZHits[j];
+              const useBInsta = insta && !bh.isBoss;
+              const bDmg = useBInsta ? 9999 : (bh.isBoss ? bossNormalDmg : normalDmg) * 0.92;
+              triggerHitm(bh.head);
+              gore.spawnBloodSpray(bh.pt, 6, bh.head);
+              sendZombieDamage(bh.zid, bDmg, bh.head, "ricochet", null, useBInsta);
+            }
+            if (bwHits.length === 0 || !bwHits[0].face) break;
+            curOrig = bEnd.clone();
+            curNorm = bwHits[0].face.normal.clone();
+          }
+        }
+
         if (!hitZombie && wHits.length > 0 && p === 0) {
           vfx.spawnImpact(hitPt, false, d.special ? d.tr : "#ff8c00");
         }
 
-        if (d.splash) {
-          vfx.spawnExplosion(hitPt, d.splash * 0.6, isPapActive ? "#e879f9" : d.tr, d.special);
+        // FLAQUE DE NAPALM / FEU PERSISTANT (Lance-Napalm, Olympia PaP I+, etc.)
+        if (d.special === "firezone" && p === 0) {
+          deployGadget("firezone", hitPt, d, papLvl);
+        }
+
+        // DÉGÂTS DE ZONE (SPLASH / RÉPULSEUR / VORTEX)
+        if (d.splash > 0) {
+          vfx.spawnExplosion(hitPt, d.splash * 0.62, papLvl > 0 ? PAP_TIERS[papLvl].accent : d.tr, d.special);
           if (p === 0) fx.explode(d.special === "vortex" ? "vortex" : "fire");
+          const splashOrigin = d.special === "knockback" ? origin.clone().addScaledVector(dir, Math.min(wallDist, 6.5)) : hitPt;
           for (const [ozId, ozm] of zombieMeshes.entries()) {
             if (!ozm.visible) continue;
             const op = ozm.position.clone().add(new THREE.Vector3(0, 1.0, 0));
-            const dist = op.distanceTo(hitPt);
+            const dist = op.distanceTo(splashOrigin);
             if (dist <= d.splash) {
               const ozBoss = Boolean(ozm.userData.isBoss);
-              const factor = Math.max(0.32, (1 - dist / (d.splash + 1)) * 0.72);
+              const factor = Math.max(0.40, 1 - dist / (d.splash + 1.5));
               const splashUseInsta = insta && !ozBoss;
               const spDmg = splashUseInsta ? 9999 : (ozBoss ? bossNormalDmg : normalDmg) * factor;
-              triggerHitm(d.special === "vortex");
+              triggerHitm(d.special === "vortex" || d.special === "knockback");
               gore.spawnBloodSpray(op, 5, false);
-              sendZombieDamage(ozId, spDmg, false, d.special, d.special === "vortex" ? hitPt : null, splashUseInsta);
+              const extraPos = d.special === "vortex" ? hitPt : (d.special === "knockback" ? pos : null);
+              sendZombieDamage(ozId, spDmg, false, d.special, extraPos, splashUseInsta);
             }
           }
         }
 
-        vfx.spawnShotFX(gunMuzzleStart, hitPt, d, isPapActive);
+        vfx.spawnShotFX(gunMuzzleStart, hitPt, d, papLvl);
       }
 
-      // DIFFUSION DES TIRS AUX AUTRES JOUEURS (VISUEL + SON SPATIALISÉ)
+      // DIFFUSION SYSTÉMATIQUE DES TIRS AUX ALLIÉS (VRAIS FX + SON SPATIALISÉ BOOSTÉ)
       const nbOnline = Object.keys(ctx.getPlayers()).length;
-      if (nbOnline > 1 && firstEnd && (d.rpm <= 850 || Math.random() < 0.65)) {
+      if (nbOnline > 1 && firstEnd && (nowPerf - lastTracerNetAt >= 75 || d.rpm <= 600)) {
+        lastTracerNetAt = nowPerf;
         const tid = `t_${ctx.myId}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
         ctx.setData(`tracers/${tid}`, {
           id: tid, fromId: ctx.myId,
           wId: d.id,
-          pap: isPapActive ? 1 : 0,
+          pap: papLvl,
           sp: d.splash || 0,
           spc: d.special || "",
-          pel: Math.min(4, d.pel || 1),
+          pel: Math.min(5, d.pel || 1),
           x1: Math.round(gunMuzzleStart.x * 10) / 10, y1: Math.round(gunMuzzleStart.y * 10) / 10, z1: Math.round(gunMuzzleStart.z * 10) / 10,
           x2: Math.round(firstEnd.x * 10) / 10, y2: Math.round(firstEnd.y * 10) / 10, z2: Math.round(firstEnd.z * 10) / 10,
-          col: isPapActive ? "#e879f9" : (d.special ? d.tr : "#ff6a00"),
-          rad: d.dmg >= 150 ? 0.055 : 0.032,
+          col: papLvl > 0 ? PAP_TIERS[papLvl].accent : (d.special ? d.tr : "#ff6a00"),
+          rad: d.dmg >= 150 ? 0.062 : 0.042,
           ts: Date.now()
         });
       }
@@ -1688,7 +2019,7 @@ export function mount(container, ctx) {
           vfx.spawnImpact(zc, true, 0xdc2626);
           gore.spawnBloodSpray(zc, 10, true);
           addPoints(15);
-          sendZombieDamage(zid, useInsta ? 9999 : 105, true, "knife", null, useInsta);
+          sendZombieDamage(zid, useInsta ? 9999 : 130, true, "knife", null, useInsta);
           break;
         }
       }
@@ -1762,19 +2093,22 @@ export function mount(container, ctx) {
         if (!spendPoints(st.cost)) return;
         const heldIds = new Set(weaponSlots.map((w) => w.id));
         const pool = WEAPONS.filter((w) => w.id !== "m1911" && !heldIds.has(w.id));
-        const picked = pickWeightedBoxWeapon(pool);
-        const isWonder = RARE_WEAPON_CATS.has(picked.cat) || picked.dmg >= 220;
+        const picked = pickWeightedBoxWeapon(pool, recentBoxIds);
+        recentBoxIds.push(picked.id);
+        if (recentBoxIds.length > 4) recentBoxIds.shift();
+
+        const isWonder = picked.rarity === "miracle" || picked.rarity === "epic" || picked.cat === "Tactique";
         fx.mysteryBox(isWonder);
         vfx.spawnSparkleBurst(stPos, picked.tr || "#facc15", isWonder ? 28 : 16);
         if (isWonder) triggerScreenFlash("power", "rgba(250,204,21,0.42)");
 
-        const newSlot = makeWeaponSlot(picked.id, false);
+        const newSlot = makeWeaponSlot(picked.id, 0);
         if (weaponSlots.length < 2) { weaponSlots.push(newSlot); activeSlot = 1; }
         else { weaponSlots[activeSlot] = newSlot; }
         reloadUntil = 0;
         updateWeaponUI();
         showToast(
-          `${isWonder ? "🌟 TIRAGE RARE — " : "🎁 BOÎTE MYSTÈRE : "}${picked.name} (${picked.cat}) !`,
+          `${isWonder ? "🌟 TIRAGE FUN — " : "🎁 BOÎTE MYSTÈRE : "}${picked.name} (${picked.cat}) !`,
           picked.tr || "#facc15"
         );
       } else if (st.type === "perk") {
@@ -1800,20 +2134,30 @@ export function mount(container, ctx) {
         showToast("📦 Munitions rechargées au maximum !", "#facc15");
       } else if (st.type === "pap") {
         const s = curSlot();
-        if (s.pap) { showToast("✨ Cette arme est déjà Pack-a-Punch !", "#c084fc"); return; }
-        if (!spendPoints(st.cost)) return;
-        fx.packAPunch();
-        vfx.spawnSparkleBurst(stPos, "#e879f9", 30);
-        triggerScreenFlash("power", "rgba(232,121,249,0.52)");
-        triggerCamShake(0.025, 320);
-        weaponSlots[activeSlot] = makeWeaponSlot(s.id, true);
+        const curLvl = normalizePapLevel(s.pap);
+        if (curLvl >= 3) {
+          showToast(`✦ ${curDef().displayName} est déjà au niveau MAX (PaP III) !`, "#fb7185");
+          return;
+        }
+        const nextLvl = curLvl + 1;
+        const nextTier = PAP_TIERS[nextLvl];
+        if (!spendPoints(nextTier.cost)) return;
+
+        fx.packAPunch(nextLvl);
+        vfx.spawnSparkleBurst(stPos, nextTier.accent, 26 + nextLvl * 8);
+        triggerScreenFlash("power", `${nextTier.accent}77`);
+        triggerCamShake(0.02 + nextLvl * 0.008, 350);
+
+        weaponSlots[activeSlot] = makeWeaponSlot(s.id, nextLvl);
         reloadUntil = 0;
         updateWeaponUI();
-        showToast(`✨ ${curDef().name} PACK-A-PUNCH ! Dégâts x1,65 !`, "#e879f9");
+        const nextStats = curDef();
+        const extra = nextStats.transformNote ? ` — ${nextStats.transformNote}` : ` (💥 ${nextStats.burstDmg} dmg)`;
+        showToast(`${nextTier.short} ${nextStats.displayName}${extra}`, nextTier.accent);
       }
     }
 
-    // --- PHYSIQUE JOUEUR 3D FAÇON MINECRAFT ---
+    // --- PHYSIQUE JOUEUR 3D + GARDE-FOU ANTI-SORTIE DE MAP ---
     function overlapsPlayerXZ(px, pz, py, box) {
       const h = isCrouching ? 1.25 : PLAYER_HEIGHT;
       if (!box.active) return false;
@@ -1893,6 +2237,13 @@ export function mount(container, ctx) {
         }
       }
       pos.y = ny;
+
+      // Garde-fou ultime si jamais un glitch physique se produit
+      if (pos.y < -1.5 || Number.isNaN(pos.x) || Number.isNaN(pos.z)) {
+        pos.set(fallbackSpawn.x, 0.2, fallbackSpawn.z);
+        vy = 0;
+      }
+
       if (onGround) lastOnGroundAt = nowPerf;
       return false;
     }
@@ -1977,9 +2328,7 @@ export function mount(container, ctx) {
       }
       if (!parent.has(goalId)) return null;
       let step = goalId;
-      while (parent.get(step) && parent.get(step) !== startId) {
-        step = parent.get(step);
-      }
+      while (parent.get(step) && parent.get(step) !== startId) step = parent.get(step);
       return navNodeById.get(step);
     }
 
@@ -2021,6 +2370,7 @@ export function mount(container, ctx) {
         if (!hostNextWaveAt) {
           hostNextWaveAt = nowPerf + 4000;
           ctx.updateData("", { nextWaveAt: nowDate + 4000 });
+          saveCurrentRecord(false); // Checkpoint auto à chaque manche terminée !
         } else if (nowPerf >= hostNextWaveAt) {
           hostWave++;
           hostWaveSpawned = 0;
@@ -2038,11 +2388,11 @@ export function mount(container, ctx) {
             wave: hostWave, waveTotal: hostWaveTotal, waveSpawned: 0, waveKilled: 0,
             nextWaveAt: 0, zombies: null, zHits: null, tracers: null
           });
+          saveCurrentRecord(false);
         }
         return;
       }
 
-      // Spawn progressif adapté à la difficulté & aux manches de Boss blindés
       if (hostZombies.size < diffCfg.maxActive && hostWaveSpawned < hostWaveTotal && nowPerf >= hostNextSpawnAt) {
         const bossesNeeded = (hostWave % 5 === 0) ? diffCfg.bossCount(hostWave) : 0;
         const bossesLeft = bossesNeeded - hostBossesThisWave;
@@ -2075,57 +2425,44 @@ export function mount(container, ctx) {
         }
 
         const barDef = pickActiveBarricadeDef(unlockedDoors);
-        // Courbe de PV non linéaire après la manche 4 pour que les armes ne restent pas OP
-        const expBoost = hostWave > 4 ? Math.pow(hostWave - 4, 1.45) * 28 : 0;
-        const baseHp = Math.round((68 + (hostWave - 1) * 42 + expBoost) * diffCfg.hpMult);
-        const baseSpd = (3.4 + Math.min(3.8, (hostWave - 1) * 0.27)) * diffCfg.spdMult;
+        const baseHp = computeZombieBaseHp(hostWave, diffCfg);
+        const baseSpd = (3.35 + Math.min(3.6, (hostWave - 1) * 0.22)) * diffCfg.spdMult;
 
         let hp = baseHp;
         let speed = baseSpd * (0.92 + Math.random() * 0.16);
         if (isBoss) {
-          const coopBossScale = 1 + Math.max(0, activePlayers.length - 1) * 0.45;
+          const coopBossScale = 1 + Math.max(0, activePlayers.length - 1) * 0.40;
           hp = Math.round(baseHp * diffCfg.bossHpMult * coopBossScale);
-          speed = Math.min(7.8, baseSpd * 1.12);
+          speed = Math.min(7.5, baseSpd * 1.10);
         } else if (kind === "sprinter") {
-          hp = Math.round(baseHp * 0.80);
-          speed = Math.min(9.5, baseSpd * 1.68);
+          hp = Math.round(baseHp * 0.78);
+          speed = Math.min(9.2, baseSpd * 1.62);
         } else if (kind === "slow") {
-          hp = Math.round(baseHp * 1.50);
+          hp = Math.round(baseHp * 1.40);
           speed = Math.max(1.1, baseSpd * 0.38);
         }
 
         const zid = `z_${hostWave}_${hostWaveSpawned}`;
         hostZombies.set(zid, {
-          id: zid,
-          variant: hostWaveSpawned % 2,
-          kind,
-          barId: barDef.id,
-          phase: "approach",
-          climbT: 0,
-          ripAccum: 0,
-          fromNodeId: barDef.entryNodeId,
-          toNodeId: null,
-          segStartX: barDef.innerPos.x,
-          segStartY: 0,
-          segStartZ: barDef.innerPos.z,
-          segLen: 1,
+          id: zid, variant: hostWaveSpawned % 2, kind, barId: barDef.id,
+          phase: "approach", climbT: 0, ripAccum: 0,
+          fromNodeId: barDef.entryNodeId, toNodeId: null,
+          segStartX: barDef.innerPos.x, segStartY: 0, segStartZ: barDef.innerPos.z, segLen: 1,
           x: barDef.spawnPos.x + (Math.random() - 0.5) * 1.4,
           y: 0,
           z: barDef.spawnPos.z + (Math.random() - 0.5) * 1.4,
-          yaw: 0,
-          hp,
-          maxHp: hp,
-          speed,
-          isBoss,
-          slowUntil: 0,
-          animState: "walk",
-          lastCheckAt: nowPerf,
-          lastCheckX: barDef.spawnPos.x,
-          lastCheckZ: barDef.spawnPos.z
+          yaw: 0, hp, maxHp: hp, speed, isBoss, slowUntil: 0, animState: "walk",
+          lastCheckAt: nowPerf, lastCheckX: barDef.spawnPos.x, lastCheckZ: barDef.spawnPos.z
         });
         hostWaveSpawned++;
-        const rawDelay = Math.max(380, 1380 - hostWave * 62) * diffCfg.spawnDelayMult;
-        hostNextSpawnAt = nowPerf + Math.max(240, rawDelay);
+        const rawDelay = Math.max(380, 1380 - hostWave * 55) * diffCfg.spawnDelayMult;
+        hostNextSpawnAt = nowPerf + Math.max(250, rawDelay);
+      }
+
+      // Liste des Singes à Cymbales actifs qui détournent la horde !
+      const activeMonkeys = [];
+      for (const gd of activeGadgets.values()) {
+        if (gd.kind === "monkey" && nowDate < gd.expAt) activeMonkeys.push(gd);
       }
 
       for (const z of hostZombies.values()) {
@@ -2138,15 +2475,9 @@ export function mount(container, ctx) {
           const dz = barDef.outerPos.z - z.z;
           const dist = Math.hypot(dx, dz);
           z.yaw = Math.atan2(-dx, -dz);
-          z.animState = "walk";
-          z.y = 0;
-          if (dist <= 0.3) {
-            z.x = barDef.outerPos.x; z.z = barDef.outerPos.z;
-            z.phase = "rip"; z.ripAccum = 0;
-          } else {
-            z.x += (dx / dist) * Math.min(dist, spd * dt);
-            z.z += (dz / dist) * Math.min(dist, spd * dt);
-          }
+          z.animState = "walk"; z.y = 0;
+          if (dist <= 0.3) { z.x = barDef.outerPos.x; z.z = barDef.outerPos.z; z.phase = "rip"; z.ripAccum = 0; }
+          else { z.x += (dx / dist) * Math.min(dist, spd * dt); z.z += (dz / dist) * Math.min(dist, spd * dt); }
           continue;
         }
 
@@ -2154,9 +2485,8 @@ export function mount(container, ctx) {
           const planks = barricadeCounts[z.barId] ?? 5;
           z.yaw = Math.atan2(-(barDef.x - z.x), -(barDef.z - z.z));
           z.y = 0;
-          if (planks <= 0) {
-            z.phase = "climb"; z.climbT = 0; z.animState = "climb";
-          } else {
+          if (planks <= 0) { z.phase = "climb"; z.climbT = 0; z.animState = "climb"; }
+          else {
             z.animState = "rip";
             z.ripAccum += dt * diffCfg.ripMult * (nowDate < (z.slowUntil || 0) ? 0.35 : 1.0);
             const ripTime = z.isBoss ? 0.55 : (z.kind === "sprinter" ? 0.80 : (z.kind === "slow" ? 2.1 : 1.30));
@@ -2180,23 +2510,29 @@ export function mount(container, ctx) {
           z.y = Math.sin(z.climbT * Math.PI) * 0.95;
           z.yaw = Math.atan2(-(barDef.innerPos.x - barDef.outerPos.x), -(barDef.innerPos.z - barDef.outerPos.z));
           if (z.climbT >= 1) {
-            z.y = 0;
-            z.phase = "walk";
-            z.animState = "walk";
-            z.fromNodeId = barDef.entryNodeId;
-            z.toNodeId = null;
-            z.lastCheckAt = nowPerf;
-            z.lastCheckX = z.x;
-            z.lastCheckZ = z.z;
+            z.y = 0; z.phase = "walk"; z.animState = "walk";
+            z.fromNodeId = barDef.entryNodeId; z.toNodeId = null;
+            z.lastCheckAt = nowPerf; z.lastCheckX = z.x; z.lastCheckZ = z.z;
           }
           continue;
         }
 
-        if (aliveTargets.length === 0) continue;
-        let bestT = aliveTargets[0], bestD = Infinity;
-        for (const t of aliveTargets) {
-          const d = Math.hypot(t.x - z.x, t.z - z.z) + Math.abs(t.y - z.y) * 2.0;
-          if (d < bestD) { bestD = d; bestT = t; }
+        // Priorité absolue au Singe à Cymbales proche (hors Boss) !
+        let bestT = null, bestD = Infinity;
+        if (!z.isBoss && activeMonkeys.length > 0) {
+          for (const mk of activeMonkeys) {
+            const pullRange = (mk.pap || 0) >= 3 ? 28 : 20;
+            const d = Math.hypot(mk.x - z.x, mk.z - z.z);
+            if (d <= pullRange && d < bestD) { bestD = d; bestT = { x: mk.x, y: mk.y || 0, z: mk.z }; }
+          }
+        }
+        if (!bestT) {
+          if (aliveTargets.length === 0) continue;
+          bestT = aliveTargets[0]; bestD = Infinity;
+          for (const t of aliveTargets) {
+            const d = Math.hypot(t.x - z.x, t.z - z.z) + Math.abs(t.y - z.y) * 2.0;
+            if (d < bestD) { bestD = d; bestT = t; }
+          }
         }
 
         const curNode = (z.fromNodeId && navNodeById.has(z.fromNodeId))
@@ -2213,44 +2549,29 @@ export function mount(container, ctx) {
             const hDist = Math.hypot(toN.x - z.x, toN.z - z.z);
             if (hDist > 0.15) {
               const s = Math.min(hDist, spd * dt);
-              z.x += ((toN.x - z.x) / hDist) * s;
-              z.z += ((toN.z - z.z) / hDist) * s;
-              z.yaw = Math.atan2(-(toN.x - z.x), -(toN.z - z.z));
-              z.animState = "walk";
+              z.x += ((toN.x - z.x) / hDist) * s; z.z += ((toN.z - z.z) / hDist) * s;
+              z.yaw = Math.atan2(-(toN.x - z.x), -(toN.z - z.z)); z.animState = "walk";
             } else {
               z.x = toN.x; z.z = toN.z;
               const dy = toN.y - z.y;
               z.animState = "climb";
-              if (Math.abs(dy) <= 0.12) {
-                z.y = toN.y;
-                z.fromNodeId = toN.id;
-                z.toNodeId = null;
-                z.animState = "walk";
-              } else {
-                z.y += Math.sign(dy) * Math.min(Math.abs(dy), Math.max(2.6, spd * 0.85) * dt);
-              }
+              if (Math.abs(dy) <= 0.12) { z.y = toN.y; z.fromNodeId = toN.id; z.toNodeId = null; z.animState = "walk"; }
+              else z.y += Math.sign(dy) * Math.min(Math.abs(dy), Math.max(2.6, spd * 0.85) * dt);
             }
           } else {
-            const dx = toN.x - z.x;
-            const dz = toN.z - z.z;
+            const dx = toN.x - z.x, dz = toN.z - z.z;
             const distXZ = Math.hypot(dx, dz);
             if (distXZ <= 0.28) {
               z.x = toN.x; z.y = toN.y; z.z = toN.z;
-              z.fromNodeId = toN.id;
-              z.toNodeId = null;
-              z.animState = "walk";
+              z.fromNodeId = toN.id; z.toNodeId = null; z.animState = "walk";
             } else {
               const step = Math.min(distXZ, spd * dt);
-              z.x += (dx / distXZ) * step;
-              z.z += (dz / distXZ) * step;
-              z.yaw = Math.atan2(-dx, -dz);
-              z.animState = "walk";
+              z.x += (dx / distXZ) * step; z.z += (dz / distXZ) * step;
+              z.yaw = Math.atan2(-dx, -dz); z.animState = "walk";
               if (Math.abs(toN.y - z.segStartY) > 0.05) {
                 const remFrac = Math.max(0, Math.min(1, 1 - (distXZ - step) / Math.max(0.1, z.segLen)));
                 z.y = z.segStartY + (toN.y - z.segStartY) * remFrac;
-              } else {
-                z.y = toN.y;
-              }
+              } else z.y = toN.y;
             }
           }
           continue;
@@ -2263,23 +2584,16 @@ export function mount(container, ctx) {
           !segmentHitsWallXZ(z.x, z.z, bestT.x, bestT.z, z.y);
 
         if (sameFloorClear || onSameSlope) {
-          const dx = bestT.x - z.x;
-          const dz = bestT.z - z.z;
+          const dx = bestT.x - z.x, dz = bestT.z - z.z;
           const distXZ = Math.hypot(dx, dz) || 0.001;
-          z.yaw = Math.atan2(-dx, -dz);
-          z.animState = "walk";
-
+          z.yaw = Math.atan2(-dx, -dz); z.animState = "walk";
           if (onSameSlope) {
             const dy = bestT.y - z.y;
             z.y += Math.sign(dy) * Math.min(Math.abs(dy), spd * 0.7 * dt);
-          } else {
-            z.y = curNode.y;
-          }
+          } else z.y = curNode.y;
 
           const step = Math.min(distXZ, spd * dt);
-          const vx = (dx / distXZ) * step;
-          const vz = (dz / distXZ) * step;
-
+          const vx = (dx / distXZ) * step, vz = (dz / distXZ) * step;
           let movedDirect = false;
           if (!pointHitsWallXZ(z.x + vx, z.z, z.y)) { z.x += vx; movedDirect = true; }
           if (!pointHitsWallXZ(z.x, z.z + vz, z.y)) { z.z += vz; movedDirect = true; }
@@ -2299,20 +2613,14 @@ export function mount(container, ctx) {
             const distToCur = Math.hypot(curNode.x - z.x, curNode.z - z.z);
             const needsAlign = (Boolean(curNode.edgeClimb?.[nextN.id]) || Math.abs(nextN.y - curNode.y) > 0.2 || segmentHitsWallXZ(z.x, z.z, nextN.x, nextN.z, z.y)) && distToCur > 0.7;
             const chosen = needsAlign ? curNode : nextN;
-            z.toNodeId = chosen.id;
-            z.segStartX = z.x;
-            z.segStartY = z.y;
-            z.segStartZ = z.z;
+            z.toNodeId = chosen.id; z.segStartX = z.x; z.segStartY = z.y; z.segStartZ = z.z;
             z.segLen = Math.max(0.2, Math.hypot(chosen.x - z.x, chosen.z - z.z));
           } else {
             const distToCur = Math.hypot(curNode.x - z.x, curNode.z - z.z);
             if (distToCur > 0.6) {
-              z.toNodeId = curNode.id;
-              z.segStartX = z.x; z.segStartY = z.y; z.segStartZ = z.z;
-              z.segLen = distToCur;
+              z.toNodeId = curNode.id; z.segStartX = z.x; z.segStartY = z.y; z.segStartZ = z.z; z.segLen = distToCur;
             } else {
-              const dx = bestT.x - z.x, dz = bestT.z - z.z;
-              const d = Math.hypot(dx, dz) || 1;
+              const dx = bestT.x - z.x, dz = bestT.z - z.z, d = Math.hypot(dx, dz) || 1;
               const side = (z.variant % 2 === 0 ? 1 : -1);
               const vx = ((dx / d) * 0.45 - (dz / d) * side * 0.85) * spd * dt;
               const vz = ((dz / d) * 0.45 + (dx / d) * side * 0.85) * spd * dt;
@@ -2325,14 +2633,11 @@ export function mount(container, ctx) {
 
         if (nowPerf - z.lastCheckAt > 2400) {
           const moved = Math.hypot(z.x - z.lastCheckX, z.z - z.lastCheckZ);
-          z.lastCheckAt = nowPerf;
-          z.lastCheckX = z.x;
-          z.lastCheckZ = z.z;
+          z.lastCheckAt = nowPerf; z.lastCheckX = z.x; z.lastCheckZ = z.z;
           if (moved < 0.30 && bestD > 2.0 && curNode) {
             const rescue = (tgtNode && getNextPathNode(curNode.id, tgtNode.id, unlockedDoors)) || curNode;
             z.x = rescue.x; z.y = rescue.y; z.z = rescue.z;
-            z.fromNodeId = rescue.id;
-            z.toNodeId = null;
+            z.fromNodeId = rescue.id; z.toNodeId = null;
           }
         }
       }
@@ -2344,24 +2649,17 @@ export function mount(container, ctx) {
         let zm = zombieMeshes.get(zid);
         if (!zm) {
           zm = createStyledZombieMesh({
-            isBoss: z.isBoss,
-            mapId: mapCfg.zombieTheme || "bunker",
-            variant: z.variant,
-            kind: z.kind
+            isBoss: z.isBoss, mapId: mapCfg.zombieTheme || "bunker", variant: z.variant, kind: z.kind
           });
           zm.position.set(z.x, z.y, z.z);
-          scene.add(zm);
-          zombieMeshes.set(zid, zm);
+          scene.add(zm); zombieMeshes.set(zid, zm);
         }
         zm.visible = true;
         zm.userData.targetPos.set(z.x, z.y, z.z);
         zm.userData.targetYaw = z.yaw;
         zm.userData.state = z.animState;
         zm.userData.frozen = nowDate < (z.slowUntil || 0);
-        if (z.isBoss) {
-          zm.userData.hp = Math.max(0, z.hp);
-          zm.userData.maxHp = z.maxHp;
-        }
+        if (z.isBoss) { zm.userData.hp = Math.max(0, z.hp); zm.userData.maxHp = z.maxHp; }
       }
 
       if (nowPerf - lastHostSimSync >= 140) {
@@ -2370,18 +2668,11 @@ export function mount(container, ctx) {
         for (const [id, z] of hostZombies.entries()) {
           const entry = {
             id, v: z.variant, k: z.kind === "sprinter" ? "s" : (z.kind === "slow" ? "l" : "n"),
-            x: Math.round(z.x * 10) / 10,
-            y: Math.round(z.y * 10) / 10,
-            z: Math.round(z.z * 10) / 10,
-            yaw: Math.round(z.yaw * 100) / 100,
-            st: z.animState,
-            b: z.isBoss ? 1 : 0,
-            f: nowDate < (z.slowUntil || 0) ? 1 : 0
+            x: Math.round(z.x * 10) / 10, y: Math.round(z.y * 10) / 10, z: Math.round(z.z * 10) / 10,
+            yaw: Math.round(z.yaw * 100) / 100, st: z.animState,
+            b: z.isBoss ? 1 : 0, f: nowDate < (z.slowUntil || 0) ? 1 : 0
           };
-          if (z.isBoss) {
-            entry.hp = Math.max(0, Math.round(z.hp));
-            entry.mhp = Math.round(z.maxHp);
-          }
+          if (z.isBoss) { entry.hp = Math.max(0, Math.round(z.hp)); entry.mhp = Math.round(z.maxHp); }
           zOut[id] = entry;
         }
         const patch = { zombies: zOut, waveSpawned: hostWaveSpawned, waveKilled: hostWaveKilled };
@@ -2394,6 +2685,9 @@ export function mount(container, ctx) {
           Object.entries(latestState?.revives || {}).forEach(([rid, r]) => {
             if (nowDate - (r?.ts || 0) > 9000) patch[`revives/${rid}`] = null;
           });
+          Object.entries(latestState?.heals || {}).forEach(([hid, h]) => {
+            if (nowDate - (h?.ts || 0) > 6000) patch[`heals/${hid}`] = null;
+          });
         }
         ctx.updateData("", patch);
       }
@@ -2402,55 +2696,7 @@ export function mount(container, ctx) {
     async function triggerGameOver() {
       if (matchEnded) return;
       await ctx.updateData("", { phase: "ended" });
-
-      if (ctx.isHost() && !recordSaved) {
-        recordSaved = true;
-        const stats = latestState?.stats || {};
-        const roster = latestState?.roster || {};
-        const names = Object.values(roster).map((p) => p.name);
-        const getKills = (pid) => (pid === ctx.myId ? Math.max(myKills, stats[pid]?.kills || 0) : (stats[pid]?.kills || 0));
-        const totalKills = Object.keys(roster).reduce((s, pid) => s + getKills(pid), 0);
-        const wave = latestState?.wave || hostWave;
-
-        const recPayload = {
-          difficulty: diffCfg.id,
-          difficultyLabel: diffCfg.label,
-          difficultyIcon: diffCfg.icon,
-          mapId: mapCfg.id,
-          mapName: mapCfg.name,
-          wave,
-          totalKills,
-          title: `${mapCfg.icon} ${mapCfg.name} — ${names.join(", ")}`,
-          scoreLabel: `Manche ${wave} (${totalKills} kills)`,
-          detail: `${diffCfg.icon} ${diffCfg.label} • ` + Object.entries(roster).map(([pid, p]) => `${p.name}: ${getKills(pid)} kills`).join(" • "),
-          sortValue: wave * 100000 + totalKills,
-          ts: Date.now()
-        };
-
-        if (ctx.saveRecord) {
-          const recId = `zm_${diffCfg.id}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-          ctx.saveRecord("zombies", recId, recPayload);
-        }
-
-        if (ctx.recordMatch) {
-          ctx.recordMatch("zombies", {
-            matchKey: `zm_${latestState?.matchId || Date.now()}`,
-            record: {
-              ...recPayload,
-              title: `${diffCfg.icon} [${diffCfg.label}] ${mapCfg.icon} ${mapCfg.name} — ${names.join(", ")}`
-            },
-            players: Object.values(roster).map((p) => ({
-              name: p.name,
-              color: p.color,
-              pts: wave,
-              kills: getKills(p.id),
-              best: wave,
-              wins: wave >= 5 ? 1 : 0,
-              games: 1
-            }))
-          });
-        }
-      }
+      saveCurrentRecord(true);
     }
 
     // --- SYNCHRO FIREBASE ---
@@ -2460,10 +2706,7 @@ export function mount(container, ctx) {
       rematchAt = st.rematchAt || 0;
       rematchMapId = st.rematchMapId || mapCfg.id;
       rematchDiffId = st.rematchDiffId || diffCfg.id;
-      if (!rematchAt) {
-        rematchCdEl.classList.add("hidden");
-        lastCdShown = null;
-      }
+      if (!rematchAt) { rematchCdEl.classList.add("hidden"); lastCdShown = null; }
 
       const waveChanged = Boolean(st.wave && st.wave !== lastSeenWave);
       if (waveChanged) {
@@ -2475,13 +2718,13 @@ export function mount(container, ctx) {
         showToast(
           isBossWave
             ? `👹 MANCHE ${st.wave} — ALERTE ${nbBoss > 1 ? nbBoss + " BOSS BLINDÉS" : "BOSS BLINDÉ"} !`
-            : `🧟 MANCHE ${st.wave}`,
+            : `🧟 MANCHE ${st.wave} • Record sauvegardé`,
           isBossWave ? "#ef4444" : "#facc15"
         );
         if (amInRoster && myStatus === "dead") {
           myStatus = "alive"; myHp = 100; myMaxHp = 100;
           perks = { revive: false, jugg: false, double: false, speed: false, stamina: false };
-          weaponSlots = [makeWeaponSlot("m1911", false)]; activeSlot = 0;
+          weaponSlots = [makeWeaponSlot("m1911", 0)]; activeSlot = 0;
           const sp = playerSpawns?.[0] || fallbackSpawn;
           pos.set(sp.x, sp.y, sp.z); myPoints = Math.max(myPoints, diffCfg.startPoints);
           updateWeaponUI(); updateHpPerksUI(); syncMyPose(true); syncMyStats();
@@ -2505,10 +2748,7 @@ export function mount(container, ctx) {
         const np = st.nukePos ? new THREE.Vector3(st.nukePos.x, st.nukePos.y || 0.5, st.nukePos.z) : pos.clone();
         vfx.spawnNukeShockwave(np);
         const hasBoss = [...zombieMeshes.values()].some((zm) => zm.visible && zm.userData.isBoss);
-        showToast(
-          hasBoss ? "☢️ KABOOOOOM ! +400 PTS (Les Boss résistent !)" : "☢️ KABOOOOOM ! +400 PTS !",
-          "#4ade80"
-        );
+        showToast(hasBoss ? "☢️ KABOOOOOM ! +400 PTS (Les Boss résistent !)" : "☢️ KABOOOOOM ! +400 PTS !", "#4ade80");
         addPoints(400);
       }
 
@@ -2519,7 +2759,6 @@ export function mount(container, ctx) {
         triggerScreenFlash("power", "rgba(239,68,68,0.5)");
         showToast(`💀 MORT INSTANTANÉE (${buffSec}s — hors Boss) !`, "#ef4444");
       }
-
       if (st.doubleUntil && st.doubleUntil > lastDoubleUntil + 1000) {
         lastDoubleUntil = st.doubleUntil;
         fx.powerup("double");
@@ -2546,6 +2785,9 @@ export function mount(container, ctx) {
         barricadeCounts[bid] = count;
         obj.setPlanks(count);
       }
+
+      // Synchronisation gadgets tactiques (Singes, Mines, Tourelles, Napalm, Orbital)
+      syncGadgetVisuals(st.gadgets);
 
       const pStates = st.playersState || {};
       const connected = ctx.getPlayers();
@@ -2578,6 +2820,25 @@ export function mount(container, ctx) {
         }
       });
 
+      Object.values(st.heals || {}).forEach((hl) => {
+        if (seenHeals.has(hl.id)) return;
+        seenHeals.add(hl.id);
+        if (hl.toId === ctx.myId && Date.now() - (hl.ts || 0) < 5000) {
+          if (myStatus === "alive") {
+            myHp = Math.min(myMaxHp, myHp + (hl.amount || 35));
+            updateHpPerksUI(); syncMyPose(true);
+            fx.healPulse();
+            triggerScreenFlash("power", "rgba(52,211,153,0.45)");
+            showToast(`💚 Soigné par ${hl.fromName} (+${hl.amount || 35} HP) !`, "#34d399");
+          } else if (myStatus === "down" && hl.revive) {
+            myStatus = "alive"; myHp = myMaxHp; invulnUntil = Date.now() + 2500;
+            updateHpPerksUI(); syncMyPose(true);
+            fx.healPulse();
+            showToast(`💚 Réanimé à distance par ${hl.fromName} (Panacée) !`, "#34d399");
+          }
+        }
+      });
+
       if (!ctx.isHost()) {
         const zMap = st.zombies || {};
         const zIds = new Set(Object.keys(zMap));
@@ -2586,8 +2847,7 @@ export function mount(container, ctx) {
             if (!waveChanged && st.phase === "playing") {
               triggerDoomZombieDeathAt(zm.position.clone(), Boolean(zm.userData.isBoss), false);
             }
-            scene.remove(zm);
-            zombieMeshes.delete(zid);
+            scene.remove(zm); zombieMeshes.delete(zid);
           }
         }
         for (const [zid, z] of Object.entries(zMap)) {
@@ -2596,10 +2856,7 @@ export function mount(container, ctx) {
           const isB = Boolean(z.b || z.isBoss);
           if (!zm) {
             zm = createStyledZombieMesh({
-              isBoss: isB,
-              mapId: mapCfg.zombieTheme || "bunker",
-              variant: z.v || 0,
-              kind
+              isBoss: isB, mapId: mapCfg.zombieTheme || "bunker", variant: z.v || 0, kind
             });
             zm.position.set(z.x, z.y || 0, z.z);
             scene.add(zm); zombieMeshes.set(zid, zm);
@@ -2609,10 +2866,7 @@ export function mount(container, ctx) {
           zm.userData.targetYaw = z.yaw || 0;
           zm.userData.state = z.st || "walk";
           zm.userData.frozen = Boolean(z.f || z.frozen);
-          if (isB) {
-            zm.userData.hp = z.hp ?? zm.userData.hp ?? 1;
-            zm.userData.maxHp = z.mhp ?? zm.userData.maxHp ?? 1;
-          }
+          if (isB) { zm.userData.hp = z.hp ?? zm.userData.hp ?? 1; zm.userData.maxHp = z.mhp ?? zm.userData.maxHp ?? 1; }
         }
       }
 
@@ -2657,32 +2911,30 @@ export function mount(container, ctx) {
         }
       }
 
-      // RÉCEPTION DES TIRS ALLIÉS : TRACEURS + FLASH CANON + IMPACTS + AUDIO SPATIALISÉ
+      // RÉCEPTION DES TIRS ALLIÉS : VRAIS PROJECTILES & FX DE CHAQUE ARME + SON SPATIALISÉ BOOSTÉ
       Object.values(st.tracers || {}).forEach((t) => {
         if (seenTracers.has(t.id) || t.fromId === ctx.myId) return;
         seenTracers.add(t.id);
-        if (Date.now() - (t.ts || 0) < 1600) {
+        if (Date.now() - (t.ts || 0) < 1800) {
           const startPt = new THREE.Vector3(t.x1, t.y1, t.z1);
           const endPt = new THREE.Vector3(t.x2, t.y2, t.z2);
-          const wDef = t.wId ? WEAPON_BY_ID[t.wId] : null;
-          const isPap = Boolean(t.pap);
+          const papLvl = normalizePapLevel(t.pap);
+          const wDef = t.wId ? getWeaponStats(t.wId, papLvl) : null;
 
-          vfx.spawnRemoteTracer(startPt, endPt, t.col, t.rad || 0.036);
+          vfx.spawnRemoteShotFX(startPt, endPt, wDef, papLvl);
           if ((t.pel || 1) > 1) {
-            for (let k = 1; k < Math.min(4, t.pel); k++) {
+            for (let k = 1; k < Math.min(5, t.pel); k++) {
               const jitterEnd = endPt.clone().add(new THREE.Vector3(
-                (Math.random() - 0.5) * 1.1,
-                (Math.random() - 0.5) * 0.9,
-                (Math.random() - 0.5) * 1.1
+                (Math.random() - 0.5) * 1.3, (Math.random() - 0.5) * 1.0, (Math.random() - 0.5) * 1.3
               ));
-              vfx.spawnRemoteTracer(startPt, jitterEnd, t.col, 0.022);
+              vfx.spawnRemoteTracer(startPt, jitterEnd, t.col, 0.032);
             }
           }
 
-          gore.spawnRemoteMuzzleFlash(startPt, t.col, (t.rad || 0.032) * 32);
+          gore.spawnRemoteMuzzleFlash(startPt, t.col, (t.rad || 0.04) * 34);
 
-          if (t.sp && t.sp > 0) {
-            vfx.spawnExplosion(endPt, t.sp * 0.55, t.col, t.spc || null);
+          if (t.sp && t.sp > 0 && t.spc !== "decoy" && t.spc !== "mine" && t.spc !== "turret" && t.spc !== "orbital") {
+            vfx.spawnExplosion(endPt, t.sp * 0.58, t.col, t.spc || null);
             const expSp = computeSpatialParams(endPt);
             chaosAudio.playRemoteExplosion(expSp.dist, expSp.pan, t.spc === "vortex");
           } else {
@@ -2690,7 +2942,7 @@ export function mount(container, ctx) {
           }
 
           const shooterSp = computeSpatialParams(startPt);
-          chaosAudio.playRemoteShot(shooterSp.dist, shooterSp.pan, wDef, isPap);
+          chaosAudio.playRemoteShot(shooterSp.dist, shooterSp.pan, wDef, papLvl);
 
           const rm = remoteMeshes.get(t.fromId);
           if (rm) rm.userData.shootKick = 1.0;
@@ -2744,6 +2996,8 @@ export function mount(container, ctx) {
           </div>`;
         }).join("");
         ovRecap.classList.remove("hidden");
+        ovArsenal.classList.add("hidden");
+        ovBox.classList.remove("wide");
         sensRow.style.display = "none";
         playBtn.classList.add("hidden");
         ovRematch.classList.toggle("hidden", !isHost);
@@ -2752,9 +3006,29 @@ export function mount(container, ctx) {
       }
     }
 
+    // --- OUVERTURE GRAPHIQUE ARSENAL EN PAUSE ---
+    function toggleInGameArsenal(forceShow = null) {
+      const wantShow = forceShow !== null ? forceShow : ovArsenal.classList.contains("hidden");
+      if (wantShow && document.pointerLockElement) {
+        try { document.exitPointerLock(); } catch {}
+      }
+      overlay.classList.remove("hidden");
+      ovArsenal.classList.toggle("hidden", !wantShow);
+      ovBox.classList.toggle("wide", wantShow);
+      if (wantShow) {
+        renderArsenalPanel(ovArsenal, {
+          initialWeaponId: curSlot().id,
+          initialPap: curSlot().pap,
+          onClose: () => toggleInGameArsenal(false)
+        });
+      }
+    }
+
     // --- ÉVÉNEMENTS ---
     function requestLock() {
       if (matchEnded) return;
+      ovArsenal.classList.add("hidden");
+      ovBox.classList.remove("wide");
       try { const p = renderer.domElement.requestPointerLock(); if (p?.catch) p.catch(() => {}); } catch {}
     }
 
@@ -2802,9 +3076,11 @@ export function mount(container, ctx) {
       camera.updateProjectionMatrix();
       renderer.setSize(hostEl.clientWidth, hostEl.clientHeight);
     };
+    const onBeforeUnload = () => { saveCurrentRecord(true); };
 
     const triggerCountdownRematch = () => {
       if (!ctx.isHost() || rematchAt > 0) return;
+      saveCurrentRecord(true);
       ctx.updateData("", {
         rematchAt: serverNow() + 3100,
         rematchMapId: mapCfg.id,
@@ -2813,10 +3089,13 @@ export function mount(container, ctx) {
     };
     const goSetup = () => {
       if (!ctx.isHost()) return;
+      saveCurrentRecord(true);
       ctx.updateData("", { phase: "setup", rematchAt: 0 });
     };
 
     playBtn.addEventListener("click", requestLock);
+    ovArsenalBtn.addEventListener("click", () => toggleInGameArsenal());
+    tbArsenal.addEventListener("click", () => toggleInGameArsenal(true));
     renderer.domElement.addEventListener("click", () => { if (!isLocked && !matchEnded) requestLock(); });
     sensSlider.addEventListener("input", () => {
       sensitivity = parseFloat(sensSlider.value) || 1.3;
@@ -2838,6 +3117,7 @@ export function mount(container, ctx) {
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("resize", onResize);
+    window.addEventListener("beforeunload", onBeforeUnload);
 
     // --- BOUCLE 60 FPS ---
     let rafId = null, prevT = performance.now();
@@ -2850,6 +3130,20 @@ export function mount(container, ctx) {
       const nowDate = Date.now();
 
       animatedProps.forEach((fn) => fn(dt));
+
+      // Animation des gadgets 3D posés (Singes, Mines, Flaques de feu)
+      for (const [gid, gm] of gadgetMeshes.entries()) {
+        const gd = activeGadgets.get(gid);
+        if (!gd) continue;
+        if (gd.kind === "monkey" && gm.userData?.animPart) {
+          gm.userData.animPart.rotation.y += dt * 14;
+          gm.rotation.y += dt * 2.5;
+        } else if (gd.kind === "mine" && gm.userData?.animPart) {
+          gm.userData.animPart.visible = Math.sin(now * 0.015) > 0;
+        } else if (gd.kind === "firezone" && Math.random() < dt * 7) {
+          vfx.spawnFirePoolTick(new THREE.Vector3(gd.x, gd.y || 0, gd.z), (gd.splash || 4.8) * 0.75, gd.pap || 0);
+        }
+      }
 
       if (rematchAt > 0) {
         const remMs = rematchAt - serverNow();
@@ -2885,7 +3179,7 @@ export function mount(container, ctx) {
       }
 
       if (myStatus === "alive" && myHp < myMaxHp && nowDate - lastHitAt > diffCfg.regenDelay) {
-        myHp = Math.min(myMaxHp, myHp + 28 * dt);
+        myHp = Math.min(myMaxHp, myHp + 30 * dt);
         updateHpPerksUI();
       }
 
@@ -2922,9 +3216,7 @@ export function mount(container, ctx) {
         const canCoyoteJump = onGround || (now - lastOnGroundAt < 85);
         if (keys.Space && canCoyoteJump && vy <= 0.1 && myStatus === "alive" && !findActiveLadder()) {
           vy = perks.stamina ? JUMP_VEL_STAMINA : JUMP_VEL;
-          onGround = false;
-          lastOnGroundAt = 0;
-          isCrouching = false;
+          onGround = false; lastOnGroundAt = 0; isCrouching = false;
         }
         climbingLadder = movePlayer(mx * spd * dt, mz * spd * dt, dt, fwd, now);
         const tgtEye = myStatus === "down" ? EYE_DOWN : (isCrouching ? EYE_CROUCH : EYE_STAND);
@@ -2940,9 +3232,7 @@ export function mount(container, ctx) {
         const sAmp = camShakeAmt * ((camShakeUntil - now) / 900);
         shakeX = (Math.random() - 0.5) * sAmp;
         shakeY = (Math.random() - 0.5) * sAmp;
-      } else {
-        camShakeAmt = 0;
-      }
+      } else camShakeAmt = 0;
       camera.rotation.y = yaw + shakeY;
       camera.rotation.x = Math.min(Math.PI / 2 - 0.04, pitch + kickPitch + shakeX);
 
@@ -2991,15 +3281,23 @@ export function mount(container, ctx) {
               barricadeObjects.get(near.id)?.setPlanks(nextP);
               ctx.setData(`barricades/${near.id}`, nextP);
               fx.repairPlank();
-              if (repairPtsThisWave < MAX_REPAIR_PTS_PER_WAVE) {
-                repairPtsThisWave += 10;
-                addPoints(10);
-              }
+              if (repairPtsThisWave < MAX_REPAIR_PTS_PER_WAVE) { repairPtsThisWave += 10; addPoints(10); }
             }
           } else { repairHoldTime = 0; hudProgFill.style.width = "0%"; }
         } else if (near.kind === "door") {
           hudProgBar.classList.add("hidden");
           hudPromptTxt.textContent = `🔓 [E] Débloquer : ${near.def.name} (${near.def.cost} pts)`;
+        } else if (near.def.type === "pap") {
+          hudProgBar.classList.add("hidden");
+          const s = curSlot();
+          const curLvl = normalizePapLevel(s.pap);
+          if (curLvl >= 3) {
+            hudPromptTxt.textContent = `✦ ${curDef().displayName} est déjà PaP III MAX !`;
+          } else {
+            const nextTier = PAP_TIERS[curLvl + 1];
+            const preview = getWeaponStats(s.id, curLvl + 1);
+            hudPromptTxt.textContent = `✨ [E] Pack-a-Punch → ${nextTier.short} (${preview.displayName}) — ${nextTier.cost} pts`;
+          }
         } else {
           hudProgBar.classList.add("hidden");
           hudPromptTxt.textContent = `${near.def.icon} [E] ${near.def.name} — ${near.def.cost} pts`;
@@ -3048,7 +3346,6 @@ export function mount(container, ctx) {
               nukePulse: Date.now(),
               nukePos: { x: Math.round(dropPt.x * 10) / 10, y: Math.round(dropPt.y * 10) / 10, z: Math.round(dropPt.z * 10) / 10 }
             });
-            // Les Boss sont totalement immunisés à la Bombe Nucléaire
             for (const [zid, zm] of zombieMeshes.entries()) {
               if (zm.userData.isBoss) continue;
               sendZombieDamage(zid, 99999, false, "nuke");
@@ -3057,20 +3354,16 @@ export function mount(container, ctx) {
         }
       }
 
+      hostTickGadgets(nowDate, dt);
       hostTickZombies(now, dt);
 
-      // GROGNEMENTS / HURLEMENTS SPATIALISÉS DES ZOMBIES PROCHES
       if (!matchEnded && now >= nextZombieGroanAt && zombieMeshes.size > 0) {
-        let closestZm = null;
-        let closestD = 26;
+        let closestZm = null, closestD = 26;
         for (const zm of zombieMeshes.values()) {
           if (!zm.visible) continue;
           const d = zm.position.distanceTo(camera.position);
           const priorityDist = zm.userData.isBoss ? d * 0.65 : d;
-          if (priorityDist < closestD) {
-            closestD = priorityDist;
-            closestZm = zm;
-          }
+          if (priorityDist < closestD) { closestD = priorityDist; closestZm = zm; }
         }
         if (closestZm) {
           const sp = computeSpatialParams(closestZm.position);
@@ -3133,6 +3426,7 @@ export function mount(container, ctx) {
     engine = {
       onStateUpdate: handleStateUpdate,
       destroy() {
+        saveCurrentRecord(true); // Sauvegarde auto si on quitte le jeu sans mourir !
         cancelAnimationFrame(rafId);
         if (document.pointerLockElement === renderer.domElement) { try { document.exitPointerLock(); } catch {} }
         document.removeEventListener("pointerlockchange", onLockChange);
@@ -3145,16 +3439,15 @@ export function mount(container, ctx) {
         window.removeEventListener("keydown", onKeyDown);
         window.removeEventListener("keyup", onKeyUp);
         window.removeEventListener("resize", onResize);
+        window.removeEventListener("beforeunload", onBeforeUnload);
         clearTimeout(toastTimer); clearTimeout(hitmTimer); clearTimeout(hurtTimer); clearTimeout(flashTimer);
-        vfx.dispose();
-        gore.dispose();
-        chaosAudio.dispose();
+        vfx.dispose(); gore.dispose(); chaosAudio.dispose();
         renderer.dispose(); scene.clear();
       }
     };
   }
 
-  // --- ÉCRAN DE SÉLECTION DE CARTE, DIFFICULTÉ & CLASSEMENTS PAR MODE ---
+  // --- ÉCRAN DE SÉLECTION DE CARTE, DIFFICULTÉ, CLASSEMENTS & ARSENAL ---
   function renderSetup() {
     destroyEngine();
     const isHost = ctx.isHost();
@@ -3180,14 +3473,18 @@ export function mount(container, ctx) {
       <div class="card zm-card">
         <div class="zm-toolbar">
           <div class="zm-keys">
-            <span class="zm-key"><strong>33 armes</strong> 3D + FX</span>
-            <span class="zm-key"><strong>🩸 Gore DOOM</strong> & Audio 3D</span>
-            <span class="zm-key"><strong>👹 Boss blindés</strong> immunes Nuke/Insta</span>
-            <span class="zm-key"><strong>🪵 Barricades</strong> 5 planches</span>
-            <span class="zm-key"><strong>E</strong> Acheter / Réparer</span>
+            <span class="zm-key"><strong>${WEAPONS.length} armes</strong> 3D + Tactiques</span>
+            <span class="zm-key"><strong>✨ PaP I / II / III</strong> Mutations</span>
+            <span class="zm-key"><strong>🩸 Gore DOOM</strong> & Audio Coop 3D</span>
+            <span class="zm-key"><strong>💾 Record</strong> Auto-sauvé</span>
           </div>
-          <button type="button" id="zm-setup-fs" class="btn-ghost btn-mini">⛶ Plein écran</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="zm-setup-arsenal" class="btn-ghost btn-mini">${showLobbyArsenal ? "✕ Fermer Arsenal" : "📊 Graphique des 43 armes"}</button>
+            <button type="button" id="zm-setup-fs" class="btn-ghost btn-mini">⛶ Plein écran</button>
+          </div>
         </div>
+
+        <div id="zm-lobby-arsenal-host" class="${showLobbyArsenal ? "" : "hidden"}"></div>
 
         <h3 style="color:#ffb703;">🗺️ 1. Choisis la carte (${nbPlayers} survivant${nbPlayers > 1 ? "s" : ""})</h3>
 
@@ -3250,13 +3547,19 @@ export function mount(container, ctx) {
       </div>
     `;
 
+    if (showLobbyArsenal) {
+      const host = root.querySelector("#zm-lobby-arsenal-host");
+      if (host) renderArsenalPanel(host, { onClose: () => { showLobbyArsenal = false; renderSetup(); } });
+    }
+
+    root.querySelector("#zm-setup-arsenal")?.addEventListener("click", () => {
+      showLobbyArsenal = !showLobbyArsenal;
+      renderSetup();
+    });
     root.querySelector("#zm-setup-fs")?.addEventListener("click", toggleFullscreen);
 
     root.querySelectorAll("[data-rectab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        recordTabDiff = btn.dataset.rectab;
-        renderSetup();
-      });
+      btn.addEventListener("click", () => { recordTabDiff = btn.dataset.rectab; renderSetup(); });
     });
 
     if (isHost) {
