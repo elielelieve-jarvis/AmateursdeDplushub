@@ -1,7 +1,19 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
 
+function toPapLevel(pap) {
+  if (typeof pap === "boolean") return pap ? 1 : 0;
+  return Math.max(0, Math.min(3, Math.floor(Number(pap) || 0)));
+}
+
+function getPapColorHex(papLevel) {
+  if (papLevel === 1) return 0xe879f9;
+  if (papLevel === 2) return 0x00f5ff;
+  if (papLevel >= 3) return 0xff2a6d;
+  return null;
+}
+
 // =========================================================
-// 1. MOTEUR AUDIO PROCÉDAL HAUTE PUISSANCE (33 ARMES + FX)
+// 1. MOTEUR AUDIO PROCÉDURAL HAUTE PUISSANCE (43 ARMES + PaP 1-3)
 // =========================================================
 export function createZombieAudioFX() {
   let ac = null;
@@ -99,16 +111,91 @@ export function createZombieAudioFX() {
   }
 
   return {
-    // --- ARMES (33 MODÈLES) ---
-    shoot(w, isPap = false) {
+    // --- ARMES (43 MODÈLES + HARMONIQUES PaP 1 / 2 / 3) ---
+    shoot(w, papInput = 0) {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
-      const shape = w.shape || "pistol";
+      const shape = w?.shape || "pistol";
+      const papLvl = toPapLevel(papInput);
 
-      if (isPap) {
+      // Signature sonore progressive selon le niveau Pack-a-Punch
+      if (papLvl === 1) {
         playTone(a, now, { type: "triangle", fStart: 1650, fEnd: 420, dur: 0.14, gain: 0.18 });
+      } else if (papLvl === 2) {
+        playTone(a, now, { type: "sawtooth", fStart: 1980, fEnd: 320, dur: 0.17, gain: 0.19, dist: 20 });
+        playTone(a, now, { type: "sine", fStart: 980, fEnd: 180, dur: 0.16, gain: 0.16 });
+      } else if (papLvl >= 3) {
+        playTone(a, now, { type: "sawtooth", fStart: 2450, fEnd: 210, dur: 0.22, gain: 0.24, dist: 45 });
+        playTone(a, now, { type: "sine", fStart: 165, fEnd: 28, dur: 0.24, gain: 0.42, dist: 25 });
       }
 
+      // --- 10 NOUVELLES ARMES ---
+      if (shape === "monkey") {
+        playNoise(a, now, { dur: 0.12, filter: "bandpass", fStart: 1800, fEnd: 650, q: 2, gain: 0.28 });
+        [784, 988, 1175, 1568].forEach((f, i) => {
+          playTone(a, now, { type: "triangle", fStart: f, fEnd: f * 1.02, dur: 0.12, gain: 0.2, delay: i * 0.05 });
+        });
+        return;
+      }
+
+      if (shape === "mine") {
+        playTone(a, now, { type: "square", fStart: 420, fEnd: 180, dur: 0.07, gain: 0.26 });
+        playTone(a, now, { type: "sine", fStart: 1850, fEnd: 2200, dur: 0.08, gain: 0.22, delay: 0.07 });
+        return;
+      }
+
+      if (shape === "boomerang") {
+        playNoise(a, now, { dur: 0.22, filter: "bandpass", fStart: 2400, fEnd: 900, q: 3.5, gain: 0.34 });
+        playTone(a, now, { type: "triangle", fStart: 540, fEnd: 1120, dur: 0.11, gain: 0.22 });
+        playTone(a, now, { type: "triangle", fStart: 1120, fEnd: 420, dur: 0.13, gain: 0.20, delay: 0.10 });
+        return;
+      }
+
+      if (shape === "sawblade") {
+        playTone(a, now, { type: "sawtooth", fStart: 1400, fEnd: 460, dur: 0.20, gain: 0.32, dist: 65 });
+        playNoise(a, now, { dur: 0.18, filter: "highpass", fStart: 3600, fEnd: 1400, gain: 0.34 });
+        return;
+      }
+
+      if (shape === "repulsor") {
+        playTone(a, now, { type: "sine", fStart: 190, fEnd: 24, dur: 0.38, gain: 0.78, dist: 30 });
+        playTone(a, now, { type: "triangle", fStart: 920, fEnd: 140, dur: 0.26, gain: 0.32 });
+        playNoise(a, now, { dur: 0.30, filter: "bandpass", fStart: 1500, fEnd: 220, q: 1.5, gain: 0.52 });
+        return;
+      }
+
+      if (shape === "vampire") {
+        playTone(a, now, { type: "sawtooth", fStart: 320, fEnd: 680, dur: 0.12, gain: 0.24, dist: 35 });
+        playTone(a, now, { type: "sine", fStart: 880, fEnd: 440, dur: 0.14, gain: 0.18, delay: 0.03 });
+        return;
+      }
+
+      if (shape === "napalm") {
+        playTone(a, now, { type: "sine", fStart: 160, fEnd: 38, dur: 0.26, gain: 0.58, dist: 30 });
+        playNoise(a, now, { dur: 0.30, filter: "bandpass", fStart: 1100, fEnd: 240, q: 1.8, gain: 0.48, dist: 25 });
+        return;
+      }
+
+      if (shape === "turret") {
+        playTone(a, now, { type: "square", fStart: 520, fEnd: 780, dur: 0.08, gain: 0.24 });
+        playTone(a, now, { type: "triangle", fStart: 780, fEnd: 1240, dur: 0.10, gain: 0.24, delay: 0.08 });
+        playNoise(a, now, { dur: 0.09, filter: "bandpass", fStart: 2200, fEnd: 1100, q: 3, gain: 0.25, delay: 0.05 });
+        return;
+      }
+
+      if (shape === "medic") {
+        playNoise(a, now, { dur: 0.08, filter: "highpass", fStart: 3600, fEnd: 1800, gain: 0.22 });
+        playTone(a, now, { type: "sine", fStart: 1180, fEnd: 1760, dur: 0.12, gain: 0.22 });
+        return;
+      }
+
+      if (shape === "orbital") {
+        playTone(a, now, { type: "sine", fStart: 1600, fEnd: 2400, dur: 0.16, gain: 0.26 });
+        playTone(a, now, { type: "sine", fStart: 2400, fEnd: 3200, dur: 0.14, gain: 0.22, delay: 0.18 });
+        return;
+      }
+
+      // --- 33 ARMES ORIGINALES ---
       if (shape === "raygun" || shape === "raygun2") {
         const mk2 = shape === "raygun2";
         const osc = a.createOscillator();
@@ -255,7 +342,7 @@ export function createZombieAudioFX() {
       }
 
       if (shape === "ak47" || shape === "rifle" || shape === "famas") {
-        const heavy = w.dmg >= 55;
+        const heavy = (w?.dmg || 45) >= 55;
         playTone(a, now, { type: "sine", fStart: heavy ? 175 : 195, fEnd: 46, dur: 0.12, gain: heavy ? 0.54 : 0.42, dist: 35 });
         playNoise(a, now, { dur: 0.12, filter: "lowpass", fStart: 3200, fEnd: 480, gain: heavy ? 0.48 : 0.38, dist: 45 });
         return;
@@ -265,14 +352,56 @@ export function createZombieAudioFX() {
       playNoise(a, now, { dur: 0.09, filter: "lowpass", fStart: 3400, fEnd: 650, gain: 0.34, dist: 30 });
     },
 
-    // --- ACHATS & INTERACTIONS STYLÉS ---
+    // --- NOUVEAUX SONS TACTIQUES ---
+    monkeyChime() {
+      const a = ensure(); if (!a) return;
+      const now = a.currentTime;
+      // Boîte à musique inquiétante + cymbales façon COD
+      const seq = [659, 784, 659, 523, 659, 988];
+      seq.forEach((f, i) => {
+        playTone(a, now, { type: "triangle", fStart: f, fEnd: f, dur: 0.16, gain: 0.18, delay: i * 0.16 });
+        if (i % 2 === 1) {
+          playNoise(a, now, { dur: 0.09, filter: "highpass", fStart: 5000, fEnd: 3200, gain: 0.18, delay: i * 0.16 });
+        }
+      });
+    },
+
+    mineBeep() {
+      const a = ensure(); if (!a) return;
+      const now = a.currentTime;
+      playTone(a, now, { type: "sine", fStart: 2400, fEnd: 2400, dur: 0.06, gain: 0.25 });
+      playTone(a, now, { type: "sine", fStart: 2900, fEnd: 2900, dur: 0.06, gain: 0.28, delay: 0.08 });
+    },
+
+    orbitalStrike() {
+      const a = ensure(); if (!a) return;
+      const now = a.currentTime;
+      playTone(a, now, { type: "sawtooth", fStart: 1800, fEnd: 42, dur: 0.9, gain: 0.45, dist: 65 });
+      playTone(a, now, { type: "sine", fStart: 145, fEnd: 16, dur: 1.15, gain: 0.95, dist: 50, delay: 0.06 });
+      playNoise(a, now, { dur: 1.05, filter: "lowpass", fStart: 2800, fEnd: 95, gain: 0.85, dist: 60, delay: 0.05 });
+    },
+
+    turretShot() {
+      const a = ensure(); if (!a) return;
+      const now = a.currentTime;
+      playTone(a, now, { type: "sawtooth", fStart: 640, fEnd: 140, dur: 0.07, gain: 0.18, dist: 20 });
+      playNoise(a, now, { dur: 0.06, filter: "bandpass", fStart: 2600, fEnd: 900, q: 2, gain: 0.16 });
+    },
+
+    healPulse() {
+      const a = ensure(); if (!a) return;
+      const now = a.currentTime;
+      [587, 880, 1175].forEach((f, i) => {
+        playTone(a, now, { type: "sine", fStart: f, fEnd: f * 1.05, dur: 0.22, gain: 0.18, delay: i * 0.05 });
+      });
+    },
+
+    // --- ACHATS & INTERACTIONS ---
     mysteryBox(isWonder = false) {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
-      // Grincement du coffre + petit clac du loquet
       playNoise(a, now, { dur: 0.18, filter: "bandpass", fStart: 420, fEnd: 170, q: 4, gain: 0.3 });
       playTone(a, now, { type: "triangle", fStart: 190, fEnd: 95, dur: 0.12, gain: 0.25 });
-      // Jingle mystique façon boîte à musique qui monte vers la révélation !
       const notes = isWonder
         ? [523, 622, 740, 880, 1046, 1244, 1568]
         : [440, 523, 659, 587, 784, 988];
@@ -281,7 +410,6 @@ export function createZombieAudioFX() {
         playTone(a, now, { type: "sine", fStart: f, fEnd: f * 1.01, dur: 0.32, gain: 0.22, delay: d });
         playTone(a, now, { type: "triangle", fStart: f * 2, fEnd: f * 2, dur: 0.22, gain: 0.1, delay: d });
       });
-      // Accord final brillant si arme Miracle / Spéciale !
       if (isWonder) {
         [523, 784, 1046, 1568].forEach((f) => {
           playTone(a, now, { type: "triangle", fStart: f, fEnd: f, dur: 0.65, gain: 0.2, delay: 0.68 });
@@ -292,7 +420,6 @@ export function createZombieAudioFX() {
     doorOpen() {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
-      // Verrou qui saute + déblaiement lourd + souffle d'ouverture
       playTone(a, now, { type: "square", fStart: 280, fEnd: 70, dur: 0.11, gain: 0.36, dist: 35 });
       playTone(a, now, { type: "triangle", fStart: 1150, fEnd: 520, dur: 0.10, gain: 0.22, delay: 0.04 });
       playTone(a, now, { type: "sine", fStart: 120, fEnd: 28, dur: 0.45, gain: 0.62, dist: 30, delay: 0.08 });
@@ -303,13 +430,10 @@ export function createZombieAudioFX() {
     perkDrink(perk = "jugg") {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
-      // 1. Décapsulage gazeux "PSSHT !"
       playNoise(a, now, { dur: 0.14, filter: "highpass", fStart: 4200, fEnd: 1800, gain: 0.32 });
       playTone(a, now, { type: "triangle", fStart: 920, fEnd: 1650, dur: 0.05, gain: 0.22 });
-      // 2. Double glou-glou
       playTone(a, now, { type: "sine", fStart: 240, fEnd: 460, dur: 0.09, gain: 0.26, delay: 0.14 });
       playTone(a, now, { type: "sine", fStart: 270, fEnd: 520, dur: 0.09, gain: 0.26, delay: 0.26 });
-      // 3. Jingle héroïque personnalisé par atout !
       const jingles = {
         jugg:    [262, 330, 392, 523],
         speed:   [440, 554, 659, 880],
@@ -328,55 +452,46 @@ export function createZombieAudioFX() {
     ammoRefill() {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
-      // Caisse claquée + "CHIK-CHAK" de culasse bien gras
       playTone(a, now, { type: "sine", fStart: 150, fEnd: 42, dur: 0.14, gain: 0.48, dist: 20 });
       playNoise(a, now, { dur: 0.07, filter: "bandpass", fStart: 2600, fEnd: 1600, q: 4, gain: 0.34, delay: 0.09 });
       playNoise(a, now, { dur: 0.08, filter: "bandpass", fStart: 3600, fEnd: 2200, q: 4, gain: 0.38, delay: 0.19 });
       playTone(a, now, { type: "triangle", fStart: 660, fEnd: 880, dur: 0.16, gain: 0.22, delay: 0.24 });
     },
 
-    packAPunch() {
+    packAPunch(tier = 1) {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
-      // Turbine sci-fi qui monte + coup de forge + fanfare cosmique !
-      playTone(a, now, { type: "sawtooth", fStart: 160, fEnd: 1180, dur: 0.42, gain: 0.28, dist: 50 });
-      playTone(a, now, { type: "sine", fStart: 165, fEnd: 26, dur: 0.36, gain: 0.72, dist: 40, delay: 0.38 });
-      playNoise(a, now, { dur: 0.25, filter: "bandpass", fStart: 2200, fEnd: 500, q: 2, gain: 0.42, delay: 0.38 });
-      [523, 659, 784, 1046, 1318].forEach((f, i) => {
-        playTone(a, now, { type: "triangle", fStart: f, fEnd: f * 1.005, dur: 0.65, gain: 0.2, delay: 0.44 + i * 0.04 });
+      const t = Math.max(1, Math.min(3, tier || 1));
+      const pitchBoost = 1 + (t - 1) * 0.18;
+      playTone(a, now, { type: "sawtooth", fStart: 160 * pitchBoost, fEnd: 1180 * pitchBoost, dur: 0.42, gain: 0.30, dist: 50 });
+      playTone(a, now, { type: "sine", fStart: 165, fEnd: 24, dur: 0.42, gain: 0.78, dist: 45, delay: 0.38 });
+      playNoise(a, now, { dur: 0.26, filter: "bandpass", fStart: 2200, fEnd: 500, q: 2, gain: 0.44, delay: 0.38 });
+      const chord = t === 3 ? [523, 659, 784, 1046, 1318, 1568, 2093] : [523, 659, 784, 1046, 1318];
+      chord.forEach((f, i) => {
+        playTone(a, now, { type: "triangle", fStart: f, fEnd: f * 1.005, dur: 0.70, gain: 0.22, delay: 0.44 + i * 0.04 });
       });
     },
 
-    // --- BONUS AU SOL (LA BOOOOOMBE, MORT INSTANTANÉE, DOUBLE POINTS, MAX AMMO) ---
     powerup(type) {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
-
       if (type === "nuke") {
-        // Sifflement de bombe qui tombe -> MÉGA KABOOOOOOOOM THERMONUCLÉAIRE !
         playTone(a, now, { type: "sine", fStart: 1250, fEnd: 240, dur: 0.22, gain: 0.28 });
-        // Impact sub-basse titanesque
         playTone(a, now, { type: "sine", fStart: 125, fEnd: 15, dur: 1.35, gain: 1.0, dist: 60, delay: 0.20 });
         playTone(a, now, { type: "sawtooth", fStart: 75, fEnd: 18, dur: 1.05, gain: 0.55, dist: 80, delay: 0.20 });
-        // Grondement apocalyptique + déflagration large bande
         playNoise(a, now, { dur: 1.45, filter: "lowpass", fStart: 2600, fEnd: 75, gain: 0.92, dist: 70, delay: 0.20 });
         playNoise(a, now, { dur: 0.85, filter: "bandpass", fStart: 900, fEnd: 140, q: 1.2, gain: 0.58, dist: 45, delay: 0.28 });
-        // Petit sifflement d'acouphène cinématique léger
         playTone(a, now, { type: "sine", fStart: 2450, fEnd: 2300, dur: 0.95, gain: 0.08, delay: 0.24 });
         return;
       }
-
       if (type === "insta") {
-        // Gong funèbre grave + lame qui tranche l'air "SHING !"
         playTone(a, now, { type: "sawtooth", fStart: 110, fEnd: 52, dur: 0.72, gain: 0.45, dist: 50 });
         playTone(a, now, { type: "triangle", fStart: 116, fEnd: 55, dur: 0.72, gain: 0.35, dist: 30 });
         playNoise(a, now, { dur: 0.22, filter: "highpass", fStart: 3200, fEnd: 1800, gain: 0.38, delay: 0.06 });
         playTone(a, now, { type: "sine", fStart: 2600, fEnd: 1900, dur: 0.35, gain: 0.22, delay: 0.06 });
         return;
       }
-
       if (type === "double") {
-        // Cascade de pièces d'or arcade ultra-satisfaisante !
         const notes = [880, 1175, 1318, 1760, 2093, 2637];
         notes.forEach((f, i) => {
           playTone(a, now, { type: "sine", fStart: f, fEnd: f * 1.02, dur: 0.28, gain: 0.24, delay: i * 0.06 });
@@ -384,8 +499,6 @@ export function createZombieAudioFX() {
         });
         return;
       }
-
-      // maxammo : double rechargement mécanique + accord héroïque
       playNoise(a, now, { dur: 0.08, filter: "bandpass", fStart: 2500, fEnd: 1500, q: 3.5, gain: 0.35 });
       playNoise(a, now, { dur: 0.09, filter: "bandpass", fStart: 3500, fEnd: 2100, q: 3.5, gain: 0.38, delay: 0.10 });
       [440, 554, 659, 880].forEach((f, i) => {
@@ -411,7 +524,6 @@ export function createZombieAudioFX() {
       playTone(a, now, { type: "sawtooth", fStart: 540, fEnd: 920, dur: 0.24, gain: 0.22, dist: 70 });
       playTone(a, now, { type: "sawtooth", fStart: 920, fEnd: 310, dur: 0.32, gain: 0.2, dist: 70, delay: 0.22 });
     },
-
     countdownBeep(isGo = false) {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
@@ -457,18 +569,20 @@ export function createZombieAudioFX() {
 }
 
 // =========================================================
-// 2. SYSTÈME D'EFFETS VISUELS 3D & PARTICULES (60 FPS)
+// 2. SYSTÈME D'EFFETS VISUELS 3D & DÉPLOYABLES (60 FPS)
 // =========================================================
 export function createZombieVFX(scene, camera) {
   const unitCylGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
   const unitRingGeo = new THREE.TorusGeometry(1, 0.14, 6, 14);
   const unitSphereGeo = new THREE.SphereGeometry(1, 10, 8);
   const particleGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
+  const discGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.05, 12);
 
   const beams = [];
   const rings = [];
   const spheres = [];
   const particles = [];
+  const flyers = []; // Boomerangs & scies circulaires en vol !
 
   const muzzleLight = new THREE.PointLight(0xff7b00, 0, 14, 1.8);
   muzzleLight.position.set(0.25, -0.1, -1.0);
@@ -541,6 +655,18 @@ export function createZombieVFX(scene, camera) {
     }
   }
 
+  function spawnFlyingBlade(from, to, colorHex, isBoomerang = false) {
+    const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 });
+    const mesh = new THREE.Mesh(discGeo, mat);
+    mesh.position.copy(from);
+    if (isBoomerang) mesh.scale.set(1.3, 0.7, 0.65);
+    scene.add(mesh);
+    flyers.push({
+      mesh, from: from.clone(), to: to.clone(),
+      isBoomerang, bornAt: performance.now(), dur: isBoomerang ? 420 : 240
+    });
+  }
+
   function spawnLightningArc(p1, p2, colorHex = 0x38bdf8, segs = 6, jitter = 0.42, dur = 210) {
     let prev = p1.clone();
     for (let i = 1; i <= segs; i++) {
@@ -557,6 +683,187 @@ export function createZombieVFX(scene, camera) {
     }
   }
 
+  function spawnShotFX(from, to, w, papInput = 0, scaleMult = 1.0) {
+    const dir = to.clone().sub(from);
+    const dist = dir.length();
+    if (dist < 0.1) return;
+    const nDir = dir.clone().normalize();
+    const shape = w?.shape || "pistol";
+    const papLvl = toPapLevel(papInput);
+    const papCol = getPapColorHex(papLvl);
+
+    const fireOuter = papCol || 0xff3b00;
+    const fireCore = papLvl >= 2 ? 0xffffff : (papLvl === 1 ? 0xfef08a : 0xffb703);
+
+    // --- 10 NOUVELLES ARMES ---
+    if (shape === "boomerang") {
+      const col = papCol || 0x38bdf8;
+      addCylinderBeam(from, to, 0.035 * scaleMult, col, 220, 0.7);
+      spawnFlyingBlade(from, to, col, true);
+      return;
+    }
+
+    if (shape === "sawblade") {
+      const col = papCol || 0xf43f5e;
+      addCylinderBeam(from, to, 0.042 * scaleMult, col, 180, 0.85);
+      spawnFlyingBlade(from, to, col, false);
+      spawnParticles(to, 6, 0xfacc15, 6.5, 280, 14);
+      return;
+    }
+
+    if (shape === "repulsor") {
+      const col = papCol || 0x38bdf8;
+      for (let i = 0; i < 4; i++) {
+        const pt = from.clone().addScaledVector(nDir, 0.8 + i * 1.3);
+        addRing(pt, nDir, 0.28 + i * 0.16, 1.8 + i * 0.65, col, 320, 15);
+      }
+      addCylinderBeam(from, to, 0.08 * scaleMult, col, 180, 0.45);
+      return;
+    }
+
+    if (shape === "vampire") {
+      const col = papCol || 0xf43f5e;
+      addCylinderBeam(from, to, 0.045 * scaleMult, col, 200, 0.92);
+      addCylinderBeam(from, to, 0.018 * scaleMult, 0xffcdd2, 160, 1.0);
+      spawnParticles(to, 5, 0xe11d48, 4.5, 360, -4);
+      return;
+    }
+
+    if (shape === "napalm") {
+      const col = papCol || 0xf97316;
+      addCylinderBeam(from, to, 0.06 * scaleMult, col, 220, 0.9);
+      addSphereBurst(to, 0.35, 1.8, col, 360, 0.9, true);
+      spawnParticles(to, 10, 0xfacc15, 6.5, 480, 10);
+      return;
+    }
+
+    if (shape === "medic") {
+      const col = papCol || 0x34d399;
+      addCylinderBeam(from, to, 0.038 * scaleMult, col, 180, 0.92);
+      addRing(to, new THREE.Vector3(0, 1, 0), 0.15, 1.1, col, 300, 0);
+      spawnParticles(to, 6, 0x6ee7b7, 4.0, 380, -2);
+      return;
+    }
+
+    if (shape === "orbital") {
+      const col = papCol || 0x38bdf8;
+      addCylinderBeam(from, to, 0.025 * scaleMult, col, 350, 0.95);
+      addRing(to.clone().add(new THREE.Vector3(0, 0.15, 0)), new THREE.Vector3(0, 1, 0), 0.3, 3.6, col, 850, 0);
+      return;
+    }
+
+    if (shape === "monkey" || shape === "mine" || shape === "turret") {
+      const col = papCol || (shape === "monkey" ? 0xfacc15 : (shape === "mine" ? 0xef4444 : 0x2dd4bf));
+      addCylinderBeam(from, to, 0.026 * scaleMult, col, 160, 0.65);
+      addRing(to.clone().add(new THREE.Vector3(0, 0.12, 0)), new THREE.Vector3(0, 1, 0), 0.15, 1.3, col, 320, 0);
+      return;
+    }
+
+    // --- 33 ARMES ORIGINALES ---
+    if (shape === "raygun" || shape === "raygun2") {
+      const col = papCol || (shape === "raygun" ? 0x4ade80 : 0x22d3ee);
+      addCylinderBeam(from, to, 0.045 * scaleMult, col, 190, 0.92);
+      addCylinderBeam(from, to, 0.018 * scaleMult, 0xffffff, 160, 1.0);
+      const steps = Math.min(6, Math.max(2, Math.floor(dist / 3)));
+      for (let i = 1; i <= steps; i++) {
+        const pt = from.clone().lerp(to, i / (steps + 1));
+        addRing(pt, nDir, 0.09, 0.36, col, 250, 6);
+      }
+      return;
+    }
+
+    if (shape === "wunderwaffe") {
+      spawnLightningArc(from, to, papCol || 0x38bdf8, 8, 0.45, 250);
+      spawnParticles(to, 8, 0x7dd3fc, 5.5, 340, 4);
+      return;
+    }
+
+    if (shape === "zeus") {
+      const col = papCol || 0xbae6fd;
+      for (let i = 0; i < 4; i++) {
+        const pt = from.clone().addScaledVector(nDir, 0.9 + i * 1.4);
+        addRing(pt, nDir, 0.25 + i * 0.18, 1.6 + i * 0.55, col, 320, 14);
+      }
+      addCylinderBeam(from, to, 0.09 * scaleMult, col, 170, 0.48);
+      return;
+    }
+
+    if (shape === "cryo") {
+      const col = papCol || 0x67e8f9;
+      addCylinderBeam(from, to, 0.04 * scaleMult, col, 160, 0.88);
+      spawnParticles(to, 6, 0xa5f3fc, 4.5, 420, 6);
+      return;
+    }
+
+    if (shape === "flamethrower") {
+      const count = 4;
+      for (let i = 1; i <= count; i++) {
+        const pt = from.clone().lerp(to, i / count);
+        pt.x += (Math.random() - 0.5) * 0.45;
+        pt.y += (Math.random() - 0.5) * 0.35;
+        pt.z += (Math.random() - 0.5) * 0.45;
+        const col = i % 2 === 0 ? (papCol || 0xf97316) : 0xfacc15;
+        addSphereBurst(pt, 0.18, 0.72, col, 240, 2.2, true);
+      }
+      return;
+    }
+
+    if (shape === "railgun") {
+      const col = papCol || 0xc084fc;
+      addCylinderBeam(from, to, 0.09 * scaleMult, col, 330, 0.94);
+      addCylinderBeam(from, to, 0.032 * scaleMult, 0xffffff, 270, 1.0);
+      const steps = Math.min(7, Math.max(2, Math.floor(dist / 4)));
+      for (let i = 1; i <= steps; i++) {
+        addRing(from.clone().lerp(to, i / (steps + 1)), nDir, 0.12, 0.48, col, 340, 0);
+      }
+      return;
+    }
+
+    if (shape === "fecal") {
+      addCylinderBeam(from, to, 0.068 * scaleMult, 0x78350f, 220, 0.9);
+      addCylinderBeam(from, to, 0.038 * scaleMult, 0x84cc16, 200, 0.85);
+      addSphereBurst(to, 0.4, 2.2, 0x84cc16, 460, 0.8, false);
+      spawnParticles(to, 12, 0x78350f, 6.5, 520, 12);
+      return;
+    }
+
+    if (shape === "banana") {
+      addCylinderBeam(from, to, 0.04 * scaleMult, 0xfacc15, 170, 0.95);
+      spawnParticles(to, 6, 0xfef08a, 5, 360, 10);
+      return;
+    }
+
+    if (shape === "trailpole") {
+      addCylinderBeam(from, to, 0.042 * scaleMult, papCol || 0x00d4ff, 200, 0.95);
+      addCylinderBeam(from, to, 0.016 * scaleMult, 0xffffff, 155, 1.0);
+      return;
+    }
+
+    if (shape === "blackhole") {
+      addCylinderBeam(from, to, 0.055 * scaleMult, papCol || 0xa855f7, 250, 0.9);
+      addSphereBurst(to, 0.2, 1.6, 0x050509, 680, 0, false);
+      addRing(to, new THREE.Vector3(0, 1, 0), 0.4, 3.2, papCol || 0xa855f7, 680, 0);
+      addRing(to, nDir, 0.3, 2.6, 0x00d4ff, 620, 0);
+      spawnParticles(to, 16, 0xc084fc, 8, 600, -3);
+      return;
+    }
+
+    const isSniper = shape === "sniper" || shape === "barrett";
+    const isShotgun = shape === "doublebarrel" || shape === "shotgun" || shape === "aa12";
+    const isHeavy = isSniper || shape === "lmg" || shape === "minigun" || shape === "deagle" || shape === "revolver" || shape === "rpg";
+
+    const outerR = (isSniper ? 0.058 : (isShotgun ? 0.036 : (isHeavy ? 0.038 : 0.026))) * scaleMult;
+    const innerR = outerR * 0.45;
+    const dur = (isSniper ? 270 : (isShotgun ? 165 : (isHeavy ? 155 : 130))) * (scaleMult > 1 ? 1.35 : 1.0);
+
+    addCylinderBeam(from, to, outerR, fireOuter, dur, 0.92);
+    addCylinderBeam(from, to, innerR, fireCore, dur * 0.85, 1.0);
+
+    if (isSniper || papLvl >= 2) {
+      addRing(from.clone().addScaledVector(nDir, 1.2), nDir, 0.10, 0.55, fireCore, 240, 4);
+    }
+  }
+
   return {
     flashMuzzle(colorHex, intensity = 16) {
       muzzleLight.color.set(colorHex || 0xff6a00);
@@ -564,123 +871,76 @@ export function createZombieVFX(scene, camera) {
       muzzleLightUntil = performance.now() + 65;
     },
 
-    spawnShotFX(from, to, w, isPap = false) {
-      const dir = to.clone().sub(from);
-      const dist = dir.length();
-      if (dist < 0.1) return;
-      const nDir = dir.clone().normalize();
-      const shape = w?.shape || "pistol";
+    spawnShotFX(from, to, w, papInput = 0) {
+      spawnShotFX(from, to, w, papInput, 1.0);
+    },
 
-      const papCol = 0xe879f9;
-      const fireOuter = isPap ? papCol : 0xff3b00;
-      const fireCore = isPap ? 0xfef08a : 0xffb703;
-
-      if (shape === "raygun" || shape === "raygun2") {
-        const col = isPap ? papCol : (shape === "raygun" ? 0x4ade80 : 0x22d3ee);
-        addCylinderBeam(from, to, 0.04, col, 180, 0.9);
-        addCylinderBeam(from, to, 0.016, 0xffffff, 150, 1.0);
-        const steps = Math.min(6, Math.max(2, Math.floor(dist / 3)));
-        for (let i = 1; i <= steps; i++) {
-          const pt = from.clone().lerp(to, i / (steps + 1));
-          addRing(pt, nDir, 0.09, 0.34, col, 240, 6);
-        }
-        return;
-      }
-
-      if (shape === "wunderwaffe") {
-        spawnLightningArc(from, to, isPap ? papCol : 0x38bdf8, 8, 0.45, 240);
-        spawnParticles(to, 8, 0x7dd3fc, 5.5, 340, 4);
-        return;
-      }
-
-      if (shape === "zeus") {
-        const col = isPap ? papCol : 0xbae6fd;
-        for (let i = 0; i < 4; i++) {
-          const pt = from.clone().addScaledVector(nDir, 0.9 + i * 1.4);
-          addRing(pt, nDir, 0.25 + i * 0.18, 1.6 + i * 0.55, col, 320, 14);
-        }
-        addCylinderBeam(from, to, 0.09, col, 160, 0.45);
-        return;
-      }
-
-      if (shape === "cryo") {
-        const col = isPap ? papCol : 0x67e8f9;
-        addCylinderBeam(from, to, 0.036, col, 150, 0.85);
-        spawnParticles(to, 6, 0xa5f3fc, 4.5, 420, 6);
-        return;
-      }
-
-      if (shape === "flamethrower") {
-        const count = 4;
-        for (let i = 1; i <= count; i++) {
-          const pt = from.clone().lerp(to, i / count);
-          pt.x += (Math.random() - 0.5) * 0.45;
-          pt.y += (Math.random() - 0.5) * 0.35;
-          pt.z += (Math.random() - 0.5) * 0.45;
-          const col = i % 2 === 0 ? 0xf97316 : (isPap ? papCol : 0xfacc15);
-          addSphereBurst(pt, 0.18, 0.72, col, 240, 2.2, true);
-        }
-        return;
-      }
-
-      if (shape === "railgun") {
-        const col = isPap ? 0xfacc15 : 0xc084fc;
-        addCylinderBeam(from, to, 0.085, col, 320, 0.92);
-        addCylinderBeam(from, to, 0.03, 0xffffff, 260, 1.0);
-        const steps = Math.min(7, Math.max(2, Math.floor(dist / 4)));
-        for (let i = 1; i <= steps; i++) {
-          addRing(from.clone().lerp(to, i / (steps + 1)), nDir, 0.12, 0.48, col, 340, 0);
-        }
-        return;
-      }
-
-      if (shape === "fecal") {
-        addCylinderBeam(from, to, 0.065, 0x78350f, 220, 0.9);
-        addCylinderBeam(from, to, 0.035, 0x84cc16, 200, 0.85);
-        addSphereBurst(to, 0.4, 2.2, 0x84cc16, 460, 0.8, false);
-        spawnParticles(to, 12, 0x78350f, 6.5, 520, 12);
-        return;
-      }
-
-      if (shape === "banana") {
-        addCylinderBeam(from, to, 0.036, 0xfacc15, 160, 0.95);
-        spawnParticles(to, 6, 0xfef08a, 5, 360, 10);
-        return;
-      }
-
-      if (shape === "trailpole") {
-        addCylinderBeam(from, to, 0.04, isPap ? papCol : 0x00d4ff, 190, 0.95);
-        addCylinderBeam(from, to, 0.015, 0xffffff, 150, 1.0);
-        return;
-      }
-
-      if (shape === "blackhole") {
-        addCylinderBeam(from, to, 0.05, 0xa855f7, 240, 0.9);
-        addSphereBurst(to, 0.2, 1.6, 0x050509, 680, 0, false);
-        addRing(to, new THREE.Vector3(0, 1, 0), 0.4, 3.2, 0xa855f7, 680, 0);
-        addRing(to, nDir, 0.3, 2.6, 0x00d4ff, 620, 0);
-        spawnParticles(to, 16, 0xc084fc, 8, 600, -3);
-        return;
-      }
-
-      const isSniper = shape === "sniper" || shape === "barrett";
-      const isShotgun = shape === "doublebarrel" || shape === "shotgun" || shape === "aa12";
-      const isHeavy = isSniper || shape === "lmg" || shape === "minigun" || shape === "deagle" || shape === "revolver" || shape === "rpg";
-
-      const outerR = isSniper ? 0.056 : (isShotgun ? 0.034 : (isHeavy ? 0.036 : 0.024));
-      const innerR = outerR * 0.44;
-      const dur = isSniper ? 260 : (isShotgun ? 155 : (isHeavy ? 145 : 115));
-
-      addCylinderBeam(from, to, outerR, fireOuter, dur, 0.9);
-      addCylinderBeam(from, to, innerR, fireCore, dur * 0.85, 1.0);
-
-      if (isSniper) {
-        addRing(from.clone().addScaledVector(nDir, 1.2), nDir, 0.10, 0.55, fireCore, 240, 4);
-      }
+    // Tirs alliés 100% visibles avec les vrais effets de chaque arme !
+    spawnRemoteShotFX(from, to, w, papInput = 0) {
+      if (w) spawnShotFX(from, to, w, papInput, 1.45);
+      else addCylinderBeam(from, to, 0.048, getPapColorHex(toPapLevel(papInput)) || 0xff6a00, 190, 0.94);
     },
 
     spawnChainLightning(p1, p2) {
       spawnLightningArc(p1, p2, 0x38bdf8, 6, 0.5, 260);
+    },
+
+    // Pilier orbital du ciel (Désignateur Orbital D+)
+    spawnOrbitalBeam(pt, radius = 7.2, papInput = 0) {
+      const col = getPapColorHex(toPapLevel(papInput)) || 0x38bdf8;
+      const sky = pt.clone().add(new THREE.Vector3(0, 48, 0));
+      addCylinderBeam(pt, sky, Math.max(0.75, radius * 0.16), col, 720, 0.88);
+      addCylinderBeam(pt, sky, Math.max(0.28, radius * 0.07), 0xffffff, 580, 1.0);
+      addRing(pt.clone().add(new THREE.Vector3(0, 0.3, 0)), new THREE.Vector3(0, 1, 0), 0.5, radius * 1.25, col, 680, 0);
+      addSphereBurst(pt, 0.5, radius * 0.72, col, 520, 1.2, true);
+      spawnParticles(pt, 22, col, 10, 720, 10);
+    },
+
+    // Effet visuel flaque de feu / napalm persistante
+    spawnFirePoolTick(pt, radius = 3.2, papInput = 0) {
+      const col = getPapColorHex(toPapLevel(papInput)) || 0xf97316;
+      const jitter = new THREE.Vector3((Math.random() - 0.5) * radius, 0.25, (Math.random() - 0.5) * radius);
+      addSphereBurst(pt.clone().add(jitter), 0.18, 0.65, Math.random() < 0.5 ? col : 0xfacc15, 380, 2.2, true);
+    },
+
+    // Modèles 3D des gadgets posés sur le terrain (Singe COD, Mine Claymore, Tourelle Sentinelle)
+    createDeployableMesh(kind, papInput = 0) {
+      const g = new THREE.Group();
+      const papCol = getPapColorHex(toPapLevel(papInput));
+      if (kind === "monkey") {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.36, 0.24), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
+        body.position.y = 0.26;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshLambertMaterial({ color: 0x78350f }));
+        head.position.y = 0.56;
+        const cym = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 10), new THREE.MeshBasicMaterial({ color: papCol || 0xfacc15 }));
+        cym.position.set(0, 0.32, -0.22); cym.rotation.x = Math.PI / 2;
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.04, 6, 16), new THREE.MeshBasicMaterial({ color: papCol || 0xfacc15 }));
+        ring.rotation.x = Math.PI / 2; ring.position.y = 0.08;
+        g.add(body, head, cym, ring);
+        g.userData = { kind, animPart: cym, ring };
+      } else if (kind === "mine") {
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.12), new THREE.MeshLambertMaterial({ color: 0x365314 }));
+        box.position.y = 0.15;
+        const led = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), new THREE.MeshBasicMaterial({ color: papCol || 0xef4444 }));
+        led.position.y = 0.32;
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.03, 6, 16), new THREE.MeshBasicMaterial({ color: papCol || 0xef4444, transparent: true, opacity: 0.65 }));
+        ring.rotation.x = Math.PI / 2; ring.position.y = 0.05;
+        g.add(box, led, ring);
+        g.userData = { kind, animPart: led, ring };
+      } else {
+        // Tourelle Sentinelle
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 0.45, 8), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+        base.position.y = 0.24;
+        const head = new THREE.Group();
+        head.position.y = 0.68;
+        const gunBox = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.28, 0.56), new THREE.MeshLambertMaterial({ color: 0x0f766e }));
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.62, 6), new THREE.MeshBasicMaterial({ color: papCol || 0x2dd4bf }));
+        bar.rotation.x = Math.PI / 2; bar.position.set(0, 0.02, -0.45);
+        head.add(gunBox, bar);
+        g.add(base, head);
+        g.userData = { kind, animPart: head };
+      }
+      return g;
     },
 
     spawnExplosion(pt, radius, colorHex, special = null) {
@@ -698,14 +958,12 @@ export function createZombieVFX(scene, camera) {
       }
     },
 
-    // Particules festives & onde circulaire pour Boîte Mystère / Atout / Porte / Pack-a-Punch
     spawnSparkleBurst(pt, colorHex = 0xfacc15, count = 18) {
       addRing(pt.clone().add(new THREE.Vector3(0, 0.3, 0)), new THREE.Vector3(0, 1, 0), 0.25, 2.4, colorHex, 460, 0);
       addSphereBurst(pt.clone().add(new THREE.Vector3(0, 0.6, 0)), 0.15, 1.3, colorHex, 340, 1.5, true);
       spawnParticles(pt.clone().add(new THREE.Vector3(0, 0.7, 0)), count, colorHex, 5.5, 650, 4);
     },
 
-    // Grosse onde de choc 3D quand la bombe nucléaire pète !
     spawnNukeShockwave(pt) {
       addSphereBurst(pt, 0.6, 16, 0xffffff, 700, 3.0, true);
       addSphereBurst(pt, 0.4, 12, 0x4ade80, 950, 2.2, true);
@@ -715,15 +973,12 @@ export function createZombieVFX(scene, camera) {
     },
 
     spawnImpact(pt, isZombie = false, colorHex = null) {
-      if (isZombie) {
-        spawnParticles(pt, 6, colorHex || 0xdc2626, 4.8, 340, 15);
-      } else {
-        spawnParticles(pt, 4, colorHex || 0xfacc15, 4.2, 240, 16);
-      }
+      if (isZombie) spawnParticles(pt, 6, colorHex || 0xdc2626, 4.8, 340, 15);
+      else spawnParticles(pt, 4, colorHex || 0xfacc15, 4.2, 240, 16);
     },
 
-    spawnRemoteTracer(from, to, colorHex, radius = 0.032) {
-      addCylinderBeam(from, to, radius, colorHex || 0xff4500, 130, 0.88);
+    spawnRemoteTracer(from, to, colorHex, radius = 0.042) {
+      addCylinderBeam(from, to, radius, colorHex || 0xff5500, 185, 0.94);
     },
 
     update(dt, now) {
@@ -735,19 +990,15 @@ export function createZombieVFX(scene, camera) {
       for (let i = beams.length - 1; i >= 0; i--) {
         const b = beams[i];
         const t = (now - b.bornAt) / b.dur;
-        if (t >= 1) {
-          scene.remove(b.mesh); b.mesh.material.dispose(); beams.splice(i, 1);
-        } else {
-          b.mesh.material.opacity = b.baseOp * (1 - t);
-        }
+        if (t >= 1) { scene.remove(b.mesh); b.mesh.material.dispose(); beams.splice(i, 1); }
+        else b.mesh.material.opacity = b.baseOp * (1 - t);
       }
 
       for (let i = rings.length - 1; i >= 0; i--) {
         const r = rings[i];
         const t = (now - r.bornAt) / r.dur;
-        if (t >= 1) {
-          scene.remove(r.mesh); r.mesh.material.dispose(); rings.splice(i, 1);
-        } else {
+        if (t >= 1) { scene.remove(r.mesh); r.mesh.material.dispose(); rings.splice(i, 1); }
+        else {
           const sc = r.startR + (r.endR - r.startR) * t;
           r.mesh.scale.set(sc, sc, sc);
           if (r.speed) r.mesh.position.addScaledVector(r.dir, r.speed * dt);
@@ -758,9 +1009,8 @@ export function createZombieVFX(scene, camera) {
       for (let i = spheres.length - 1; i >= 0; i--) {
         const s = spheres[i];
         const t = (now - s.bornAt) / s.dur;
-        if (t >= 1) {
-          scene.remove(s.mesh); s.mesh.material.dispose(); spheres.splice(i, 1);
-        } else {
+        if (t >= 1) { scene.remove(s.mesh); s.mesh.material.dispose(); spheres.splice(i, 1); }
+        else {
           const sc = s.startR + (s.endR - s.startR) * t;
           s.mesh.scale.set(sc, sc, sc);
           if (s.rise) s.mesh.position.y += s.rise * dt;
@@ -771,14 +1021,25 @@ export function createZombieVFX(scene, camera) {
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         const t = (now - p.bornAt) / p.dur;
-        if (t >= 1) {
-          scene.remove(p.mesh); p.mesh.material.dispose(); particles.splice(i, 1);
-        } else {
+        if (t >= 1) { scene.remove(p.mesh); p.mesh.material.dispose(); particles.splice(i, 1); }
+        else {
           p.vel.y -= p.gravity * dt;
           p.mesh.position.addScaledVector(p.vel, dt);
           p.mesh.rotation.x += dt * 7;
           p.mesh.rotation.y += dt * 5;
           p.mesh.material.opacity = 1 - t;
+        }
+      }
+
+      for (let i = flyers.length - 1; i >= 0; i--) {
+        const f = flyers[i];
+        const t = (now - f.bornAt) / f.dur;
+        if (t >= 1) { scene.remove(f.mesh); f.mesh.material.dispose(); flyers.splice(i, 1); }
+        else {
+          const u = f.isBoomerang ? (t < 0.5 ? t * 2 : (1 - t) * 2) : t;
+          f.mesh.position.lerpVectors(f.from, f.to, u);
+          f.mesh.rotation.y += dt * 28;
+          f.mesh.material.opacity = 1 - t * 0.4;
         }
       }
     },
@@ -788,7 +1049,8 @@ export function createZombieVFX(scene, camera) {
       rings.forEach((r) => { scene.remove(r.mesh); r.mesh.material.dispose(); });
       spheres.forEach((s) => { scene.remove(s.mesh); s.mesh.material.dispose(); });
       particles.forEach((p) => { scene.remove(p.mesh); p.mesh.material.dispose(); });
-      unitCylGeo.dispose(); unitRingGeo.dispose(); unitSphereGeo.dispose(); particleGeo.dispose();
+      flyers.forEach((f) => { scene.remove(f.mesh); f.mesh.material.dispose(); });
+      unitCylGeo.dispose(); unitRingGeo.dispose(); unitSphereGeo.dispose(); particleGeo.dispose(); discGeo.dispose();
     }
   };
 }
