@@ -10,16 +10,16 @@ import {
   animateZombieMesh,
   createFirstPersonWeaponRig
 } from "../estetik/zombies_models.js";
-import { MAPS, buildZombieMap, getMapSpawns } from "../estetik/zombies_maps.js";
+import { MAPS, buildZombieMap, getMapSpawns, getTerrainHeight } from "../estetik/zombies_maps.js";
 import { createZombieAudioFX, createZombieVFX } from "../estetik/zombies_fx.js";
 
-// --- PARAMÈTRES PHYSIQUES (SAUT & GRAVITÉ FAÇON MINECRAFT) ---
+// --- PARAMÈTRES PHYSIQUES (SAUT, GRAVITÉ & RELIEF ORGANIQUE) ---
 const PLAYER_RADIUS = 0.48;
 const PLAYER_HEIGHT = 1.78;
 const EYE_STAND = 1.54;
 const EYE_CROUCH = 1.02;
 const EYE_DOWN = 0.52;
-const STEP_HEIGHT = 0.52;
+const STEP_HEIGHT = 0.56;
 const GRAVITY = 32;
 const JUMP_VEL = 9.4;
 const JUMP_VEL_STAMINA = 10.4;
@@ -171,7 +171,7 @@ function pickWeightedBoxWeapon(pool, recentIds = []) {
   let totalW = 0;
   const weights = pool.map((w) => {
     let wt = RARITY_BOX_WEIGHTS[w.rarity] || 3.2;
-    if (recentSet.has(w.id)) wt *= 0.22; // Évite de retomber sur les mêmes armes
+    if (recentSet.has(w.id)) wt *= 0.22;
     totalW += wt;
     return wt;
   });
@@ -247,7 +247,6 @@ function createChaosAudioEngine() {
     const dur = isHeavy ? 0.30 : (isEnergy ? 0.22 : 0.16);
     trackVoice(dur);
 
-    // 1. Claquement balistique / souffle
     const src = ctx.createBufferSource();
     src.buffer = noiseBuf;
     const flt = ctx.createBiquadFilter();
@@ -261,7 +260,6 @@ function createChaosAudioEngine() {
     src.connect(flt); flt.connect(ng); ng.connect(out);
     src.start(t); src.stop(t + dur);
 
-    // 2. Corps de l'arme (graves lourds ou laser/PaP)
     const osc = ctx.createOscillator();
     const og = ctx.createGain();
     if (isEnergy || papLevel > 0) {
@@ -410,8 +408,9 @@ function createChaosAudioEngine() {
   return { playRemoteShot, playRemoteExplosion, playZombieGroan, playZombieDeathGore, dispose };
 }
 
-// --- MOTEUR VISUEL GORE DOOM PRIME + FLASHES DE CANON ALLIÉS ---
-function createDoomGoreFX(scene) {
+// --- MOTEUR VISUEL GORE DOOM PRIME ANCRÉ SUR LE RELIEF ---
+function createDoomGoreFX(scene, terrainHeightFn) {
+  const getGround = typeof terrainHeightFn === "function" ? terrainHeightFn : () => 0;
   const particles = [];
   const pools = [];
   const flashes = [];
@@ -431,6 +430,7 @@ function createDoomGoreFX(scene) {
   });
 
   function spawnBloodSpray(pt, count = 7, isCrit = false) {
+    const floorRef = getGround(pt.x, pt.z) + 0.04;
     for (let i = 0; i < count; i++) {
       if (particles.length >= MAX_PARTICLES) {
         const old = particles.shift();
@@ -448,7 +448,7 @@ function createDoomGoreFX(scene) {
         vz: (Math.random() - 0.5) * (isCrit ? 6.5 : 4.2),
         rot: (Math.random() - 0.5) * 14,
         life: 0.55 + Math.random() * 0.45,
-        floorY: Math.max(0.03, Math.floor(pt.y * 0.35) * 0.02 + 0.03)
+        floorY: floorRef
       });
     }
   }
@@ -461,9 +461,19 @@ function createDoomGoreFX(scene) {
     }
     const mat = poolBaseMat.clone();
     const mesh = new THREE.Mesh(poolGeo, mat);
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.rotation.z = Math.random() * Math.PI * 2;
-    mesh.position.set(x, y + 0.025, z);
+    // Incline légèrement la flaque selon la pente locale du terrain
+    const gy = getGround(x, z);
+    const useTerrainSlope = Math.abs(y - gy) < 0.75;
+    mesh.position.set(x, (useTerrainSlope ? gy : y) + 0.06, z);
+    if (useTerrainSlope) {
+      const hx = getGround(x + 0.4, z) - getGround(x - 0.4, z);
+      const hz = getGround(x, z + 0.4) - getGround(x, z - 0.4);
+      const normal = new THREE.Vector3(-hx, 0.8, -hz).normalize();
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+    } else {
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.rotation.z = Math.random() * Math.PI * 2;
+    }
     const sx = scale * (0.75 + Math.random() * 0.7);
     const sy = scale * (0.75 + Math.random() * 0.7);
     mesh.scale.set(0.2, 0.2, 1);
@@ -474,6 +484,7 @@ function createDoomGoreFX(scene) {
   function spawnDoomDeath(basePos, isBoss = false, isHeadshot = false) {
     const center = new THREE.Vector3(basePos.x, basePos.y + (isBoss ? 1.35 : 1.0), basePos.z);
     const count = isBoss ? 34 : (isHeadshot ? 22 : 16);
+    const baseFloor = Math.min(basePos.y, getGround(basePos.x, basePos.z)) + 0.06;
     for (let i = 0; i < count; i++) {
       if (particles.length >= MAX_PARTICLES) {
         const old = particles.shift();
@@ -498,10 +509,10 @@ function createDoomGoreFX(scene) {
         vz: (Math.random() - 0.5) * 8.5 * speedMult,
         rot: (Math.random() - 0.5) * 18,
         life: (isBoss ? 1.4 : 0.95) + Math.random() * 0.65,
-        floorY: Math.max(0.05, basePos.y + 0.05)
+        floorY: baseFloor
       });
     }
-    spawnBloodPool(basePos.x, basePos.y, basePos.z, isBoss ? 2.6 : (isHeadshot ? 1.5 : 1.2));
+    spawnBloodPool(basePos.x, basePos.y, basePos.z, isBoss ? 2.4 : (isHeadshot ? 1.45 : 1.15));
   }
 
   function spawnRemoteMuzzleFlash(pt, col = "#ff9900", scale = 1.2) {
@@ -527,8 +538,9 @@ function createDoomGoreFX(scene) {
       p.mesh.position.z += p.vz * dt;
       p.mesh.rotation.x += p.rot * dt;
       p.mesh.rotation.y += p.rot * 0.7 * dt;
-      if (p.mesh.position.y <= p.floorY) {
-        p.mesh.position.y = p.floorY;
+      const localFloor = Math.max(p.floorY, getGround(p.mesh.position.x, p.mesh.position.z) + 0.05);
+      if (p.mesh.position.y <= localFloor) {
+        p.mesh.position.y = localFloor;
         p.vy *= -0.25; p.vx *= 0.62; p.vz *= 0.62;
       }
       if (p.life < 0.25) p.mesh.scale.multiplyScalar(Math.max(0.82, 1 - dt * 3.5));
@@ -676,7 +688,7 @@ export function mount(container, ctx) {
       .zm-fs-shell:fullscreen .zm-wrap { height: calc(100vh - 68px); min-height: 0; border-radius: 10px; }
       #zm-root { display: flex; flex-direction: column; gap: 14px; width: 100%; }
       .zm-card { display: flex; flex-direction: column; gap: 14px; }
-      .zm-map-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+      .zm-map-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
       .zm-map-btn {
         padding: 14px; border-radius: 12px; text-align: left;
         background: rgba(12, 16, 30, 0.92); border: 1.5px solid rgba(255,255,255,0.16);
@@ -738,37 +750,18 @@ export function mount(container, ctx) {
       .zm-canvas-host canvas { display: block; width: 100%; height: 100%; }
 
       .zm-hud { position: absolute; inset: 0; pointer-events: none; font-family: 'Segoe UI', system-ui, sans-serif; }
-      .zm-aim-vig {
-        position: absolute; inset: 0;
-        background: radial-gradient(circle at center, transparent 50%, rgba(0,0,0,0.62) 100%);
-        opacity: 0; transition: opacity 0.1s;
-      }
+      .zm-aim-vig { position: absolute; inset: 0; background: radial-gradient(circle at center, transparent 50%, rgba(0,0,0,0.62) 100%); opacity: 0; transition: opacity 0.1s; }
       .zm-aim-vig.show { opacity: 1; }
-      .zm-hurt-vig {
-        position: absolute; inset: 0;
-        box-shadow: inset 0 0 110px rgba(220, 38, 38, 0.9);
-        opacity: 0; transition: opacity 0.15s;
-      }
+      .zm-hurt-vig { position: absolute; inset: 0; box-shadow: inset 0 0 110px rgba(220, 38, 38, 0.9); opacity: 0; transition: opacity 0.15s; }
       .zm-hurt-vig.show { opacity: 1; }
       .zm-screen-flash { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity 0.9s ease-out; }
       .zm-screen-flash.nuke { background: radial-gradient(circle at center, rgba(255,255,255,0.96), rgba(74,222,128,0.85)); opacity: 0.95; transition: none; }
       .zm-screen-flash.power { background: radial-gradient(circle at center, transparent 35%, var(--fl-col, rgba(250,204,21,0.45)) 100%); opacity: 0.85; transition: none; }
 
-      /* Réticules dynamiques selon niveau PaP (0 classic / 1 holo / 2 prism / 3 cosmic) */
-      .zm-crosshair {
-        position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-        width: 30px; height: 30px; transition: transform 0.12s;
-      }
-      .zm-ch-dot {
-        position: absolute; top: 50%; left: 50%; width: 4px; height: 4px;
-        background: #ffffff; border-radius: 50%; transform: translate(-50%, -50%);
-        box-shadow: 0 0 3px #000;
-      }
+      .zm-crosshair { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 30px; height: 30px; transition: transform 0.12s; }
+      .zm-ch-dot { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; background: #ffffff; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 3px #000; }
       .zm-ch-l { position: absolute; background: #ffffff; box-shadow: 0 0 3px #000; }
-      .zm-ch-ring {
-        position: absolute; inset: 3px; border-radius: 50%; border: 2px solid transparent;
-        opacity: 0; transition: 0.12s;
-      }
+      .zm-ch-ring { position: absolute; inset: 3px; border-radius: 50%; border: 2px solid transparent; opacity: 0; transition: 0.12s; }
       .zm-crosshair.aiming .zm-ch-dot, .zm-crosshair.aiming .zm-ch-l { background: #facc15; }
       .zm-crosshair.ret-holo .zm-ch-dot { background: #e879f9; box-shadow: 0 0 8px #e879f9; width: 5px; height: 5px; }
       .zm-crosshair.ret-holo .zm-ch-ring { opacity: 0.85; border-color: #e879f9; box-shadow: 0 0 8px #e879f9; }
@@ -779,22 +772,14 @@ export function mount(container, ctx) {
       .zm-crosshair.ret-cosmic .zm-ch-l { background: #ff2a6d; box-shadow: 0 0 8px #ff2a6d; }
       .zm-crosshair.ret-cosmic .zm-ch-ring { opacity: 1; border-color: #ff2a6d; border-style: dashed; box-shadow: 0 0 12px #ff2a6d; }
 
-      .zm-hitm {
-        position: absolute; top: 50%; left: 50%; width: 24px; height: 24px;
-        transform: translate(-50%, -50%) scale(0.8); opacity: 0; transition: 0.1s;
-      }
+      .zm-hitm { position: absolute; top: 50%; left: 50%; width: 24px; height: 24px; transform: translate(-50%, -50%) scale(0.8); opacity: 0; transition: 0.1s; }
       .zm-hitm.show { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
       .zm-hitm::before, .zm-hitm::after { content: ""; position: absolute; top: 50%; left: 50%; width: 22px; height: 3px; background: #fff; }
       .zm-hitm.crit::before, .zm-hitm.crit::after { background: #ef4444; }
       .zm-hitm::before { transform: translate(-50%, -50%) rotate(45deg); }
       .zm-hitm::after { transform: translate(-50%, -50%) rotate(-45deg); }
 
-      .zm-sb {
-        position: absolute; top: 12px; left: 12px;
-        background: rgba(10, 14, 24, 0.86); backdrop-filter: blur(5px);
-        border: 1px solid rgba(255,255,255,0.2); border-radius: 12px;
-        padding: 9px 12px; min-width: 235px; display: flex; flex-direction: column; gap: 6px;
-      }
+      .zm-sb { position: absolute; top: 12px; left: 12px; background: rgba(10, 14, 24, 0.86); backdrop-filter: blur(5px); border: 1px solid rgba(255,255,255,0.2); border-radius: 12px; padding: 9px 12px; min-width: 235px; display: flex; flex-direction: column; gap: 6px; }
       .zm-wave-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 5px; }
       .zm-wave-num { font-size: 1.32rem; font-weight: 900; color: #ef4444; text-shadow: 0 0 10px rgba(239,68,68,0.6); }
       .zm-diff-tag { font-size: 0.68rem; font-weight: 900; padding: 2px 7px; border-radius: 99px; border: 1px solid var(--dc); color: var(--dc); background: rgba(0,0,0,0.45); letter-spacing: 0.4px; text-transform: uppercase; }
@@ -805,54 +790,27 @@ export function mount(container, ctx) {
       .zm-buffs { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
       .zm-buff-pill { padding: 5px 12px; border-radius: 99px; font-size: 0.82rem; font-weight: 900; background: rgba(15, 23, 42, 0.9); border: 1.5px solid var(--bc); box-shadow: 0 0 12px var(--bc); }
 
-      .zm-boss-hud {
-        position: absolute; top: 52px; left: 50%; transform: translateX(-50%);
-        width: min(420px, 60vw); background: rgba(24, 6, 10, 0.9);
-        border: 1.5px solid #ef4444; border-radius: 10px; padding: 7px 12px;
-        box-shadow: 0 0 22px rgba(239, 68, 68, 0.45);
-        display: none; flex-direction: column; gap: 4px;
-      }
+      .zm-boss-hud { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); width: min(420px, 60vw); background: rgba(24, 6, 10, 0.9); border: 1.5px solid #ef4444; border-radius: 10px; padding: 7px 12px; box-shadow: 0 0 22px rgba(239, 68, 68, 0.45); display: none; flex-direction: column; gap: 4px; }
       .zm-boss-hud.show { display: flex; }
       .zm-boss-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.78rem; font-weight: 900; color: #fecaca; letter-spacing: 0.4px; }
       .zm-boss-track { width: 100%; height: 10px; border-radius: 99px; overflow: hidden; background: rgba(255,255,255,0.14); }
       .zm-boss-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #991b1b, #ef4444, #f97316); transition: width 0.12s linear; }
 
-      .zm-prompt {
-        position: absolute; bottom: 112px; left: 50%; transform: translateX(-50%);
-        background: rgba(10, 14, 26, 0.92); color: #f8fafc;
-        border: 1.5px solid #facc15; border-radius: 11px; padding: 8px 16px;
-        font-size: 0.92rem; font-weight: 800; text-align: center;
-        display: none; flex-direction: column; gap: 5px; min-width: 260px;
-      }
+      .zm-prompt { position: absolute; bottom: 112px; left: 50%; transform: translateX(-50%); background: rgba(10, 14, 26, 0.92); color: #f8fafc; border: 1.5px solid #facc15; border-radius: 11px; padding: 8px 16px; font-size: 0.92rem; font-weight: 800; text-align: center; display: none; flex-direction: column; gap: 5px; min-width: 260px; }
       .zm-prompt.show { display: flex; }
       .zm-prog-bar { width: 100%; height: 8px; background: rgba(255,255,255,0.18); border-radius: 99px; overflow: hidden; }
       .zm-prog-fill { height: 100%; width: 0%; background: #38bdf8; }
 
-      .zm-toast {
-        position: absolute; top: 20%; left: 50%; transform: translateX(-50%);
-        background: rgba(10, 14, 26, 0.92); color: #facc15; max-width: 82%;
-        padding: 7px 16px; border-radius: 99px; font-weight: 900; font-size: 0.94rem;
-        border: 1px solid rgba(250, 204, 21, 0.55); opacity: 0; transition: opacity 0.18s; text-align: center;
-      }
+      .zm-toast { position: absolute; top: 20%; left: 50%; transform: translateX(-50%); background: rgba(10, 14, 26, 0.92); color: #facc15; max-width: 82%; padding: 7px 16px; border-radius: 99px; font-weight: 900; font-size: 0.94rem; border: 1px solid rgba(250, 204, 21, 0.55); opacity: 0; transition: opacity 0.18s; text-align: center; }
       .zm-toast.show { opacity: 1; }
 
-      .zm-bottom-left {
-        position: absolute; bottom: 14px; left: 14px;
-        background: rgba(10, 14, 26, 0.86); padding: 10px 14px; border-radius: 12px;
-        border: 1px solid rgba(255,255,255,0.2); min-width: 210px;
-        display: flex; flex-direction: column; gap: 6px;
-      }
+      .zm-bottom-left { position: absolute; bottom: 14px; left: 14px; background: rgba(10, 14, 26, 0.86); padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.2); min-width: 210px; display: flex; flex-direction: column; gap: 6px; }
       .zm-hp-bar { width: 100%; height: 10px; background: rgba(255,255,255,0.16); border-radius: 99px; overflow: hidden; }
       .zm-hp-fill { height: 100%; width: 100%; background: #22c55e; transition: width 0.1s; }
       .zm-perks-row { display: flex; gap: 5px; flex-wrap: wrap; min-height: 22px; }
       .zm-perk-ic { font-size: 0.78rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,0.1); border: 1px solid var(--pc); }
 
-      .zm-bottom-right {
-        position: absolute; bottom: 14px; right: 14px;
-        background: rgba(10, 14, 26, 0.88); padding: 10px 14px; border-radius: 12px;
-        border: 1px solid rgba(255,255,255,0.2); min-width: 265px; text-align: right;
-        display: flex; flex-direction: column; gap: 4px;
-      }
+      .zm-bottom-right { position: absolute; bottom: 14px; right: 14px; background: rgba(10, 14, 26, 0.88); padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.2); min-width: 265px; text-align: right; display: flex; flex-direction: column; gap: 4px; }
       .zm-wname { font-size: 0.98rem; font-weight: 900; color: #f8fafc; }
       .zm-wmeta { font-size: 0.72rem; color: #94a3b8; font-weight: 700; }
       .zm-ammo { font-size: 1.55rem; font-weight: 900; color: #facc15; line-height: 1.1; }
@@ -860,23 +818,12 @@ export function mount(container, ctx) {
       .zm-slot-pill { padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); }
       .zm-slot-pill.active { border-color: #00d4ff; color: #ffffff; background: rgba(0,212,255,0.16); }
 
-      .zm-overlay {
-        position: absolute; inset: 0; background: rgba(6, 9, 18, 0.82); backdrop-filter: blur(5px);
-        display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 5; overflow-y: auto;
-      }
+      .zm-overlay { position: absolute; inset: 0; background: rgba(6, 9, 18, 0.82); backdrop-filter: blur(5px); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 5; overflow-y: auto; }
       .zm-overlay.hidden { display: none; }
-      .zm-ov-box {
-        background: rgba(14, 19, 34, 0.96); border: 1.5px solid rgba(255,255,255,0.22);
-        border-radius: 16px; padding: 20px 24px; max-width: 540px; width: 100%;
-        display: flex; flex-direction: column; gap: 11px; text-align: center;
-      }
+      .zm-ov-box { background: rgba(14, 19, 34, 0.96); border: 1.5px solid rgba(255,255,255,0.22); border-radius: 16px; padding: 20px 24px; max-width: 540px; width: 100%; display: flex; flex-direction: column; gap: 11px; text-align: center; }
       .zm-ov-box.wide { max-width: 820px; text-align: left; }
 
-      .zm-rematch-cd {
-        position: absolute; inset: 0; z-index: 15; pointer-events: none;
-        background: rgba(5, 7, 15, 0.65); backdrop-filter: blur(4px);
-        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-      }
+      .zm-rematch-cd { position: absolute; inset: 0; z-index: 15; pointer-events: none; background: rgba(5, 7, 15, 0.65); backdrop-filter: blur(4px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
       .zm-rematch-cd.hidden { display: none; }
       .zm-cd-label { font-size: 1.05rem; font-weight: 900; letter-spacing: 2px; color: #ffb703; text-shadow: 0 2px 12px #000; }
       .zm-cd-num { font-size: 5.5rem; font-weight: 900; line-height: 1; color: #ef4444; text-shadow: 0 0 32px rgba(239, 68, 68, 0.85), 0 4px 16px #000; animation: zmCdPop 0.4s ease-out; }
@@ -966,7 +913,7 @@ export function mount(container, ctx) {
     });
   }
 
-  // --- MOTEUR ZOMBIES 3D ---
+  // --- MOTEUR ZOMBIES 3D SUR RELIEF ORGANIQUE ---
   function startZombieEngine(initialState) {
     destroyEngine();
     const fx = createZombieAudioFX();
@@ -1054,7 +1001,7 @@ export function mount(container, ctx) {
           <div id="zm-ov-box" class="zm-ov-box">
             <h2 id="zm-ov-title" style="color:#ffb703;">🧟 ${ctx.esc(mapCfg.icon + " " + mapCfg.name)}</h2>
             <div style="display:inline-flex;align-self:center;padding:3px 12px;border-radius:99px;font-weight:900;font-size:0.82rem;border:1.5px solid ${diffCfg.color};color:${diffCfg.color};background:rgba(0,0,0,0.4);">
-              ${diffCfg.icon} MODE ${diffCfg.label.toUpperCase()} • PACK-A-PUNCH 3 NIVEAUX • RECORD AUTO-SAUVÉ
+              ${diffCfg.icon} MODE ${diffCfg.label.toUpperCase()} • PACK-A-PUNCH 3 NIVEAUX • RELIEF ORGANIQUE
             </div>
             <p id="zm-ov-sub" style="color:#cbd5e1; font-size:0.86rem;">
               ${ctx.esc(diffCfg.desc)}
@@ -1124,12 +1071,12 @@ export function mount(container, ctx) {
     const hudAmmo = root.querySelector("#zm-ammo");
     const hudSlots = root.querySelector("#zm-slots");
 
-    // --- SCÈNE THREE.JS + MAP + VFX + GORE DOOM ---
+    // --- SCÈNE THREE.JS + MAP ORGANIQUE + VFX + GORE DOOM ---
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(mapCfg.sky);
-    scene.fog = new THREE.Fog(mapCfg.fog, mapCfg.fogNear || 26, mapCfg.fogFar || 105);
+    scene.fog = new THREE.Fog(mapCfg.fog, mapCfg.fogNear || 28, mapCfg.fogFar || 120);
 
-    const camera = new THREE.PerspectiveCamera(75, hostEl.clientWidth / hostEl.clientHeight, 0.1, 230);
+    const camera = new THREE.PerspectiveCamera(75, hostEl.clientWidth / hostEl.clientHeight, 0.1, 240);
     camera.rotation.order = "YXZ";
     scene.add(camera);
 
@@ -1138,9 +1085,9 @@ export function mount(container, ctx) {
     renderer.setSize(hostEl.clientWidth, hostEl.clientHeight);
     hostEl.appendChild(renderer.domElement);
 
-    scene.add(new THREE.HemisphereLight(mapCfg.ambientSky, mapCfg.ambientGround, 1.25));
-    const dirLight = new THREE.DirectionalLight(mapCfg.sunCol, mapCfg.sunInt || 0.70);
-    dirLight.position.set(22, 36, 18);
+    scene.add(new THREE.HemisphereLight(mapCfg.ambientSky, mapCfg.ambientGround, 1.3));
+    const dirLight = new THREE.DirectionalLight(mapCfg.sunCol, mapCfg.sunInt || 0.78);
+    dirLight.position.set(24, 42, 20);
     scene.add(dirLight);
 
     const builtMap = buildZombieMap(scene, mapId);
@@ -1148,9 +1095,10 @@ export function mount(container, ctx) {
       mapBounds, playerSpawns, colliders, worldMeshes, doorObjects,
       barricadeObjects, stations, ladders, navNodes, animatedProps
     } = builtMap;
+    const getTerrainY = builtMap.getTerrainHeight || ((x, z) => getTerrainHeight(mapId, x, z));
     const navNodeById = new Map(navNodes.map((n) => [n.id, n]));
     const vfx = createZombieVFX(scene, camera);
-    const gore = createDoomGoreFX(scene);
+    const gore = createDoomGoreFX(scene, getTerrainY);
 
     const fpGun = createFirstPersonWeaponRig();
     camera.add(fpGun);
@@ -1168,7 +1116,10 @@ export function mount(container, ctx) {
     const curDef = () => getWeaponStats(curSlot().id, curSlot().pap);
 
     // --- ÉTAT DU JOUEUR LOCAL ---
-    const pos = new THREE.Vector3(myInit.x ?? fallbackSpawn.x, myInit.y ?? 0, myInit.z ?? fallbackSpawn.z);
+    const startX = myInit.x ?? fallbackSpawn.x;
+    const startZ = myInit.z ?? fallbackSpawn.z;
+    const startY = Math.max(myInit.y ?? fallbackSpawn.y ?? 0, getTerrainY(startX, startZ));
+    const pos = new THREE.Vector3(startX, startY, startZ);
     let vy = 0, yaw = myInit.yaw || 0, pitch = 0, onGround = true, lastOnGroundAt = 0;
     let isCrouching = false, curEye = EYE_STAND;
     let myHp = 100, myMaxHp = 100, myStatus = amInRoster ? "alive" : "dead";
@@ -1193,7 +1144,6 @@ export function mount(container, ctx) {
     let reviveHoldTime = 0, reviveTargetId = null;
     let repairHoldTime = 0, repairTargetId = null, isRepairingNow = false;
     let matchStatsRecorded = false;
-    let lastSavedWave = 0;
 
     let rematchAt = 0, rematchMapId = null, rematchDiffId = null, rematchFired = false, lastCdShown = null;
     const barricadeCounts = { bar_1: 5, bar_2: 5, bar_3: 5, bar_4: 5, bar_5: 5, bar_6: 5 };
@@ -1203,7 +1153,7 @@ export function mount(container, ctx) {
     const remoteMeshes = new Map();
     const zombieMeshes = new Map();
     const dropMeshes = new Map();
-    const gadgetMeshes = new Map(); // Singes, Mines, Tourelles, Napalm, Orbital synchronisés !
+    const gadgetMeshes = new Map();
     const activeGadgets = new Map();
     const seenTracers = new Set();
     const seenZHits = new Set();
@@ -1279,7 +1229,6 @@ export function mount(container, ctx) {
       const totalKills = Object.keys(roster).reduce((s, pid) => s + getKills(pid), 0);
       const wave = Math.max(hostWave || 1, latestState.wave || 1);
 
-      // Ne pollue pas le tableau avec une partie lancée puis quittée à 0 kill manche 1
       if (wave <= 1 && totalKills < 3 && !finalizeLeaderboard) return;
       if (wave <= 1 && totalKills === 0) return;
 
@@ -1301,7 +1250,6 @@ export function mount(container, ctx) {
 
       if (ctx.saveRecord) {
         ctx.saveRecord("zombies", recId, recPayload);
-        lastSavedWave = wave;
       }
 
       if (finalizeLeaderboard && !matchStatsRecorded && ctx.recordMatch) {
@@ -1450,13 +1398,14 @@ export function mount(container, ctx) {
       updateWeaponUI();
     }
 
-    // --- GESTION DES GADGETS TACTIQUES (SINGES, MINES, TOURELLES, NAPALM, ORBITAL) ---
+    // --- GESTION DES GADGETS TACTIQUES ANCRÉS AU RELIEF ---
     function deployGadget(kind, pt, def, pap) {
       const now = Date.now();
       const gid = `g_${kind}_${ctx.myId}_${now}_${Math.random().toString(36).slice(2, 5)}`;
       const clampedX = Math.max(mapBounds.minX + 0.6, Math.min(mapBounds.maxX - 0.6, pt.x));
       const clampedZ = Math.max(mapBounds.minZ + 0.6, Math.min(mapBounds.maxZ - 0.6, pt.z));
-      const gy = Math.max(0, Math.min(8, pt.y));
+      const groundY = getTerrainY(clampedX, clampedZ);
+      const gy = Math.max(groundY, Math.min(groundY + 12, pt.y));
 
       const durMap = { monkey: 4200, mine: 45000, turret: 16000, firezone: 5500, orbital: 950 };
       const payload = {
@@ -1495,9 +1444,10 @@ export function mount(container, ctx) {
         activeGadgets.set(gid, gd);
         if (gadgetMeshes.has(gid)) continue;
 
+        const gy = typeof gd.y === "number" ? gd.y : getTerrainY(gd.x, gd.z);
         if (gd.kind === "monkey" || gd.kind === "mine" || gd.kind === "turret") {
           const mesh = vfx.createDeployableMesh(gd.kind, gd.pap || 0);
-          mesh.position.set(gd.x, gd.y || 0, gd.z);
+          mesh.position.set(gd.x, gy, gd.z);
           scene.add(mesh);
           gadgetMeshes.set(gid, mesh);
           if (gd.ownerId !== ctx.myId && gd.kind === "monkey") fx.monkeyChime();
@@ -1508,19 +1458,19 @@ export function mount(container, ctx) {
             new THREE.MeshBasicMaterial({ color: ringCol, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
           );
           m.rotation.x = -Math.PI / 2;
-          m.position.set(gd.x, (gd.y || 0) + 0.08, gd.z);
+          m.position.set(gd.x, gy + 0.14, gd.z);
           scene.add(m);
           gadgetMeshes.set(gid, m);
         }
       }
     }
 
-    function hostTickGadgets(nowDate, dt) {
+    function hostTickGadgets(nowDate) {
       if (!ctx.isHost() || matchEnded) return;
       for (const [gid, gd] of activeGadgets.entries()) {
-        const gPt = new THREE.Vector3(gd.x, (gd.y || 0) + 0.5, gd.z);
+        const gy = typeof gd.y === "number" ? gd.y : getTerrainY(gd.x, gd.z);
+        const gPt = new THREE.Vector3(gd.x, gy + 0.5, gd.z);
 
-        // 1. SINGE À CYMBALES -> Explose à la fin du compte à rebours !
         if (gd.kind === "monkey" && nowDate >= gd.expAt) {
           ctx.setData(`gadgets/${gid}`, null);
           vfx.spawnExplosion(gPt, (gd.splash || 7.2) * 0.72, gd.pap >= 3 ? "#ff2a6d" : "#facc15", "fire");
@@ -1529,36 +1479,32 @@ export function mount(container, ctx) {
           if (sp.dist < 16) triggerCamShake(0.04, 420);
           const dmgVal = Math.round((gd.dmg || 360) * 1.45);
           for (const [zid, z] of [...hostZombies.entries()]) {
-            const d = Math.hypot(z.x - gd.x, z.z - gd.z);
-            if (d <= (gd.splash || 7.2)) {
+            if (Math.hypot(z.x - gd.x, z.z - gd.z) <= (gd.splash || 7.2)) {
               applyZombieDamageOnHost(zid, gd.ownerId, z.isBoss ? dmgVal * 0.8 : dmgVal, false, "fire", null, null, false);
             }
           }
           continue;
         }
 
-        // 2. FRAPPE ORBITALE -> Pilier du ciel après verrouillage de 0,95s !
         if (gd.kind === "orbital" && nowDate >= gd.expAt) {
           ctx.setData(`gadgets/${gid}`, null);
-          vfx.spawnOrbitalBeam(new THREE.Vector3(gd.x, gd.y || 0, gd.z), gd.splash || 7.2, gd.pap || 0);
+          vfx.spawnOrbitalBeam(new THREE.Vector3(gd.x, gy, gd.z), gd.splash || 7.2, gd.pap || 0);
           fx.orbitalStrike();
           triggerCamShake(0.055, 620);
           const dmgVal = Math.round((gd.dmg || 540) * 1.35);
           for (const [zid, z] of [...hostZombies.entries()]) {
-            const d = Math.hypot(z.x - gd.x, z.z - gd.z);
-            if (d <= (gd.splash || 7.2)) {
+            if (Math.hypot(z.x - gd.x, z.z - gd.z) <= (gd.splash || 7.2)) {
               applyZombieDamageOnHost(zid, gd.ownerId, z.isBoss ? dmgVal * 0.85 : dmgVal, true, "orbital", null, null, false);
             }
           }
           continue;
         }
 
-        // 3. MINE CLAYMORE -> Explose dès qu'un zombie passe dessus !
         if (gd.kind === "mine") {
           if (nowDate >= gd.expAt) { ctx.setData(`gadgets/${gid}`, null); continue; }
           let triggered = false;
           for (const z of hostZombies.values()) {
-            if (Math.hypot(z.x - gd.x, z.z - gd.z) <= 2.2 && Math.abs((z.y || 0) - (gd.y || 0)) < 1.8) {
+            if (Math.hypot(z.x - gd.x, z.z - gd.z) <= 2.2 && Math.abs((z.y || 0) - gy) < 2.2) {
               triggered = true; break;
             }
           }
@@ -1580,7 +1526,6 @@ export function mount(container, ctx) {
           continue;
         }
 
-        // 4. FLAQUE DE NAPALM / THERMITE -> Brûle en continu !
         if (gd.kind === "firezone") {
           if (nowDate >= gd.expAt) { ctx.setData(`gadgets/${gid}`, null); continue; }
           if (!gd._nextTick || nowDate >= gd._nextTick) {
@@ -1588,7 +1533,7 @@ export function mount(container, ctx) {
             const rad = Math.max(2.6, (gd.splash || 4.8) * 0.72);
             const tickDmg = Math.max(25, Math.round((gd.dmg || 160) * 0.34));
             for (const [zid, z] of [...hostZombies.entries()]) {
-              if (Math.hypot(z.x - gd.x, z.z - gd.z) <= rad && Math.abs((z.y || 0) - (gd.y || 0)) < 1.8) {
+              if (Math.hypot(z.x - gd.x, z.z - gd.z) <= rad && Math.abs((z.y || 0) - gy) < 2.4) {
                 z.slowUntil = Math.max(z.slowUntil || 0, nowDate + 650);
                 applyZombieDamageOnHost(zid, gd.ownerId, tickDmg, false, "flame", null, null, false);
               }
@@ -1597,20 +1542,19 @@ export function mount(container, ctx) {
           continue;
         }
 
-        // 5. TOURELLE SENTINELLE -> Verrouille et arrose automatiquement !
         if (gd.kind === "turret") {
           if (nowDate >= gd.expAt) { ctx.setData(`gadgets/${gid}`, null); continue; }
           const fireCd = (gd.pap || 0) >= 3 ? 165 : ((gd.pap || 0) >= 2 ? 210 : 270);
           if (!gd._nextTick || nowDate >= gd._nextTick) {
             gd._nextTick = nowDate + fireCd;
-            let bestZ = null, bestD = 23;
+            let bestZ = null, bestD = 24;
             for (const z of hostZombies.values()) {
               if (z.phase !== "walk") continue;
               const d = Math.hypot(z.x - gd.x, z.z - gd.z);
               if (d < bestD) { bestD = d; bestZ = z; }
             }
             if (bestZ) {
-              const tOrigin = new THREE.Vector3(gd.x, (gd.y || 0) + 0.85, gd.z);
+              const tOrigin = new THREE.Vector3(gd.x, gy + 0.85, gd.z);
               const tTarget = new THREE.Vector3(bestZ.x, (bestZ.y || 0) + 1.1, bestZ.z);
               const tMesh = gadgetMeshes.get(gid);
               if (tMesh?.userData?.animPart) {
@@ -1647,7 +1591,6 @@ export function mount(container, ctx) {
       const z = hostZombies.get(zId);
       if (!z) return;
 
-      // IMMUNITÉ TOTALE DES BOSS À LA BOMBE NUCLÉAIRE
       if (z.isBoss && special === "nuke") return;
 
       if (special === "freeze" || special === "toxic") {
@@ -1656,9 +1599,12 @@ export function mount(container, ctx) {
       if (special === "vortex" && !z.isBoss && typeof px === "number" && z.phase === "walk") {
         const tx = Math.max(mapBounds.minX + 0.8, Math.min(mapBounds.maxX - 0.8, z.x + (px - z.x) * 0.55));
         const tz = Math.max(mapBounds.minZ + 0.8, Math.min(mapBounds.maxZ - 0.8, z.z + (pz - z.z) * 0.55));
-        if (!pointHitsWallXZ(tx, tz, z.y, 0.42)) { z.x = tx; z.z = tz; z.toNodeId = null; }
+        if (!pointHitsWallXZ(tx, tz, z.y, 0.42)) {
+          z.x = tx; z.z = tz;
+          z.y = Math.max(z.y, getTerrainY(tx, tz));
+          z.toNodeId = null;
+        }
       }
-      // RÉPULSEUR (Canon Répulseur / Zeus PaP III) : projette la horde en arrière sans traverser les murs !
       if (special === "knockback" && typeof px === "number" && z.phase === "walk") {
         const dx = z.x - px, dz = z.z - pz;
         const d = Math.hypot(dx, dz) || 1;
@@ -1671,11 +1617,11 @@ export function mount(container, ctx) {
           if (pointHitsWallXZ(nx, nz, z.y, 0.45)) break;
           z.x = nx; z.z = nz;
         }
+        z.y = Math.max(z.y, getTerrainY(z.x, z.z));
         z.toNodeId = null;
         z.slowUntil = Math.max(z.slowUntil || 0, Date.now() + 900);
       }
 
-      // IMMUNITÉ TOTALE DES BOSS À LA MORT INSTANTANÉE
       let appliedDmg = dmg || 30;
       if (z.isBoss && (isInsta || appliedDmg >= 5000)) {
         appliedDmg = Math.min(appliedDmg, 240);
@@ -1728,7 +1674,6 @@ export function mount(container, ctx) {
       });
     }
 
-    // --- RAYCAST ZOMBIES SUR UN SEGMENT ---
     function collectZombieHitsOnRay(rayOrig, rayDir, maxDist) {
       const hits = [];
       for (const [zid, zm] of zombieMeshes.entries()) {
@@ -1748,7 +1693,7 @@ export function mount(container, ctx) {
       return hits;
     }
 
-    // --- TIR HITSCAN + 10 MÉCANIQUES TACTIQUES + SYNCHRO MULTI COMPLÈTE ---
+    // --- TIR HITSCAN + 10 MÉCANIQUES TACTIQUES + SYNCHRO MULTI ---
     function fireWeapon() {
       const nowPerf = performance.now();
       if (!isLocked || matchEnded || myStatus === "dead" || nowPerf < reloadUntil || isRepairingNow) return;
@@ -1781,7 +1726,7 @@ export function mount(container, ctx) {
       const normalDmg = computeWeaponHitDamage(d, perks.double, false);
       const bossNormalDmg = computeWeaponHitDamage(d, perks.double, true);
 
-      const maxRange = d.range || 90;
+      const maxRange = d.range || 95;
       const spread = isAiming ? d.spr * 0.35 : d.spr;
       const origin = camera.position.clone();
       const baseDir = new THREE.Vector3();
@@ -1797,7 +1742,6 @@ export function mount(container, ctx) {
       let firstEnd = null;
       const damagedThisShot = new Set();
 
-      // --- SOIN ALLIÉS POUR LE STIM-MÉDIC BIO ---
       if (d.special === "heal") {
         for (const [pid, rm] of remoteMeshes.entries()) {
           if (!rm.visible) continue;
@@ -1831,10 +1775,9 @@ export function mount(container, ctx) {
         const endPt = origin.clone().addScaledVector(dir, wallDist);
         if (!firstEnd) firstEnd = endPt;
 
-        // --- ARMES DÉPLOYABLES (SINGE COD, MINE CLAYMORE, TOURELLE SENTINELLE, ORBITAL) ---
         if (d.special === "decoy" || d.special === "mine" || d.special === "turret" || d.special === "orbital") {
           const dropPt = endPt.clone();
-          if (wHits.length === 0) dropPt.y = pos.y;
+          if (wHits.length === 0) dropPt.y = getTerrainY(dropPt.x, dropPt.z);
           const kind = d.special === "decoy" ? "monkey" : d.special;
           deployGadget(kind, dropPt, d, papLvl);
           vfx.spawnShotFX(gunMuzzleStart, dropPt, d, papLvl);
@@ -1875,7 +1818,6 @@ export function mount(container, ctx) {
           const knockRef = d.special === "knockback" ? pos : null;
           sendZombieDamage(h.zid, dmg, h.head, d.special, knockRef, useInsta);
 
-          // VOL DE VIE (Siphon Vampirique) & Auto-soin léger Stim-Médic
           if (d.special === "lifesteal" && myStatus === "alive") {
             myHp = Math.min(myMaxHp, myHp + (papLvl >= 3 ? 10 : 6));
             updateHpPerksUI();
@@ -1884,7 +1826,6 @@ export function mount(container, ctx) {
             updateHpPerksUI();
           }
 
-          // Chaîne électrique (Wunderwaffe / Beretta PaP III / Barrett PaP III / Trailpole PaP III)
           if (d.special === "chain") {
             let chainCount = 0;
             const maxChains = papLvl >= 3 ? 6 : 4;
@@ -1903,7 +1844,6 @@ export function mount(container, ctx) {
           }
         }
 
-        // BOOMERANG RASOIR : 2e passage retour après 210ms !
         if (d.special === "boomerang" && hits.length > 0) {
           const returnTargets = hits.slice(0, maxTargets).map((h) => ({ zid: h.zid, isBoss: h.isBoss, head: h.head }));
           setTimeout(() => {
@@ -1917,7 +1857,6 @@ export function mount(container, ctx) {
           }, 210);
         }
 
-        // LANCE-SCIES RICOCHET : Rebondit 2 à 3 fois sur les murs !
         if (d.special === "ricochet" && wHits.length > 0 && wHits[0].face) {
           const maxBounces = papLvl >= 3 ? 3 : 2;
           let curOrig = endPt.clone();
@@ -1951,12 +1890,10 @@ export function mount(container, ctx) {
           vfx.spawnImpact(hitPt, false, d.special ? d.tr : "#ff8c00");
         }
 
-        // FLAQUE DE NAPALM / FEU PERSISTANT (Lance-Napalm, Olympia PaP I+, etc.)
         if (d.special === "firezone" && p === 0) {
           deployGadget("firezone", hitPt, d, papLvl);
         }
 
-        // DÉGÂTS DE ZONE (SPLASH / RÉPULSEUR / VORTEX)
         if (d.splash > 0) {
           vfx.spawnExplosion(hitPt, d.splash * 0.62, papLvl > 0 ? PAP_TIERS[papLvl].accent : d.tr, d.special);
           if (p === 0) fx.explode(d.special === "vortex" ? "vortex" : "fire");
@@ -1981,7 +1918,6 @@ export function mount(container, ctx) {
         vfx.spawnShotFX(gunMuzzleStart, hitPt, d, papLvl);
       }
 
-      // DIFFUSION SYSTÉMATIQUE DES TIRS AUX ALLIÉS (VRAIS FX + SON SPATIALISÉ BOOSTÉ)
       const nbOnline = Object.keys(ctx.getPlayers()).length;
       if (nbOnline > 1 && firstEnd && (nowPerf - lastTracerNetAt >= 75 || d.rpm <= 600)) {
         lastTracerNetAt = nowPerf;
@@ -2025,7 +1961,7 @@ export function mount(container, ctx) {
       }
     }
 
-    // --- INTERACTIONS [E] ---
+    // --- INTERACTIONS [E] ADAPTÉES AU RELIEF ---
     function distToBoxXZ(px, pz, col) {
       const cx = Math.max(col.minX, Math.min(col.maxX, px));
       const cz = Math.max(col.minZ, Math.min(col.maxZ, pz));
@@ -2049,23 +1985,25 @@ export function mount(container, ctx) {
         const planks = barricadeCounts[bid] ?? 5;
         if (planks >= 5) continue;
         const dist = Math.hypot(pos.x - obj.def.x, pos.z - obj.def.z);
-        if (dist <= 3.2 && pos.y < 1.8) {
+        const by = obj.def.y ?? getTerrainY(obj.def.x, obj.def.z);
+        if (dist <= 3.3 && Math.abs(pos.y - by) < 2.2) {
           return { kind: "barricade", id: bid, planks, def: obj.def };
         }
       }
 
-      let bestDoor = null, bestDist = 2.6;
+      let bestDoor = null, bestDist = 2.8;
       for (const [did, obj] of doorObjects.entries()) {
         if (unlocked[did]) continue;
         const dist = distToBoxXZ(pos.x, pos.z, obj.col);
-        if (dist < bestDist && pos.y < 2.2) { bestDist = dist; bestDoor = { kind: "door", def: obj.def }; }
+        const dy = obj.def.y ?? getTerrainY(obj.def.x, obj.def.z);
+        if (dist < bestDist && Math.abs(pos.y - dy) < 2.8) { bestDist = dist; bestDoor = { kind: "door", def: obj.def }; }
       }
       if (bestDoor) return bestDoor;
 
       for (const st of stations) {
         const distXZ = Math.hypot(pos.x - st.x, pos.z - st.z);
-        const distY = Math.abs(pos.y - (st.y || 0));
-        if (distXZ < 3.2 && distY < 1.8) return { kind: "station", def: st };
+        const distY = Math.abs(pos.y - (st.y ?? 0));
+        if (distXZ < 3.3 && distY < 2.0) return { kind: "station", def: st };
       }
       return null;
     }
@@ -2079,7 +2017,7 @@ export function mount(container, ctx) {
         if (!spendPoints(d.cost)) return;
         seenOpenedDoors.add(d.id);
         fx.doorOpen();
-        vfx.spawnSparkleBurst(new THREE.Vector3(d.x, 1.0, d.z), 0xfacc15, 24);
+        vfx.spawnSparkleBurst(new THREE.Vector3(d.x, (d.y ?? 0) + 1.0, d.z), 0xfacc15, 24);
         triggerCamShake(0.02, 260);
         ctx.setData(`unlockedDoors/${d.id}`, true);
         showToast(`🔓 ${d.name} débloqué !`, "#22c55e");
@@ -2087,7 +2025,7 @@ export function mount(container, ctx) {
       }
 
       const st = target.def;
-      const stPos = new THREE.Vector3(st.x, (st.y || 0) + 0.8, st.z);
+      const stPos = new THREE.Vector3(st.x, (st.y ?? 0) + 0.8, st.z);
 
       if (st.type === "box") {
         if (!spendPoints(st.cost)) return;
@@ -2157,7 +2095,7 @@ export function mount(container, ctx) {
       }
     }
 
-    // --- PHYSIQUE JOUEUR 3D + GARDE-FOU ANTI-SORTIE DE MAP ---
+    // --- PHYSIQUE JOUEUR 3D SUR RELIEF CONTINU (MONTÉES & DESCENTES FLUIDES) ---
     function overlapsPlayerXZ(px, pz, py, box) {
       const h = isCrouching ? 1.25 : PLAYER_HEIGHT;
       if (!box.active) return false;
@@ -2173,7 +2111,7 @@ export function mount(container, ctx) {
       if (myStatus !== "alive") return null;
       for (const lad of ladders) {
         const dist = Math.hypot(pos.x - lad.x, pos.z - lad.z);
-        if (dist <= 1.15 && pos.y >= lad.minY - 0.35 && pos.y <= lad.maxY + 0.15) return lad;
+        if (dist <= 1.2 && pos.y >= lad.minY - 0.45 && pos.y <= lad.maxY + 0.2) return lad;
       }
       return null;
     }
@@ -2184,7 +2122,7 @@ export function mount(container, ctx) {
         const climbDir = (fwdInput > 0 || keys.Space) ? 1 : -1;
         if (climbDir > 0 || pos.y > lad.minY + 0.15) {
           vy = 0; onGround = false;
-          pos.y += climbDir * 5.4 * dt;
+          pos.y += climbDir * 5.5 * dt;
           pos.x += (lad.x + lad.faceX * 0.58 - pos.x) * Math.min(1, dt * 10);
           pos.z += (lad.z + lad.faceZ * 0.58 - pos.z) * Math.min(1, dt * 10);
           if (pos.y >= lad.maxY - 0.08 && climbDir > 0) {
@@ -2196,20 +2134,27 @@ export function mount(container, ctx) {
         }
       }
 
+      const wasOnGround = onGround;
       let nx = pos.x + dx;
       let stepUpY = pos.y;
+      const gAfterX = getTerrainY(nx, pos.z);
+      if (wasOnGround && gAfterX > stepUpY && gAfterX - stepUpY <= STEP_HEIGHT) stepUpY = gAfterX;
+
       for (const b of colliders) {
-        if (overlapsPlayerXZ(nx, pos.z, pos.y, b)) {
-          if (b.maxY - pos.y <= STEP_HEIGHT && (onGround || b.isStep)) stepUpY = Math.max(stepUpY, b.maxY);
+        if (overlapsPlayerXZ(nx, pos.z, stepUpY, b)) {
+          if (b.maxY - stepUpY <= STEP_HEIGHT && (wasOnGround || b.isStep)) stepUpY = Math.max(stepUpY, b.maxY);
           else { nx = pos.x; break; }
         }
       }
       pos.x = Math.max(mapBounds.minX, Math.min(mapBounds.maxX, nx));
 
       let nz = pos.z + dz;
+      const gAfterZ = getTerrainY(pos.x, nz);
+      if (wasOnGround && gAfterZ > stepUpY && gAfterZ - stepUpY <= STEP_HEIGHT) stepUpY = gAfterZ;
+
       for (const b of colliders) {
         if (overlapsPlayerXZ(pos.x, nz, stepUpY, b)) {
-          if (b.maxY - stepUpY <= STEP_HEIGHT && (onGround || b.isStep)) stepUpY = Math.max(stepUpY, b.maxY);
+          if (b.maxY - stepUpY <= STEP_HEIGHT && (wasOnGround || b.isStep)) stepUpY = Math.max(stepUpY, b.maxY);
           else { nz = pos.z; break; }
         }
       }
@@ -2218,29 +2163,39 @@ export function mount(container, ctx) {
 
       const prevY = pos.y;
       const curH = isCrouching ? 1.25 : PLAYER_HEIGHT;
+      const terrainY = getTerrainY(pos.x, pos.z);
+
       vy = Math.max(-28, vy - GRAVITY * dt);
       let ny = pos.y + vy * dt;
       onGround = false;
 
-      if (ny <= 0) { ny = 0; vy = 0; onGround = true; }
-
+      // Support maximal sous nos pieds (terrain organique OU plateforme/escalier)
+      let supportY = terrainY;
       for (const b of colliders) {
         if (!b.active) continue;
         const inXZ = pos.x + PLAYER_RADIUS > b.minX && pos.x - PLAYER_RADIUS < b.maxX &&
                      pos.z + PLAYER_RADIUS > b.minZ && pos.z - PLAYER_RADIUS < b.maxZ;
         if (!inXZ) continue;
 
-        if (vy <= 0 && prevY >= b.maxY - 0.28 && ny <= b.maxY) {
-          ny = b.maxY; vy = 0; onGround = true;
+        if (vy <= 0 && prevY >= b.maxY - 0.32 && ny <= b.maxY) {
+          supportY = Math.max(supportY, b.maxY);
         } else if (vy > 0 && prevY + curH <= b.minY + 0.16 && ny + curH >= b.minY) {
           ny = b.minY - curH; vy = 0;
         }
       }
+
+      if (ny <= supportY) {
+        ny = supportY; vy = 0; onGround = true;
+      } else if (wasOnGround && vy <= 0 && !keys.Space && (prevY - supportY) > 0 && (prevY - supportY) <= 0.42) {
+        // Placage doux en descente sur les collines (zéro micro-rebond)
+        ny = supportY; vy = 0; onGround = true;
+      }
+
       pos.y = ny;
 
-      // Garde-fou ultime si jamais un glitch physique se produit
-      if (pos.y < -1.5 || Number.isNaN(pos.x) || Number.isNaN(pos.z)) {
-        pos.set(fallbackSpawn.x, 0.2, fallbackSpawn.z);
+      // Garde-fou ultime adapté aux dénivelés négatifs (Gorge Arnette / Bassin Métro)
+      if (pos.y < terrainY - 4.5 || Number.isNaN(pos.x) || Number.isNaN(pos.z)) {
+        pos.set(fallbackSpawn.x, getTerrainY(fallbackSpawn.x, fallbackSpawn.z) + 0.2, fallbackSpawn.z);
         vy = 0;
       }
 
@@ -2267,7 +2222,7 @@ export function mount(container, ctx) {
       syncMyPose(true);
     }
 
-    // --- NAVIGATION ANTI-BUG & ANTI-CHEAT PAR ZONES DÉBLOQUÉES ---
+    // --- NAVIGATION ZOMBIES SUR RELIEF ORGANIQUE ---
     function getOpenZones(unlockedDoors) {
       const open = new Set(["start"]);
       for (const [did, obj] of doorObjects.entries()) {
@@ -2291,7 +2246,10 @@ export function mount(container, ctx) {
       const steps = Math.min(12, Math.max(3, Math.ceil(dist / 0.85)));
       for (let i = 1; i < steps; i++) {
         const t = i / steps;
-        if (pointHitsWallXZ(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t, y, 0.34)) return true;
+        const sx = x1 + (x2 - x1) * t;
+        const sz = z1 + (z2 - z1) * t;
+        const sy = Math.max(y, getTerrainY(sx, sz));
+        if (pointHitsWallXZ(sx, sz, sy, 0.34)) return true;
       }
       return false;
     }
@@ -2302,8 +2260,8 @@ export function mount(container, ctx) {
         if (openZones && n.zone && !openZones.has(n.zone)) continue;
         const hDist = Math.hypot(n.x - x, n.z - z);
         const vDist = Math.abs(n.y - y);
-        const blocked = (vDist < 1.2 && segmentHitsWallXZ(x, z, n.x, n.z, Math.min(y, n.y))) ? 14.0 : 0;
-        const score = hDist + vDist * 6.5 + blocked;
+        const blocked = (vDist < 1.5 && segmentHitsWallXZ(x, z, n.x, n.z, Math.min(y, n.y))) ? 14.0 : 0;
+        const score = hDist + vDist * 5.8 + blocked;
         if (score < bestScore) { bestScore = score; best = n; }
       }
       return best || navNodes[0];
@@ -2352,7 +2310,7 @@ export function mount(container, ctx) {
         .filter(([pid]) => connected[pid] && (pid === ctx.myId ? myStatus === "alive" : pStates[pid]?.status === "alive"))
         .map(([pid]) => (pid === ctx.myId
           ? { id: pid, x: pos.x, y: pos.y, z: pos.z }
-          : { id: pid, x: pStates[pid].x, y: pStates[pid].y || 0, z: pStates[pid].z }));
+          : { id: pid, x: pStates[pid].x, y: pStates[pid].y ?? getTerrainY(pStates[pid].x, pStates[pid].z), z: pStates[pid].z }));
 
       const activePlayers = Object.entries(latestState.roster || {}).filter(([pid]) => connected[pid]);
       const anyAliveOrSoloReviving = activePlayers.some(([pid]) => {
@@ -2370,7 +2328,7 @@ export function mount(container, ctx) {
         if (!hostNextWaveAt) {
           hostNextWaveAt = nowPerf + 4000;
           ctx.updateData("", { nextWaveAt: nowDate + 4000 });
-          saveCurrentRecord(false); // Checkpoint auto à chaque manche terminée !
+          saveCurrentRecord(false);
         } else if (nowPerf >= hostNextWaveAt) {
           hostWave++;
           hostWaveSpawned = 0;
@@ -2442,24 +2400,24 @@ export function mount(container, ctx) {
           speed = Math.max(1.1, baseSpd * 0.38);
         }
 
+        const spX = barDef.spawnPos.x + (Math.random() - 0.5) * 1.4;
+        const spZ = barDef.spawnPos.z + (Math.random() - 0.5) * 1.4;
+        const spY = getTerrainY(spX, spZ);
         const zid = `z_${hostWave}_${hostWaveSpawned}`;
         hostZombies.set(zid, {
           id: zid, variant: hostWaveSpawned % 2, kind, barId: barDef.id,
           phase: "approach", climbT: 0, ripAccum: 0,
           fromNodeId: barDef.entryNodeId, toNodeId: null,
-          segStartX: barDef.innerPos.x, segStartY: 0, segStartZ: barDef.innerPos.z, segLen: 1,
-          x: barDef.spawnPos.x + (Math.random() - 0.5) * 1.4,
-          y: 0,
-          z: barDef.spawnPos.z + (Math.random() - 0.5) * 1.4,
+          segStartX: barDef.innerPos.x, segStartY: barDef.innerPos.y ?? spY, segStartZ: barDef.innerPos.z, segLen: 1,
+          x: spX, y: spY, z: spZ,
           yaw: 0, hp, maxHp: hp, speed, isBoss, slowUntil: 0, animState: "walk",
-          lastCheckAt: nowPerf, lastCheckX: barDef.spawnPos.x, lastCheckZ: barDef.spawnPos.z
+          lastCheckAt: nowPerf, lastCheckX: spX, lastCheckZ: spZ
         });
         hostWaveSpawned++;
         const rawDelay = Math.max(380, 1380 - hostWave * 55) * diffCfg.spawnDelayMult;
         hostNextSpawnAt = nowPerf + Math.max(250, rawDelay);
       }
 
-      // Liste des Singes à Cymbales actifs qui détournent la horde !
       const activeMonkeys = [];
       for (const gd of activeGadgets.values()) {
         if (gd.kind === "monkey" && nowDate < gd.expAt) activeMonkeys.push(gd);
@@ -2475,16 +2433,22 @@ export function mount(container, ctx) {
           const dz = barDef.outerPos.z - z.z;
           const dist = Math.hypot(dx, dz);
           z.yaw = Math.atan2(-dx, -dz);
-          z.animState = "walk"; z.y = 0;
-          if (dist <= 0.3) { z.x = barDef.outerPos.x; z.z = barDef.outerPos.z; z.phase = "rip"; z.ripAccum = 0; }
-          else { z.x += (dx / dist) * Math.min(dist, spd * dt); z.z += (dz / dist) * Math.min(dist, spd * dt); }
+          z.animState = "walk";
+          if (dist <= 0.3) {
+            z.x = barDef.outerPos.x; z.z = barDef.outerPos.z;
+            z.phase = "rip"; z.ripAccum = 0;
+          } else {
+            z.x += (dx / dist) * Math.min(dist, spd * dt);
+            z.z += (dz / dist) * Math.min(dist, spd * dt);
+          }
+          z.y = getTerrainY(z.x, z.z);
           continue;
         }
 
         if (z.phase === "rip" && barDef) {
           const planks = barricadeCounts[z.barId] ?? 5;
           z.yaw = Math.atan2(-(barDef.x - z.x), -(barDef.z - z.z));
-          z.y = 0;
+          z.y = getTerrainY(z.x, z.z);
           if (planks <= 0) { z.phase = "climb"; z.climbT = 0; z.animState = "climb"; }
           else {
             z.animState = "rip";
@@ -2507,30 +2471,32 @@ export function mount(container, ctx) {
           z.animState = "climb";
           z.x = barDef.outerPos.x + (barDef.innerPos.x - barDef.outerPos.x) * z.climbT;
           z.z = barDef.outerPos.z + (barDef.innerPos.z - barDef.outerPos.z) * z.climbT;
-          z.y = Math.sin(z.climbT * Math.PI) * 0.95;
+          const yOut = barDef.outerPos.y ?? getTerrainY(barDef.outerPos.x, barDef.outerPos.z);
+          const yIn = barDef.innerPos.y ?? getTerrainY(barDef.innerPos.x, barDef.innerPos.z);
+          z.y = yOut + (yIn - yOut) * z.climbT + Math.sin(z.climbT * Math.PI) * 0.95;
           z.yaw = Math.atan2(-(barDef.innerPos.x - barDef.outerPos.x), -(barDef.innerPos.z - barDef.outerPos.z));
           if (z.climbT >= 1) {
-            z.y = 0; z.phase = "walk"; z.animState = "walk";
+            z.y = getTerrainY(z.x, z.z);
+            z.phase = "walk"; z.animState = "walk";
             z.fromNodeId = barDef.entryNodeId; z.toNodeId = null;
             z.lastCheckAt = nowPerf; z.lastCheckX = z.x; z.lastCheckZ = z.z;
           }
           continue;
         }
 
-        // Priorité absolue au Singe à Cymbales proche (hors Boss) !
         let bestT = null, bestD = Infinity;
         if (!z.isBoss && activeMonkeys.length > 0) {
           for (const mk of activeMonkeys) {
             const pullRange = (mk.pap || 0) >= 3 ? 28 : 20;
             const d = Math.hypot(mk.x - z.x, mk.z - z.z);
-            if (d <= pullRange && d < bestD) { bestD = d; bestT = { x: mk.x, y: mk.y || 0, z: mk.z }; }
+            if (d <= pullRange && d < bestD) { bestD = d; bestT = { x: mk.x, y: mk.y ?? getTerrainY(mk.x, mk.z), z: mk.z }; }
           }
         }
         if (!bestT) {
           if (aliveTargets.length === 0) continue;
           bestT = aliveTargets[0]; bestD = Infinity;
           for (const t of aliveTargets) {
-            const d = Math.hypot(t.x - z.x, t.z - z.z) + Math.abs(t.y - z.y) * 2.0;
+            const d = Math.hypot(t.x - z.x, t.z - z.z) + Math.abs(t.y - z.y) * 1.8;
             if (d < bestD) { bestD = d; bestT = t; }
           }
         }
@@ -2561,36 +2527,37 @@ export function mount(container, ctx) {
           } else {
             const dx = toN.x - z.x, dz = toN.z - z.z;
             const distXZ = Math.hypot(dx, dz);
-            if (distXZ <= 0.28) {
-              z.x = toN.x; z.y = toN.y; z.z = toN.z;
+            if (distXZ <= 0.30) {
+              z.x = toN.x; z.z = toN.z;
+              z.y = toN.onTerrain ? getTerrainY(toN.x, toN.z) : toN.y;
               z.fromNodeId = toN.id; z.toNodeId = null; z.animState = "walk";
             } else {
               const step = Math.min(distXZ, spd * dt);
               z.x += (dx / distXZ) * step; z.z += (dz / distXZ) * step;
               z.yaw = Math.atan2(-dx, -dz); z.animState = "walk";
-              if (Math.abs(toN.y - z.segStartY) > 0.05) {
+              if (curNode?.onTerrain && toN.onTerrain) {
+                z.y = getTerrainY(z.x, z.z);
+              } else {
                 const remFrac = Math.max(0, Math.min(1, 1 - (distXZ - step) / Math.max(0.1, z.segLen)));
-                z.y = z.segStartY + (toN.y - z.segStartY) * remFrac;
-              } else z.y = toN.y;
+                const interpY = z.segStartY + (toN.y - z.segStartY) * remFrac;
+                z.y = Math.max(interpY, getTerrainY(z.x, z.z));
+              }
             }
           }
           continue;
         }
 
-        const onSameSlope = Boolean(curNode?.isStair && tgtNode && curNode.id === tgtNode.id && Math.abs(bestT.y - z.y) < 1.35);
-        const sameFloorClear = curNode && tgtNode &&
-          Math.abs(bestT.y - z.y) < 0.75 &&
-          (curNode.id === tgtNode.id || (Math.hypot(bestT.x - z.x, bestT.z - z.z) < 8.5 && curNode.zone === tgtNode.zone && Math.abs(curNode.y - tgtNode.y) < 0.3)) &&
+        const bothOnTerrain = Boolean(curNode?.onTerrain && tgtNode?.onTerrain && Math.abs(bestT.y - getTerrainY(bestT.x, bestT.z)) < 0.85);
+        const onSameSlope = Boolean(curNode?.isStair && tgtNode && curNode.id === tgtNode.id && Math.abs(bestT.y - z.y) < 1.5);
+        const sameZoneDirect = curNode && tgtNode && curNode.zone === tgtNode.zone &&
+          ((bothOnTerrain && Math.hypot(bestT.x - z.x, bestT.z - z.z) < 12.0) ||
+           (!bothOnTerrain && Math.abs(bestT.y - z.y) < 0.85 && (curNode.id === tgtNode.id || (Math.hypot(bestT.x - z.x, bestT.z - z.z) < 8.5 && Math.abs(curNode.y - tgtNode.y) < 0.35)))) &&
           !segmentHitsWallXZ(z.x, z.z, bestT.x, bestT.z, z.y);
 
-        if (sameFloorClear || onSameSlope) {
+        if (sameZoneDirect || onSameSlope) {
           const dx = bestT.x - z.x, dz = bestT.z - z.z;
           const distXZ = Math.hypot(dx, dz) || 0.001;
           z.yaw = Math.atan2(-dx, -dz); z.animState = "walk";
-          if (onSameSlope) {
-            const dy = bestT.y - z.y;
-            z.y += Math.sign(dy) * Math.min(Math.abs(dy), spd * 0.7 * dt);
-          } else z.y = curNode.y;
 
           const step = Math.min(distXZ, spd * dt);
           const vx = (dx / distXZ) * step, vz = (dz / distXZ) * step;
@@ -2605,19 +2572,29 @@ export function mount(container, ctx) {
           }
           z.x = Math.max(mapBounds.minX, Math.min(mapBounds.maxX, z.x));
           z.z = Math.max(mapBounds.minZ, Math.min(mapBounds.maxZ, z.z));
+
+          if (bothOnTerrain) {
+            z.y = getTerrainY(z.x, z.z);
+          } else if (onSameSlope) {
+            const dy = bestT.y - z.y;
+            z.y = Math.max(getTerrainY(z.x, z.z), z.y + Math.sign(dy) * Math.min(Math.abs(dy), spd * 0.7 * dt));
+          } else {
+            z.y = Math.max(curNode.y, getTerrainY(z.x, z.z));
+          }
+
           const freshNode = findNearestNavNode(z.x, z.y, z.z, openZones);
-          if (freshNode && Math.abs(freshNode.y - z.y) < 0.6) z.fromNodeId = freshNode.id;
+          if (freshNode && Math.abs(freshNode.y - z.y) < 1.1) z.fromNodeId = freshNode.id;
         } else if (curNode && tgtNode) {
           const nextN = getNextPathNode(curNode.id, tgtNode.id, unlockedDoors);
           if (nextN && nextN.id !== curNode.id) {
             const distToCur = Math.hypot(curNode.x - z.x, curNode.z - z.z);
-            const needsAlign = (Boolean(curNode.edgeClimb?.[nextN.id]) || Math.abs(nextN.y - curNode.y) > 0.2 || segmentHitsWallXZ(z.x, z.z, nextN.x, nextN.z, z.y)) && distToCur > 0.7;
+            const needsAlign = (Boolean(curNode.edgeClimb?.[nextN.id]) || (!curNode.onTerrain && Math.abs(nextN.y - curNode.y) > 0.25) || segmentHitsWallXZ(z.x, z.z, nextN.x, nextN.z, z.y)) && distToCur > 0.7;
             const chosen = needsAlign ? curNode : nextN;
             z.toNodeId = chosen.id; z.segStartX = z.x; z.segStartY = z.y; z.segStartZ = z.z;
             z.segLen = Math.max(0.2, Math.hypot(chosen.x - z.x, chosen.z - z.z));
           } else {
             const distToCur = Math.hypot(curNode.x - z.x, curNode.z - z.z);
-            if (distToCur > 0.6) {
+            if (distToCur > 0.65) {
               z.toNodeId = curNode.id; z.segStartX = z.x; z.segStartY = z.y; z.segStartZ = z.z; z.segLen = distToCur;
             } else {
               const dx = bestT.x - z.x, dz = bestT.z - z.z, d = Math.hypot(dx, dz) || 1;
@@ -2626,6 +2603,7 @@ export function mount(container, ctx) {
               const vz = ((dz / d) * 0.45 + (dx / d) * side * 0.85) * spd * dt;
               if (!pointHitsWallXZ(z.x + vx, z.z, z.y)) z.x += vx;
               if (!pointHitsWallXZ(z.x, z.z + vz, z.y)) z.z += vz;
+              if (curNode.onTerrain) z.y = getTerrainY(z.x, z.z);
               z.yaw = Math.atan2(-vx, -vz);
             }
           }
@@ -2636,7 +2614,8 @@ export function mount(container, ctx) {
           z.lastCheckAt = nowPerf; z.lastCheckX = z.x; z.lastCheckZ = z.z;
           if (moved < 0.30 && bestD > 2.0 && curNode) {
             const rescue = (tgtNode && getNextPathNode(curNode.id, tgtNode.id, unlockedDoors)) || curNode;
-            z.x = rescue.x; z.y = rescue.y; z.z = rescue.z;
+            z.x = rescue.x; z.z = rescue.z;
+            z.y = rescue.onTerrain ? getTerrainY(rescue.x, rescue.z) : rescue.y;
             z.fromNodeId = rescue.id; z.toNodeId = null;
           }
         }
@@ -2726,7 +2705,7 @@ export function mount(container, ctx) {
           perks = { revive: false, jugg: false, double: false, speed: false, stamina: false };
           weaponSlots = [makeWeaponSlot("m1911", 0)]; activeSlot = 0;
           const sp = playerSpawns?.[0] || fallbackSpawn;
-          pos.set(sp.x, sp.y, sp.z); myPoints = Math.max(myPoints, diffCfg.startPoints);
+          pos.set(sp.x, getTerrainY(sp.x, sp.z), sp.z); myPoints = Math.max(myPoints, diffCfg.startPoints);
           updateWeaponUI(); updateHpPerksUI(); syncMyPose(true); syncMyStats();
         }
       }
@@ -2745,7 +2724,7 @@ export function mount(container, ctx) {
         fx.powerup("nuke");
         triggerScreenFlash("nuke");
         triggerCamShake(0.065, 900);
-        const np = st.nukePos ? new THREE.Vector3(st.nukePos.x, st.nukePos.y || 0.5, st.nukePos.z) : pos.clone();
+        const np = st.nukePos ? new THREE.Vector3(st.nukePos.x, st.nukePos.y ?? getTerrainY(st.nukePos.x, st.nukePos.z), st.nukePos.z) : pos.clone();
         vfx.spawnNukeShockwave(np);
         const hasBoss = [...zombieMeshes.values()].some((zm) => zm.visible && zm.userData.isBoss);
         showToast(hasBoss ? "☢️ KABOOOOOM ! +400 PTS (Les Boss résistent !)" : "☢️ KABOOOOOM ! +400 PTS !", "#4ade80");
@@ -2772,7 +2751,7 @@ export function mount(container, ctx) {
         if (isOpen && !seenOpenedDoors.has(did)) {
           seenOpenedDoors.add(did);
           fx.doorOpen();
-          vfx.spawnSparkleBurst(new THREE.Vector3(obj.def.x, 1.0, obj.def.z), 0xfacc15, 22);
+          vfx.spawnSparkleBurst(new THREE.Vector3(obj.def.x, (obj.def.y ?? 0) + 1.0, obj.def.z), 0xfacc15, 22);
           showToast(`🔓 ${obj.def.name} ouvert !`, "#22c55e");
         }
         obj.mesh.visible = !isOpen;
@@ -2786,7 +2765,6 @@ export function mount(container, ctx) {
         obj.setPlanks(count);
       }
 
-      // Synchronisation gadgets tactiques (Singes, Mines, Tourelles, Napalm, Orbital)
       syncGadgetVisuals(st.gadgets);
 
       const pStates = st.playersState || {};
@@ -2797,13 +2775,14 @@ export function mount(container, ctx) {
         const show = Boolean(connected[pid] && ps && ps.status !== "dead");
         if (!show) { if (remoteMeshes.has(pid)) remoteMeshes.get(pid).visible = false; return; }
         let rm = remoteMeshes.get(pid);
+        const py = ps.y ?? getTerrainY(ps.x, ps.z);
         if (!rm) {
           rm = createRemotePlayerMesh(info);
-          rm.position.set(ps.x, ps.y || 0, ps.z);
+          rm.position.set(ps.x, py, ps.z);
           scene.add(rm); remoteMeshes.set(pid, rm);
         }
         rm.visible = true;
-        rm.userData.targetPos.set(ps.x, (ps.y || 0) + (ps.status === "down" ? -0.65 : 0), ps.z);
+        rm.userData.targetPos.set(ps.x, py + (ps.status === "down" ? -0.65 : 0), ps.z);
         rm.userData.targetYaw = ps.yaw || 0;
         rm.userData.status = ps.status;
         rm.userData.helpTag.visible = ps.status === "down";
@@ -2854,15 +2833,16 @@ export function mount(container, ctx) {
           let zm = zombieMeshes.get(zid);
           const kind = z.k === "s" ? "sprinter" : (z.k === "l" ? "slow" : "normal");
           const isB = Boolean(z.b || z.isBoss);
+          const zy = z.y ?? getTerrainY(z.x, z.z);
           if (!zm) {
             zm = createStyledZombieMesh({
               isBoss: isB, mapId: mapCfg.zombieTheme || "bunker", variant: z.v || 0, kind
             });
-            zm.position.set(z.x, z.y || 0, z.z);
+            zm.position.set(z.x, zy, z.z);
             scene.add(zm); zombieMeshes.set(zid, zm);
           }
           zm.visible = true;
-          zm.userData.targetPos.set(z.x, z.y || 0, z.z);
+          zm.userData.targetPos.set(z.x, zy, z.z);
           zm.userData.targetYaw = z.yaw || 0;
           zm.userData.state = z.st || "walk";
           zm.userData.frozen = Boolean(z.f || z.frozen);
@@ -2900,8 +2880,9 @@ export function mount(container, ctx) {
         if (Date.now() > (d.exp || 0)) continue;
         if (!dropMeshes.has(did)) {
           const meta = DROP_META[d.type] || DROP_META.maxammo;
+          const dy = typeof d.y === "number" ? d.y : getTerrainY(d.x, d.z);
           const g = new THREE.Group();
-          g.position.set(d.x, (d.y || 0) + 0.85, d.z);
+          g.position.set(d.x, dy + 0.85, d.z);
           const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: meta.hex }));
           const sp = createLabelSprite(meta.label, meta.color);
           sp.position.y = 1.0;
@@ -2911,7 +2892,6 @@ export function mount(container, ctx) {
         }
       }
 
-      // RÉCEPTION DES TIRS ALLIÉS : VRAIS PROJECTILES & FX DE CHAQUE ARME + SON SPATIALISÉ BOOSTÉ
       Object.values(st.tracers || {}).forEach((t) => {
         if (seenTracers.has(t.id) || t.fromId === ctx.myId) return;
         seenTracers.add(t.id);
@@ -3006,7 +2986,6 @@ export function mount(container, ctx) {
       }
     }
 
-    // --- OUVERTURE GRAPHIQUE ARSENAL EN PAUSE ---
     function toggleInGameArsenal(forceShow = null) {
       const wantShow = forceShow !== null ? forceShow : ovArsenal.classList.contains("hidden");
       if (wantShow && document.pointerLockElement) {
@@ -3131,7 +3110,6 @@ export function mount(container, ctx) {
 
       animatedProps.forEach((fn) => fn(dt));
 
-      // Animation des gadgets 3D posés (Singes, Mines, Flaques de feu)
       for (const [gid, gm] of gadgetMeshes.entries()) {
         const gd = activeGadgets.get(gid);
         if (!gd) continue;
@@ -3141,7 +3119,7 @@ export function mount(container, ctx) {
         } else if (gd.kind === "mine" && gm.userData?.animPart) {
           gm.userData.animPart.visible = Math.sin(now * 0.015) > 0;
         } else if (gd.kind === "firezone" && Math.random() < dt * 7) {
-          vfx.spawnFirePoolTick(new THREE.Vector3(gd.x, gd.y || 0, gd.z), (gd.splash || 4.8) * 0.75, gd.pap || 0);
+          vfx.spawnFirePoolTick(new THREE.Vector3(gd.x, gd.y ?? getTerrainY(gd.x, gd.z), gd.z), (gd.splash || 4.8) * 0.75, gd.pap || 0);
         }
       }
 
@@ -3223,7 +3201,7 @@ export function mount(container, ctx) {
         curEye += (tgtEye - curEye) * Math.min(1, dt * 16);
         camera.position.set(pos.x, pos.y + curEye, pos.z);
       } else {
-        camera.position.set(pos.x, 9.5, pos.z);
+        camera.position.set(pos.x, Math.max(12.0, getTerrainY(pos.x, pos.z) + 9.5), pos.z);
       }
 
       kickPitch = Math.max(0, kickPitch - dt * 0.24);
@@ -3326,7 +3304,7 @@ export function mount(container, ctx) {
 
       for (const [did, dm] of dropMeshes.entries()) {
         dm.userData.orb.rotation.y += dt * 2.5;
-        if (myStatus === "alive" && Math.hypot(pos.x - dm.position.x, pos.z - dm.position.z) <= 1.75 && Math.abs(pos.y - (dm.position.y - 0.85)) < 1.8) {
+        if (myStatus === "alive" && Math.hypot(pos.x - dm.position.x, pos.z - dm.position.z) <= 1.75 && Math.abs(pos.y - (dm.position.y - 0.85)) < 2.0) {
           const d = dm.userData.drop;
           const dropPt = dm.position.clone();
           scene.remove(dm); dropMeshes.delete(did);
@@ -3354,7 +3332,7 @@ export function mount(container, ctx) {
         }
       }
 
-      hostTickGadgets(nowDate, dt);
+      hostTickGadgets(nowDate);
       hostTickZombies(now, dt);
 
       if (!matchEnded && now >= nextZombieGroanAt && zombieMeshes.size > 0) {
@@ -3387,7 +3365,7 @@ export function mount(container, ctx) {
 
         if (myStatus === "alive" && now - lastZombieBiteAt > diffCfg.biteCd) {
           const reach = zm.userData.isBoss ? 2.1 : 1.45;
-          if (Math.hypot(zm.position.x - pos.x, zm.position.z - pos.z) <= reach && Math.abs(zm.position.y - pos.y) < 1.55) {
+          if (Math.hypot(zm.position.x - pos.x, zm.position.z - pos.z) <= reach && Math.abs(zm.position.y - pos.y) < 1.65) {
             lastZombieBiteAt = now;
             const sp = computeSpatialParams(zm.position);
             chaosAudio.playZombieGroan(sp.dist, sp.pan, zm.userData.kind, Boolean(zm.userData.isBoss));
@@ -3426,7 +3404,7 @@ export function mount(container, ctx) {
     engine = {
       onStateUpdate: handleStateUpdate,
       destroy() {
-        saveCurrentRecord(true); // Sauvegarde auto si on quitte le jeu sans mourir !
+        saveCurrentRecord(true);
         cancelAnimationFrame(rafId);
         if (document.pointerLockElement === renderer.domElement) { try { document.exitPointerLock(); } catch {} }
         document.removeEventListener("pointerlockchange", onLockChange);
@@ -3475,7 +3453,7 @@ export function mount(container, ctx) {
           <div class="zm-keys">
             <span class="zm-key"><strong>${WEAPONS.length} armes</strong> 3D + Tactiques</span>
             <span class="zm-key"><strong>✨ PaP I / II / III</strong> Mutations</span>
-            <span class="zm-key"><strong>🩸 Gore DOOM</strong> & Audio Coop 3D</span>
+            <span class="zm-key"><strong>🏔️ Relief 3D</strong> Organique & Météo</span>
             <span class="zm-key"><strong>💾 Record</strong> Auto-sauvé</span>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
