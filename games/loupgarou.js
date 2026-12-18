@@ -10,10 +10,12 @@ let activeCleanup = null;
 // ---------------- RÉGLAGES ----------------
 const SPEED = {
   walk: 8, sprint: 11.6, sprintDur: 10, recWalk: 15, recIdle: 8, crouch: 4, swim: 7, ladder: 5.2,
-  wWalk: 8.4, wSprint: 14, wSprintDur: 4, wWindDur: 5, wWindSpeed: 6, wRec: 8, chargeSpeed: 6
+  wWalk: 10, wSprint: 28, wSprintDur: 4, wWindDur: 5, wWindSpeed: 6, wRec: 8, chargeSpeed: 6
 };
 const ATTACK = { quickDmg: 25, quickRange: 2.5, quickHalfAngle: Math.PI / 4, quickVert: Math.PI / 6, quickCd: 0.8, chargeTime: 1, chargedDmg: 75, chargedLen: 3, chargedRadius: 0.35 };
-const VOICE = { radius: 10, cryRadius: 30 };
+const VOICE = { radius: 35, cryRadius: 100, wolfRatio: Math.pow(2, -8 / 12) };
+const DOOR = { w: 1.2, h: 2.4, bw: 2.6, bh: 3.6 };
+const WHEAT_H = 1.7;
 const DUR = {
   normal: { dawn: 3, vote: 90, hang: 6, day: 420, dusk: 3, transform: 3, night: 240 },
   short: { dawn: 3, vote: 30, hang: 5, day: 60, dusk: 3, transform: 3, night: 45 }
@@ -81,12 +83,14 @@ function makeWorldData() {
   const forest = (x, z) => {
     const h = terrainH(x, z), u = x / F, v = z / F;
     if (Math.abs(x - riverX(z)) < 12 || inPlace(x, z) || inFields(x, z) || onRoad(x, z)) return false;
-    if (nearBuild(x, z, 5) || Math.hypot(x + 140, z - 50) < 16) return false;
+    if (nearBuild(x, z, 5) || Math.hypot(x + 140, z - 50) < 16 || inWheat(x, z, 4)) return false;
     if (x > ROCK.x0 - 3 && x < ROCK.x1 + 3 && z > ROCK.z0 - 3 && z < ROCK.z1 + 3) return false;
     if (Math.hypot(x - PEAK.x, z - PEAK.z) < PEAK.r && h > 2) return h < 26 && rnd() < 0.3;
     if (u < -40 || (v < -72 && u < 28) || (v > 54 && u < 30)) return rnd() < 0.85;
     return false;
   };
+  const WHEAT = [132, 145, 158, 171, 184].map((zc) => ({ x0: 140, x1: 222, z0: zc - 3, z1: zc + 3 }));
+  const inWheat = (x, z, m = 0) => WHEAT.some((r) => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m);
   const TREES = [];
   for (let gx = -HALF + 3; gx < HALF - 2; gx += 6) for (let gz = -HALF + 3; gz < HALF - 2; gz += 6) {
     const x = gx + (rnd() - 0.5) * 4.5, z = gz + (rnd() - 0.5) * 4.5;
@@ -100,7 +104,7 @@ function makeWorldData() {
     const t = clamp(h / 20);
     return [96 - t * 20, 140 - t * 30, 74 - t * 10];
   }
-  return { riverX, PEAK, ROCK, terrainH, BUILD, CLOCHER, MIRADORS, BRIDGES, LANTERNS, TREES, groundColor, MILL: BUILD.find((b) => b.n === "Moulin") };
+  return { WHEAT, riverX, PEAK, ROCK, terrainH, BUILD, CLOCHER, MIRADORS, BRIDGES, LANTERNS, TREES, groundColor, MILL: BUILD.find((b) => b.n === "Moulin") };
 }
 
 // petite fusion de géométries (pas d'import map sur le site)
@@ -114,6 +118,19 @@ function mergeGeos(list) {
   const out = new THREE.BufferGeometry();
   out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  return out;
+}
+
+function mergeGeosUV(list) {
+  const pos = [], nor = [], uv = [];
+  for (const g0 of list) {
+    const g = g0.index ? g0.toNonIndexed() : g0;
+    pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); uv.push(...g.attributes.uv.array);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   return out;
 }
 
@@ -153,6 +170,8 @@ export function mount(container, ctx) {
   const esc = ctx.esc || ((s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])));
   const disposers = [];
   const on = (t, ev, fn, opt) => { t.addEventListener(ev, fn, opt); disposers.push(() => t.removeEventListener(ev, fn, opt)); };
+  const settings = (() => { try { return { vol: 1.5, sens: 1, ...JSON.parse(localStorage.getItem("lg_settings") || "{}") }; } catch { return { vol: 1.5, sens: 1 }; } })();
+  const saveSettings = () => { try { localStorage.setItem("lg_settings", JSON.stringify(settings)); } catch {} };
 
   container.innerHTML = `
   <style>
@@ -200,6 +219,12 @@ export function mount(container, ctx) {
     .lg-vote { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }
     .lg-vote button { text-align: left; }
     .lg-vote small { color: #f0b545; margin-left: 6px; }
+    .lg-sec { border-top: 1px solid rgba(255,255,255,.12); margin-top: 12px; padding-top: 10px; }
+    .lg-sec h3 { margin: 0 0 6px; font-size: .95rem; }
+    .lg-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+    .lg-grid .lg-btn { min-height: 34px; padding: 0 10px; font-size: .85rem; }
+    .lg-slider { display: flex; gap: 10px; align-items: center; margin: 6px 0; font-size: .88rem; }
+    .lg-slider input { flex: 1; }
   </style>
   <div class="lg-shell" id="lg-shell">
     <canvas class="lg-gl" id="lg-gl"></canvas>
@@ -218,10 +243,11 @@ export function mount(container, ctx) {
       <div class="lg-right" id="lg-right"></div>
       <div class="lg-cross"></div>
       <div class="lg-charge" id="lg-charge"><b></b></div>
-      <div class="lg-keys" id="lg-keys">ZQSD · Maj sprint · Espace saut · C accroupi · V crier · B voter · clic pour jouer</div>
+      <div class="lg-keys" id="lg-keys">ZQSD · Maj sprint · Espace saut · C accroupi · E porte · V crier · B voter · M menu</div>
     </div>
     <button class="lg-btn lg-fs" id="lg-fsbtn">Plein écran</button>
     <div class="lg-ov" id="lg-ov"><div class="lg-card" id="lg-card"></div></div>
+    <div class="lg-ov" id="lg-menu" style="z-index:6"><div class="lg-card" id="lg-mcard" style="width:min(640px,100%)"></div></div>
   </div>`;
   const $ = (id) => container.querySelector("#" + id);
   const shell = $("lg-shell"), gl = $("lg-gl"), ov = $("lg-ov"), card = $("lg-card");
@@ -298,19 +324,54 @@ export function mount(container, ctx) {
     const sh = new THREE.Shape([new THREE.Vector2(-short / 2 - 0.4, 0), new THREE.Vector2(short / 2 + 0.4, 0), new THREE.Vector2(0, h)]);
     return new THREE.ExtrudeGeometry(sh, { depth: long + 0.8, bevelEnabled: false }).translate(0, 0, -(long + 0.8) / 2);
   };
-  for (const b of W.BUILD) {
-    const base = terrainH(b.x, b.z), wall = b.n === "Église" ? 0xa9a2b0 : b.n === "Grange" ? 0x8a5a3a : 0xbdb3a0;
-    box(b.w, b.e + 3, b.d, wall, b.x, base + (b.e - 3) / 2, b.z, true);
-    blockers.push({ x0: b.x - b.w / 2, x1: b.x + b.w / 2, z0: b.z - b.d / 2, z1: b.z + b.d / 2 });
-    const along = b.d >= b.w, r = new THREE.Mesh(roofGeo(along ? b.w : b.d, along ? b.d : b.w, b.r - b.e), M(0x7a4632));
-    r.position.set(b.x, base + b.e, b.z); if (!along) r.rotation.y = Math.PI / 2; r.castShadow = true; scene.add(r);
-    const dw = b.big ? 2.5 : 1, dh = b.big ? 3.5 : 2.2;
-    const f = { s: [0, 1], n: [0, -1], e: [1, 0], w: [-1, 0] }[b.door];
-    const fx = b.x + f[0] * (b.w / 2 + 0.05), fz = b.z + f[1] * (b.d / 2 + 0.05);
-    box(f[0] ? 0.1 : dw, dh, f[0] ? dw : 0.1, 0x2a1d14, fx, base + dh / 2, fz);
-    const off = f[0] ? b.d / 2 - 2 : b.w / 2 - 2;
-    for (const s of [-1, 1]) for (const y of b.e >= 6 ? [1.7, 4.5] : [1.6]) box(f[0] ? 0.1 : 1, 1, f[0] ? 1 : 0.1, 0x3c5566, fx + (f[0] ? 0 : s * off), base + y, fz + (f[0] ? s * off : 0));
+  const roofMat = new THREE.MeshLambertMaterial({ color: 0x7a4632, flatShading: true, side: THREE.DoubleSide });
+  roofMat.userData.base = new THREE.Color(0x7a4632); envMats.push(roofMat);
+  const doors = []; // { pivot, solid, open, cx, cz, ang }
+  const T = 0.3; // épaisseur des murs
+  function wallBox(x0, x1, y0, y1, z0, z1, col) {
+    const w = x1 - x0, h = y1 - y0, d = z1 - z0;
+    if (w <= 0.01 || h <= 0.01 || d <= 0.01) return;
+    box(w, h, d, col, x0 + w / 2, y0 + h / 2, z0 + d / 2, true);
+    blockers.push({ x0, x1, z0, z1 });
   }
+  W.BUILD.forEach((b) => {
+    const base = terrainH(b.x, b.z), wall = b.n === "Église" ? 0xa9a2b0 : b.n === "Grange" ? 0x8a5a3a : 0xbdb3a0;
+    const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2, yb = base - 2, yt = base + b.e;
+    const dw = b.big ? DOOR.bw : DOOR.w, dh = b.big ? DOOR.bh : DOOR.h;
+    // sol intérieur
+    box(b.w - 0.1, 0.3, b.d - 0.1, 0x5a4a3a, b.x, base - 0.1, b.z, true);
+    // 4 murs, ouverture côté porte
+    const sides = { n: [x0, x1, z0, z0 + T], s: [x0, x1, z1 - T, z1], w: [x0, x0 + T, z0, z1], e: [x1 - T, x1, z0, z1] };
+    for (const [k, [a0, a1, c0, c1]] of Object.entries(sides)) {
+      if (k !== b.door) { wallBox(a0, a1, yb, yt, c0, c1, wall); continue; }
+      if (k === "n" || k === "s") {
+        wallBox(a0, b.x - dw / 2, yb, yt, c0, c1, wall); wallBox(b.x + dw / 2, a1, yb, yt, c0, c1, wall);
+        wallBox(b.x - dw / 2, b.x + dw / 2, base + dh, yt, c0, c1, wall);
+      } else {
+        wallBox(a0, a1, yb, yt, c0, b.z - dw / 2, wall); wallBox(a0, a1, yb, yt, b.z + dw / 2, c1, wall);
+        wallBox(a0, a1, base + dh, yt, b.z - dw / 2, b.z + dw / 2, wall);
+      }
+    }
+    // toit (visible de l'intérieur)
+    const along = b.d >= b.w, r = new THREE.Mesh(roofGeo(along ? b.w : b.d, along ? b.d : b.w, b.r - b.e), roofMat);
+    r.position.set(b.x, yt, b.z); if (!along) r.rotation.y = Math.PI / 2; r.castShadow = true; scene.add(r);
+    // porte qui pivote (touche E)
+    const f = { s: [0, 1], n: [0, -1], e: [1, 0], w: [-1, 0] }[b.door];
+    const cx = b.x + f[0] * (b.w / 2 - T / 2), cz = b.z + f[1] * (b.d / 2 - T / 2);
+    const alongX = !f[0]; // porte dans un mur orienté selon x
+    const hx = alongX ? cx - dw / 2 : cx, hz = alongX ? cz : cz - dw / 2;
+    const pivot = new THREE.Group(); pivot.position.set(hx, base, hz); scene.add(pivot);
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(alongX ? dw : 0.08, dh, alongX ? 0.08 : dw), M(0x4a3020));
+    panel.position.set(alongX ? dw / 2 : 0, dh / 2, alongX ? 0 : dw / 2); panel.castShadow = true; pivot.add(panel);
+    const solid = { x0: cx - (alongX ? dw / 2 : 0.06), x1: cx + (alongX ? dw / 2 : 0.06), y0: base, y1: base + dh, z0: cz - (alongX ? 0.06 : dw / 2), z1: cz + (alongX ? 0.06 : dw / 2), off: false };
+    solids.push(solid); blockers.push(solid);
+    // ouverture vers l'intérieur
+    doors.push({ pivot, solid, open: false, cx, cz, ang: 0, target: 0, openAng: alongX ? f[1] * Math.PI / 2 : -f[0] * Math.PI / 2 });
+    // fenêtres décoratives
+    const fx = b.x + f[0] * (b.w / 2 + 0.05), fz = b.z + f[1] * (b.d / 2 + 0.05);
+    const off = f[0] ? b.d / 2 - 2 : b.w / 2 - 2;
+    for (const sgn of [-1, 1]) for (const y of b.e >= 6 ? [1.7, 4.5] : [1.6]) box(f[0] ? 0.1 : 1, 1, f[0] ? 1 : 0.1, 0x3c5566, fx + (f[0] ? 0 : sgn * off), base + y, fz + (f[0] ? sgn * off : 0));
+  });
   {
     const c = W.CLOCHER, base = terrainH(c.x, c.z);
     box(c.s, c.h + 2, c.s, 0x9b93a3, c.x, base + c.h / 2 - 1, c.z, true);
@@ -339,7 +400,7 @@ export function mount(container, ctx) {
   }
   { const wh = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 0.8, 10), M(0x6b4f33)); wh.rotation.z = Math.PI / 2; wh.position.set(W.MILL.x - 4.6, 0.6, W.MILL.z); scene.add(wh); }
   box(4, 3.2, 1, 0x1a1816, 140, terrainH(140, -120) + 1.5, -120.2);
-  { const w = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.9, 10), M(0x8a8478)); w.position.set(5, 0.45, 5); scene.add(w); addSolid(3.9, 6.1, 0, 0.9, 3.9, 6.1); }
+  { const w = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.9, 10), M(0x8a8478)); w.position.set(9, 0.45, 9); scene.add(w); addSolid(7.9, 10.1, 0, 0.9, 7.9, 10.1); }
   // potence (les pendus y sont déposés)
   box(0.3, 4, 0.3, 0x4a3426, -6, 2, -12, true); box(0.3, 4, 0.3, 0x4a3426, 6, 2, -12, true); box(12.3, 0.3, 0.3, 0x4a3426, 0, 4, -12);
   // lanternes de la place
@@ -365,6 +426,29 @@ export function mount(container, ctx) {
       m.compose(p, q, s); it.setMatrixAt(i, m); ic.setMatrixAt(i, m);
     });
     scene.add(it, ic);
+  }
+  // champs de blé : touffes en plans croisés, découpées (on voit un peu au travers)
+  {
+    const cv = document.createElement("canvas"); cv.width = 64; cv.height = 128;
+    const g = cv.getContext("2d");
+    for (let i = 0; i < 26; i++) {
+      const x = 2 + Math.random() * 60, top = 6 + Math.random() * 22;
+      g.strokeStyle = `hsl(${42 + Math.random() * 10},${55 + Math.random() * 15}%,${45 + Math.random() * 15}%)`;
+      g.lineWidth = 1.6 + Math.random() * 1.4; g.beginPath(); g.moveTo(x, 128); g.lineTo(x + (Math.random() - 0.5) * 6, top); g.stroke();
+      g.fillStyle = "hsl(44,70%,58%)"; g.beginPath(); g.ellipse(x + (Math.random() - 0.5) * 4, top + 6, 2.6, 8, 0, 0, 7); g.fill();
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    const wm = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, color: 0xffffff });
+    wm.userData.base = new THREE.Color(0xffffff); envMats.push(wm);
+    const pl = (a) => new THREE.PlaneGeometry(1.1, WHEAT_H).translate(0, WHEAT_H / 2, 0).rotateY(a);
+    const tuft = mergeGeosUV([pl(0), pl(Math.PI / 3), pl((2 * Math.PI) / 3)]);
+    const pts = [];
+    let sd = 77; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    for (const r of W.WHEAT) for (let x = r.x0; x < r.x1; x += 0.55) for (let z = r.z0; z < r.z1; z += 0.55) pts.push([x + (rr() - 0.5) * 0.45, z + (rr() - 0.5) * 0.45, rr()]);
+    const im = new THREE.InstancedMesh(tuft, wm, pts.length);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    pts.forEach(([x, z, k], i) => { p.set(x, terrainH(x, z), z); q.setFromAxisAngle(up, k * 6.28); sc.set(1, 0.9 + k * 0.2, 1); im.setMatrixAt(i, m.compose(p, q, sc)); });
+    im.castShadow = false; scene.add(im);
   }
   const TGRID = new Map();
   W.TREES.forEach((t) => { const k = Math.floor(t.x / 8) + "," + Math.floor(t.z / 8); if (!TGRID.has(k)) TGRID.set(k, []); TGRID.get(k).push(t); });
@@ -458,6 +542,7 @@ export function mount(container, ctx) {
   let votesData = {};      // votes
   const others = new Map(); // id -> { group, vil, wolf, corpse, snaps:[], phase }
   const keys = {};
+  let testFly = false, testStam = false, menuOpen = false;
   let locked = false, cry = false, charging = 0, lastQuick = 0, lastPhase = null, lastSend = 0, voteOpen = false, voteDismissed = false;
 
   const players = () => ctx.getPlayers() || {};
@@ -480,13 +565,13 @@ export function mount(container, ctx) {
   // ---------------- PHYSIQUE ----------------
   function groundAt(x, z, feet) {
     let g = terrainH(x, z);
-    for (const s of solids) if (x > s.x0 - 0.2 && x < s.x1 + 0.2 && z > s.z0 - 0.2 && z < s.z1 + 0.2 && s.y1 <= feet + 0.45 && s.y1 > g) g = s.y1;
+    for (const s of solids) if (!s.off && x > s.x0 - 0.2 && x < s.x1 + 0.2 && z > s.z0 - 0.2 && z < s.z1 + 0.2 && s.y1 <= feet + 0.45 && s.y1 > g) g = s.y1;
     return g;
   }
   function collide() {
-    const r = 0.35, feet = P.y, head = P.y + (P.crouch ? 1.2 : 1.75);
+    const r = 0.35, feet = P.y, head = P.y + (P.crouch ? 1.2 : amWolfForm() ? 2.3 : 1.75);
     for (const s of solids) {
-      if (s.y1 <= feet + 0.45 || s.y0 >= head) continue;
+      if (s.off || s.y1 <= feet + 0.45 || s.y0 >= head) continue;
       const cx = clamp(P.x, s.x0, s.x1), cz = clamp(P.z, s.z0, s.z1), dx = P.x - cx, dz = P.z - cz, d = Math.hypot(dx, dz);
       if (d < r) {
         if (d > 1e-4) { P.x = cx + (dx / d) * r; P.z = cz + (dz / d) * r; }
@@ -520,11 +605,11 @@ export function mount(container, ctx) {
     }
   }
   function teleport(x, z) { P.x = x; P.z = z; P.y = Math.max(groundAt(x, z, 999), WATER - 1.3); P.vy = 0; P.ground = true; P.apex = P.y; P.climb = false; }
-  function spawnSpot() {
+  function spawnSpot(rad = 8) {
     const ids = Object.keys(roster()).sort();
     const i = Math.max(0, ids.indexOf(me)), n = Math.max(1, ids.length);
     const a = (i / n) * Math.PI * 2;
-    return [Math.sin(a) * 8, Math.cos(a) * 8, a];
+    return [Math.sin(a) * rad, Math.cos(a) * rad, a];
   }
 
   function step(dt) {
@@ -535,9 +620,9 @@ export function mount(container, ctx) {
     const sinY = Math.sin(P.yaw), cosY = Math.cos(P.yaw);
     let mx = -sinY * fwd + cosY * str, mz = -cosY * fwd - sinY * str;
     const ml = Math.hypot(mx, mz); if (ml) { mx /= ml; mz /= ml; }
-    const frozen = t < P.frozenUntil || (st && ["dawn", "dusk"].includes(st.phase) && inGame());
+    const frozen = (t < P.frozenUntil || (st && ["dawn", "dusk", "vote"].includes(st.phase) && inGame())) && !testFly;
 
-    if (ghost) { // fantôme : vol libre, traverse les murs
+    if (ghost || testFly) { // fantôme ou vol libre du mode test : traverse les murs
       const sp = keys.ShiftLeft || keys.ShiftRight ? 22 : 11;
       P.x = clamp(P.x + mx * sp * dt, -HALF, HALF); P.z = clamp(P.z + mz * sp * dt, -HALF, HALF);
       P.y = clamp(P.y + ((keys.Space ? 1 : 0) - (keys.KeyC ? 1 : 0)) * sp * dt, terrainH(P.x, P.z) - 1, 120);
@@ -572,6 +657,7 @@ export function mount(container, ctx) {
       if (wantSprint && P.st > 0) { speed = SPEED.sprint; P.st = Math.max(0, P.st - dt / SPEED.sprintDur); }
       else { speed = SPEED.walk; P.st = clamp(P.st + dt / (moving ? SPEED.recWalk : SPEED.recIdle)); }
     }
+    if (testStam) { P.st = 1; P.wind = 0; }
     if (P.climb) { /* déjà géré */ }
     else if (swim) {
       P.hv.set(mx * speed, mz * speed); P.y += (WATER - 1.3 - P.y) * Math.min(1, dt * 6); P.vy = 0; P.ground = false; P.apex = P.y;
@@ -657,7 +743,7 @@ export function mount(container, ctx) {
   async function ensureAudio() {
     if (actx) { if (actx.state === "suspended") actx.resume().catch(() => {}); return; }
     actx = new (window.AudioContext || window.webkitAudioContext)();
-    master = actx.createGain(); master.connect(actx.destination);
+    master = actx.createGain(); master.gain.value = settings.vol; master.connect(actx.destination);
     try {
       const url = URL.createObjectURL(new Blob([PITCH_WORKLET], { type: "application/javascript" }));
       await actx.audioWorklet.addModule(url); workletOk = true;
@@ -765,6 +851,7 @@ export function mount(container, ctx) {
   }
   function wallBetween(ax, az, bx, bz) {
     for (const b of blockers) {
+      if (b.off) continue;
       let t0 = 0, t1 = 1; const dx = bx - ax, dz = bz - az; let ok = true;
       for (const [p, d, lo, hi] of [[ax, dx, b.x0, b.x1], [az, dz, b.z0, b.z1]]) {
         if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) { ok = false; break; } }
@@ -788,13 +875,14 @@ export function mount(container, ctx) {
       if (!c) gain = 0;
       else if (theyDead && !iAmDead) gain = 0;
       else if (iAmDead) gain = 0.85;
+      else if (st && ['vote', 'hang'].includes(st.phase) && inGame()) gain = 1;
       else {
         const dist = Math.hypot(c.x - P.x, (c.y - P.y) * 0.5, c.z - P.z), Rr = c.cry ? VOICE.cryRadius : VOICE.radius;
         gain = dist > Rr ? 0 : dist < 2 ? 1 : 1 - 0.5 * ((dist - 2) / (Rr - 2));
         if (dist > Rr - 1.5 && dist <= Rr) gain *= (Rr - dist) / 1.5;
         if (gain > 0 && wallBetween(P.x, P.z, c.x, c.z)) { gain *= 0.5; lp = 800; }
       }
-      if (wolfForm(id)) ratio = 0.5;
+      if (wolfForm(id)) ratio = VOICE.wolfRatio;
       p.g.gain.setTargetAtTime(gain, tt, 0.05);
       p.lp.frequency.setTargetAtTime(lp, tt, 0.05);
       if (workletOk && p.ps.parameters) p.ps.parameters.get("ratio").setValueAtTime(ratio, tt);
@@ -926,6 +1014,7 @@ export function mount(container, ctx) {
   }
   function checkWin() {
     if (!ctx.isHost() || !st || !st.roles || !running()) return false;
+    if (st.test && !checkWin.force) return false;
     const ids = Object.keys(st.roster || {});
     const aliveW = ids.filter((id) => st.roles[id] === "w" && !isDead(id)).length;
     const aliveV = ids.filter((id) => st.roles[id] !== "w" && !isDead(id)).length;
@@ -949,8 +1038,8 @@ export function mount(container, ctx) {
     ids.forEach((id) => { roles[id] = "v"; rosterO[id] = { name: pl[id].name || "?", color: pl[id].color || "#c8463a" }; });
     shuffled.slice(0, Math.max(1, Math.min(nW, ids.length - 1))).forEach((id) => (roles[id] = "w"));
     ctx.updateData("", {
-      state: { phase: "dawn", phaseEnd: now() + DUR.normal.dawn * 1000, day: 1, roles, roster: rosterO, short: !!short, matchId: "lg_" + Date.now(), winner: null, hanged: null },
-      votes: null, dead: null, hits: null
+      state: { phase: "dawn", phaseEnd: now() + DUR.normal.dawn * 1000, day: 1, roles, roster: rosterO, short: !!short, test: !!short, matchId: "lg_" + Date.now(), winner: null, hanged: null },
+      votes: null, dead: null, hits: null, doors: null
     });
   }
 
@@ -964,11 +1053,11 @@ export function mount(container, ctx) {
       <div class="lg-row" style="font-size:.85rem;color:#aab4c4">Seuil : la barre doit dépasser le trait jaune quand tu chuchotes, pas quand tu respires.
       <input type="range" id="lg-th" min="0.002" max="0.1" step="0.001" value="${threshold}" style="width:180px"></div>`;
   }
-  function bindMic() {
-    const b = card.querySelector("#lg-mic");
-    if (b) b.onclick = async () => { await enableMic(); renderOverlay(true); };
-    const th = card.querySelector("#lg-th");
-    if (th) th.oninput = (e) => { threshold = +e.target.value; try { localStorage.setItem("lg_mic_th", threshold); } catch {} const m = card.querySelector("#lg-thm"); if (m) m.style.left = Math.min(100, threshold * 1000) + "%"; };
+  function bindMic(root = card) {
+    const b = root.querySelector("#lg-mic");
+    if (b) b.onclick = async () => { await enableMic(); renderOverlay(true); if (menuOpen) renderMenu(); };
+    const th = root.querySelector("#lg-th");
+    if (th) th.oninput = (e) => { threshold = +e.target.value; try { localStorage.setItem("lg_mic_th", threshold); } catch {} container.querySelectorAll("#lg-thm").forEach((m) => (m.style.left = Math.min(100, threshold * 1000) + "%")); };
   }
   let ovKey = "";
   function renderOverlay(force) {
@@ -985,7 +1074,7 @@ export function mount(container, ctx) {
         ${micBlock()}
         ${ctx.isHost() ? `<div class="lg-row">Loups :
             <select id="lg-nw" class="lg-btn">${[1, 2, 3].map((n) => `<option ${n === nW ? "selected" : ""}>${n}</option>`).join("")}</select>
-            <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lg-short"> Durées courtes (test)</label></div>
+            <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lg-short"> Mode test (créatif, durées courtes)</label></div>
           <div class="lg-row"><button class="lg-btn main" id="lg-start">Lancer la partie</button>
           ${ids.length < 3 ? '<span style="color:#f0b545;font-size:.85rem">Prévu pour 5 à 10 joueurs, mais tu peux tester à 2.</span>' : ""}</div>`
           : `<p>En attente de l'hôte…</p>`}`;
@@ -1023,14 +1112,14 @@ export function mount(container, ctx) {
   function renderHud(dt) {
     const phase = st && st.phase;
     const lv = updateGate(dt);
-    const lvl = card.querySelector("#lg-lvl"); if (lvl) lvl.style.width = Math.min(100, lv * 1000) + "%";
+    container.querySelectorAll("#lg-lvl").forEach((el) => (el.style.width = Math.min(100, lv * 1000) + "%"));
     $("lg-micT").firstChild.textContent = micTrack ? (cry ? "cri" : "ouvert") : "coupé";
     $("lg-micdot").style.background = micTrack ? (gateOpen ? "#46c46a" : "#555") : "#a33";
     if (!inGame()) { $("lg-top").textContent = "Loup-Garou — salon"; $("lg-role").textContent = "En attente"; }
     else {
       const rem = Math.max(0, Math.ceil((st.phaseEnd - now()) / 1000));
       const mm = Math.floor(rem / 60), sss = String(rem % 60).padStart(2, "0");
-      $("lg-top").textContent = phase === "end" ? "Fin de partie" : `Jour ${st.day} · ${PHASE_LABEL[phase] || phase} · ${mm}:${sss}`;
+      $("lg-top").textContent = phase === "end" ? "Fin de partie" : `Jour ${st.day} · ${PHASE_LABEL[phase] || phase} · ${rem > 99999 ? "∞" : mm + ":" + sss}`;
       const r = myRole();
       $("lg-role").innerHTML = isDead(me) ? "👻 Fantôme" : r === "w" ? '<span style="color:#ff6b5a">🐺 Loup-garou</span>' : "🏡 Villageois";
     }
@@ -1043,7 +1132,91 @@ export function mount(container, ctx) {
     const ch = $("lg-charge"); ch.style.display = charging > 0 ? "block" : "none"; ch.firstChild.style.width = Math.min(100, (charging / ATTACK.chargeTime) * 100) + "%";
     $("lg-keys").textContent = isDead(me) && inGame() ? "Fantôme : ZQSD voler · Espace monter · C descendre · Maj plus vite" :
       amWolfForm() ? "Loup : clic gauche balayage · clic droit maintenu 1 s coup chargé · Maj sprint court" :
-      "ZQSD · Maj sprint · Espace saut · C accroupi · V crier · B voter · clic pour jouer";
+      "ZQSD · Maj sprint · Espace saut · C accroupi · E porte · V crier · B voter · M menu";
+  }
+
+  // ---------------- PORTES ----------------
+  function toggleDoor() {
+    if (amGhost()) return;
+    let best = null, bd = 2.8;
+    doors.forEach((d, i) => { const dd = Math.hypot(d.cx - P.x, d.cz - P.z); if (dd < bd) { bd = dd; best = i; } });
+    if (best === null) return;
+    ctx.setData(`doors/${best}`, doors[best].open ? null : 1);
+  }
+
+  // ---------------- MENU ET MODE TEST ----------------
+  const menu = $("lg-menu"), mcard = $("lg-mcard");
+  const TP_SPOTS = [["Place", 0, 6], ["Champs de blé", 180, 150], ["Grange", 176, 125], ["Moulin", W.MILL.x + 8, W.MILL.z], ["Rocher du guet", -170, -176], ["Clocher", 0, -112], ["Forêt", -150, 20], ["Sommet", W.PEAK.x, W.PEAK.z]];
+  function openMenu() { menuOpen = true; if (document.pointerLockElement) document.exitPointerLock?.(); renderMenu(); menu.classList.add("on"); }
+  function closeMenu() { menuOpen = false; menu.classList.remove("on"); }
+  function renderMenu() {
+    const test = st && st.test && inGame();
+    const host = ctx.isHost();
+    let h = `<h2>Menu</h2>
+      <div class="lg-row"><button class="lg-btn main" data-m="resume">Reprendre</button><button class="lg-btn" data-m="fs">Plein écran</button></div>
+      <div class="lg-sec"><h3>Son et commandes</h3>
+        <div class="lg-slider">Volume des voix <input type="range" min="0" max="3" step="0.05" value="${settings.vol}" data-s="vol"><span>${Math.round(settings.vol * 100)} %</span></div>
+        <div class="lg-slider">Sensibilité souris <input type="range" min="0.3" max="3" step="0.05" value="${settings.sens}" data-s="sens"><span>${settings.sens.toFixed(2)}</span></div>
+        ${micBlock()}
+      </div>
+      <div class="lg-sec"><h3>Partie</h3><div class="lg-grid">
+        ${host && inGame() ? '<button class="lg-btn" data-m="endgame">Terminer la partie (retour au salon)</button>' : ""}
+        ${host ? '<button class="lg-btn" data-m="site">Retour aux jeux du site</button>' : ""}
+        ${!host && inGame() && !isDead(me) ? '<button class="lg-btn" data-m="abandon">Abandonner (devenir fantôme)</button>' : ""}
+      </div>${!host ? '<p style="margin-top:8px">Pour quitter complètement, utilise la barre du salon en haut du site.</p>' : ""}</div>`;
+    if (test) {
+      const ph = ["dawn", "vote", "hang", "day", "dusk", "transform", "night"];
+      h += `<div class="lg-sec"><h3>Mode test (créatif)</h3>
+        <div class="lg-slider" style="color:#aab4c4">Phase actuelle : ${PHASE_LABEL[st.phase] || st.phase}, jour ${st.day}</div>
+        <div class="lg-grid">${ph.map((k) => `<button class="lg-btn ${st.phase === k ? "on" : ""}" data-ph="${k}">${PHASE_LABEL[k]}</button>`).join("")}</div>
+        <div class="lg-grid" style="margin-top:6px">
+          <button class="lg-btn" data-m="end0">Finir la phase</button><button class="lg-btn" data-m="plus60">+60 s</button><button class="lg-btn" data-m="pause">Chrono infini</button><button class="lg-btn" data-m="day1">Jour +1</button>
+        </div>
+        <div class="lg-grid" style="margin-top:6px">
+          <button class="lg-btn ${myRole() === "w" ? "on" : ""}" data-m="rolew">Être loup</button><button class="lg-btn ${myRole() !== "w" ? "on" : ""}" data-m="rolev">Être villageois</button>
+          <button class="lg-btn" data-m="heal">Soigner</button><button class="lg-btn" data-m="die">Mourir</button><button class="lg-btn" data-m="revive">Ressusciter</button><button class="lg-btn" data-m="reviveall">Ressusciter tout le monde</button>
+          <button class="lg-btn" data-m="win">Vérifier la victoire</button>
+        </div>
+        <div class="lg-grid" style="margin-top:6px">
+          <button class="lg-btn ${testFly ? "on" : ""}" data-m="fly">Vol libre</button><button class="lg-btn ${testStam ? "on" : ""}" data-m="stam">Endurance infinie</button>
+          <button class="lg-btn" data-m="doors">Ouvrir toutes les portes</button><button class="lg-btn" data-m="doorsc">Fermer toutes les portes</button>
+        </div>
+        <div class="lg-grid" style="margin-top:6px">${TP_SPOTS.map((t, i) => `<button class="lg-btn" data-tp="${i}">${t[0]}</button>`).join("")}</div>
+      </div>`;
+    }
+    mcard.innerHTML = h;
+    bindMic(mcard);
+    mcard.querySelectorAll("[data-s]").forEach((el) => (el.oninput = (e) => {
+      const k = el.dataset.s; settings[k] = +e.target.value; saveSettings();
+      el.nextElementSibling.textContent = k === "vol" ? Math.round(settings.vol * 100) + " %" : settings.sens.toFixed(2);
+      if (k === "vol" && master) master.gain.value = settings.vol;
+    }));
+    const D = () => durs();
+    const act = {
+      resume: () => closeMenu(),
+      fs: () => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); else shell.requestFullscreen?.().catch(() => {}); },
+      endgame: () => { ctx.updateData("", { state: { phase: "lobby" }, votes: null, dead: null, hits: null, doors: null }); closeMenu(); },
+      site: () => ctx.backToLobby?.(),
+      abandon: () => { ctx.setData(`dead/${me}`, { by: "abandon", x: P.x, y: P.y, z: P.z, day: st.day }); closeMenu(); },
+      end0: () => ctx.updateData("state", { phaseEnd: now() }),
+      plus60: () => ctx.updateData("state", { phaseEnd: Math.max(now(), st.phaseEnd) + 60000 }),
+      pause: () => ctx.updateData("state", { phaseEnd: now() + 1e9 }),
+      day1: () => ctx.updateData("state", { day: (st.day || 1) + 1 }),
+      rolew: () => ctx.updateData("state/roles", { [me]: "w" }),
+      rolev: () => ctx.updateData("state/roles", { [me]: "v" }),
+      heal: () => { P.hp = 100; },
+      die: () => ctx.setData(`dead/${me}`, { by: "test", x: P.x, y: P.y, z: P.z, day: st.day }),
+      revive: () => { ctx.removeData(`dead/${me}`); P.hp = 100; teleport(P.x, P.z); },
+      reviveall: () => { ctx.removeData("dead"); P.hp = 100; },
+      win: () => { checkWin.force = true; checkWin(); checkWin.force = false; },
+      fly: () => { testFly = !testFly; if (!testFly) teleport(P.x, P.z); },
+      stam: () => { testStam = !testStam; },
+      doors: () => { const o = {}; doors.forEach((d, i) => (o[i] = 1)); ctx.setData("doors", o); },
+      doorsc: () => ctx.removeData("doors")
+    };
+    mcard.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => { act[b.dataset.m]?.(); if (menuOpen) setTimeout(renderMenu, 150); }));
+    mcard.querySelectorAll("[data-ph]").forEach((b) => (b.onclick = () => { const k = b.dataset.ph; ctx.updateData("state", { phase: k, phaseEnd: now() + D()[k] * 1000 }); setTimeout(renderMenu, 200); }));
+    mcard.querySelectorAll("[data-tp]").forEach((b) => (b.onclick = () => { const t = TP_SPOTS[+b.dataset.tp]; teleport(t[1], t[2]); closeMenu(); }));
   }
 
   // ---------------- ÉVÉNEMENTS DE PHASE ----------------
@@ -1057,7 +1230,10 @@ export function mount(container, ctx) {
       } else toast("Le jour se lève. Tout le monde revient sur la place.");
       voteDismissed = false;
     }
-    if (cur === "vote") { voteOpen = true; voteDismissed = false; }
+    if (cur === "vote") {
+      voteOpen = true; voteDismissed = false;
+      if (!isDead(me)) { const [x, z, a] = spawnSpot(6); teleport(x, z); P.yaw = a; P.pitch = -0.05; }
+    }
     if (cur === "hang" && st.hanged) toast(st.hanged.id ? `${esc(nameOf(st.hanged.id))} est pendu : c'était ${st.hanged.camp === "w" ? "un loup-garou" : "un villageois"}.` : "Égalité : personne n'est pendu.", 6000);
     if (cur === "day") voteOpen = false;
     if (cur === "dusk") toast("Le soleil se couche…");
@@ -1071,6 +1247,8 @@ export function mount(container, ctx) {
     if (e.target && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
     keys[e.code] = true;
     if (e.code === "KeyV") cry = true;
+    if (e.code === "KeyE") toggleDoor();
+    if (e.code === "KeyM") { menuOpen ? closeMenu() : openMenu(); }
     if (e.code === "KeyB" && st && st.phase === "vote" && !isDead(me)) { voteOpen = !voteOpen; renderOverlay(true); }
     if (locked && ["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab"].includes(e.code)) e.preventDefault();
   });
@@ -1080,7 +1258,10 @@ export function mount(container, ctx) {
     await ensureAudio();
     if (!locked) { try { const p = gl.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch {} }
   });
-  on(document, "pointerlockchange", () => { locked = document.pointerLockElement === gl; });
+  on(document, "pointerlockchange", () => {
+    locked = document.pointerLockElement === gl;
+    if (!locked && !menuOpen && !ov.classList.contains("on") && shell.isConnected) openMenu();
+  });
   let dragLook = null;
   on(gl, "pointerdown", (e) => {
     if (!locked) { dragLook = [e.clientX, e.clientY]; return; }
@@ -1097,7 +1278,7 @@ export function mount(container, ctx) {
     if (locked) { dx = e.movementX; dy = e.movementY; }
     else if (dragLook) { dx = e.clientX - dragLook[0]; dy = e.clientY - dragLook[1]; dragLook = [e.clientX, e.clientY]; }
     else return;
-    P.yaw -= dx * 0.0024; P.pitch = clamp(P.pitch - dy * 0.0024, -1.5, 1.5);
+    P.yaw -= dx * 0.0024 * settings.sens; P.pitch = clamp(P.pitch - dy * 0.0024 * settings.sens, -1.5, 1.5);
   });
 
   // ---------------- RÉSEAU ----------------
@@ -1115,6 +1296,9 @@ export function mount(container, ctx) {
     deadData = v || {};
     for (const id of Object.keys(deadData)) if (!before[id] && st && st.phase !== "hang" && deadData[id].by !== "vote" && id !== me) { /* mort silencieuse la nuit */ }
     if (ctx.isHost()) checkWin();
+  });
+  ctx.listenData("doors", (v) => {
+    doors.forEach((d, i) => { d.open = !!(v && v[i]); d.solid.off = d.open; d.target = d.open ? d.openAng : 0; });
   });
   ctx.listenData("votes", (v) => { votesData = v || {}; renderOverlay(); });
   const seenHits = new Set(), seenRtc = new Set();
@@ -1157,6 +1341,7 @@ export function mount(container, ctx) {
     step(dt);
     if (inGame() || !st || st.phase === "lobby") sendPos();
     if ((hostT += dt) > 0.25) { hostT = 0; nextPhase(); }
+    for (const d of doors) { d.ang += (d.target - d.ang) * Math.min(1, dt * 8); d.pivot.rotation.y = d.ang; }
     applyLook();
     renderOthers(dt);
     updateVoices();
@@ -1172,7 +1357,7 @@ export function mount(container, ctx) {
   }
   raf = requestAnimationFrame(loop);
   renderOverlay(true);
-  if (ctx.debug) window.__lg = { P, peers, others, quickAttack, chargedAttack, teleport, get st() { return st; }, get dead() { return deadData; }, get actx() { return actx; } };
+  if (ctx.debug) window.__lg = { P, peers, others, doors, openMenu, toggleDoor, get settings() { return settings; }, quickAttack, chargedAttack, teleport, get st() { return st; }, get dead() { return deadData; }, get actx() { return actx; } };
   on(card, "click", () => { ensureAudio(); });
 
   activeCleanup = () => {
