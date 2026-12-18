@@ -152,7 +152,7 @@ const GAMES_CATALOG = [
     title: "Loup-Garou",
     icon: "🐺",
     desc: "Village, Loups, Voyante & Sorcière : mensonges en vocal et votes sous tension.",
-    ready: false,
+    ready: true,
     scoreMeta: { unit: "victoires", mode: "high" }
   },
   {
