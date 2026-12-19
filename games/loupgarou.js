@@ -1,5 +1,5 @@
 // =========================================================
-// LOUP-GAROU 3D — version 0.6 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
+// LOUP-GAROU 3D — version 0.7 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
 // Monde ouvert à la première personne, vocal de proximité, cycle jour/nuit, vote.
 // Règles de référence : document « Loup-garou — règles de référence ».
 // =========================================================
@@ -10,10 +10,10 @@ let activeCleanup = null;
 // ---------------- RÉGLAGES ----------------
 const SPEED = { // marche à 6 m/s : on traverse le plateau en diagonale en 2 minutes environ
   walk: 6, sprint: 8.7, sprintDur: 10, recWalk: 15, recIdle: 8, crouch: 3, swim: 5.25, ladder: 5.2,
-  wWalk: 7.5, wSprint: 21, wSprintDur: 4, wWindDur: 5, wWindSpeed: 4.5, wRec: 8, chargeSpeed: 4.5
+  wWalk: 7.5, wSprint: 15.75, wSprintDur: 3, wWindDur: 5, wWindSpeed: 4.5, wRec: 8, chargeSpeed: 4.5
 };
 const ATTACK = { quickDmg: 25, quickRange: 2.5, quickHalfAngle: Math.PI / 4, quickVert: Math.PI / 6, quickCd: 0.8, chargeTime: 1, chargedDmg: 75, chargedLen: 3, chargedRadius: 0.35 };
-const VOICE = { radius: 35, cryRadius: 100, wolfRatio: Math.pow(2, -8 / 12) };
+const VOICE = { radius: 35, cryRadius: 100, wolfRatio: Math.pow(2, -5 / 12) };
 const DOOR = { w: 1.2, h: 2.4, bw: 2.6, bh: 3.6 };
 const WHEAT_H = 1.7;
 const DUR = {
@@ -445,6 +445,7 @@ export function mount(container, ctx) {
     .lg-vote { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; }
     .lg-vote button { text-align: left; }
     .lg-vote small { color: #f0b545; margin-left: 6px; }
+    .lg-hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(200,0,0,0) 55%, rgba(200,10,10,.55) 100%); }
     .lg-inv { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; font-size: .82rem; }
     .lg-inv .s { background: rgba(8,11,18,.72); border: 1px solid rgba(255,255,255,.16); border-radius: 8px; padding: 4px 9px; color: #dfe6f0; white-space: nowrap; }
     .lg-inv .s.on { border-color: #f0b545; background: rgba(60,45,10,.8); }
@@ -481,6 +482,7 @@ export function mount(container, ctx) {
       <div class="lg-right" id="lg-right"></div>
       <div class="lg-cross"></div>
       <div class="lg-charge" id="lg-charge"><b></b></div>
+      <div class="lg-hurt" id="lg-hurt"></div>
       <div class="lg-prompt" id="lg-prompt"></div>
       <div class="lg-inv" id="lg-inv"></div>
       <div class="lg-cat" id="lg-cat"></div>
@@ -1416,17 +1418,17 @@ export function mount(container, ctx) {
     }
     P.x = clamp(P.x, BX0, BX1); P.z = clamp(P.z, BZ0, BZ1);
   }
-  const fallDmg = (h) => (h <= 2.4 ? 0 : Math.min(50, Math.round(((h - 2.4) / 7.6) * 50)));
+  // plus de dégâts de chute : au-delà de 4 m, tout le monde (loups compris) est ralenti à 75 % pendant 3 s
   function land(fall, inWater) {
     if (fall < 0.3) return;
-    const immune = amWolfForm() || (st && st.roles && st.roles[me] === "w") || !inGame();
-    const dmg = immune || inWater ? 0 : fallDmg(fall);
-    $("lg-fall").textContent = `${fall.toFixed(1).replace(".", ",")} m → ${dmg} PV`;
-    if (dmg) hurt(dmg, "chute");
+    const slow = fall >= 4 && !inWater && inGame() && !isDead(me);
+    $("lg-fall").textContent = `${fall.toFixed(1).replace(".", ",")} m${slow ? " → ralenti 3 s" : ""}`;
+    if (slow) { fxL.fallSlow = tnow() + 3; hurtFlash(); }
   }
   function hurt(dmg, by) {
     if (!inGame() || isDead(me)) return;
     P.hp = Math.max(0, P.hp - dmg);
+    if (dmg > 0) { hurtFlash(); snd.douleur(); }
     if (P.hp <= 0) {
       ctx.setData(`dead/${me}`, { by, x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), day: st.day || 1 });
       toast(by === "chute" ? "Tu es mort de ta chute." : "Tu as été dévoré.", 5000);
@@ -1471,13 +1473,13 @@ export function mount(container, ctx) {
       if (!(a > -0.15 && a < 1.1 && b < 0.6 && P.y >= L.y0 - 0.3 && P.y < L.y1 + 0.05)) continue;
       const toward = mx * -L.nx + mz * -L.nz;
       if (ml && toward > 0.3 && P.y < L.y1) { // on monte
-        P.climb = true; P.y += SPEED.ladder * dt; P.vy = 0; P.ground = false; P.apex = P.y; P.hv.set(0, 0);
+        P.climb = true; P.y += SPEED.ladder * speedMul() * dt; P.vy = 0; P.ground = false; P.apex = P.y; P.hv.set(0, 0);
         if (P.y >= L.y1 - 0.05) { P.x = L.x - L.nx * L.inset; P.z = L.z - L.nz * L.inset; P.y = L.y1 + 0.02; P.ground = true; }
         break;
       }
       if (!P.ground && P.vy <= 0 && P.y > L.y0 + 1.2) { // accroché à l'échelle : C ou reculer pour descendre
         P.climb = true; P.vy = 0; P.apex = P.y; P.hv.set(0, 0);
-        if (keys.KeyC || toward < -0.3) P.y -= SPEED.ladder * dt;
+        if (keys.KeyC || toward < -0.3) P.y -= SPEED.ladder * speedMul() * dt;
         const gl = groundAt(P.x, P.z, P.y);
         if (P.y <= gl + 0.02) { P.y = gl; P.ground = true; P.climb = false; }
         break;
@@ -1567,7 +1569,7 @@ export function mount(container, ctx) {
   function quickAttack() {
     const t = performance.now() / 1000;
     if (!canAttack() || t - lastQuick < ATTACK.quickCd) return;
-    lastQuick = t;
+    lastQuick = t; myClaw();
     const e = eyePos(), dir = aimDir();
     let hit = 0;
     for (const v of targetsVisible()) {
@@ -1581,6 +1583,7 @@ export function mount(container, ctx) {
   }
   function chargedAttack() {
     if (!canAttack()) return;
+    myClaw();
     const e = eyePos(), dir = aimDir();
     let best = null;
     for (const v of targetsVisible()) {
@@ -1610,6 +1613,7 @@ export function mount(container, ctx) {
       await actx.audioWorklet.addModule(url); workletOk = true;
     } catch (e) { workletOk = false; }
     for (const [id, p] of peers) if (p.stream && !p.src) attachRemote(id, p.stream);
+    sndPreload();
   }
   async function enableMic() {
     await ensureAudio();
@@ -1811,12 +1815,14 @@ export function mount(container, ctx) {
       o.group.visible = (showLiving && !(o.cur && (o.cur.f & 1))) || showGhost;
       { const f = (o.cur && o.cur.f) || 0, gs = f & 2 ? 2.1 : 1; o.group.scale.set(gs * (f & 4 ? 1.45 : 1), gs, gs * (f & 4 ? 1.45 : 1)); }
       o.group.position.set(o.cur.x, o.cur.y, o.cur.z); o.group.rotation.y = o.cur.yaw + Math.PI;
-      const wf = wolfForm(id) || (hallucinating() && !dead);
+      const showVil = transAnim(o, id);
+      const wf = (wolfForm(id) && !showVil) || (hallucinating() && !dead);
       o.vil.visible = !wf; o.wolf.visible = wf;
       o.vil.scale.y = o.cur.c ? 0.72 : 1;
       otherFootsteps(o, id, sp, dt);
       const model = wf ? o.wolf : o.vil;
       animate(model, o.phase, clamp(sp / 8, 0, 1));
+      otherAtk(o, id); otherGun(o, id);
       const ghostLook = showGhost;
       for (const m of [...o.vil.userData.mats, ...o.wolf.userData.mats]) {
         m.transparent = ghostLook; m.opacity = ghostLook ? 0.35 : 1;
@@ -1825,7 +1831,7 @@ export function mount(container, ctx) {
       }
       // cadavre visible des vivants
       const dd = deadData && deadData[id];
-      o.corpse.visible = !!dd && inGame();
+      o.corpse.visible = !!dd && inGame() && !(st.phase === "hang" && st.hanged && st.hanged.id === id);
       if (dd) {
         if (dd.by === "vote") { const i = Object.keys(deadData).filter((k) => deadData[k].by === "vote").indexOf(id); o.corpse.position.set(-4.5 + i * 1.5, terrainH(0, -14) + 1.15, -14.6); }
         else o.corpse.position.set(dd.x, terrainH(dd.x, dd.z) > WATER ? groundAt(dd.x, dd.z, dd.y + 1) + 0.15 : WATER + 0.1, dd.z);
@@ -1842,7 +1848,8 @@ export function mount(container, ctx) {
     const wolfV = amWolfForm();
     const mineV = inMineAt(P.x, P.z, P.y) && !amGhost() && !MINE.nearMouth(P.x, P.y, P.z, 16); // au fond de la mine (pas près d'une sortie)
     torch.position.set(P.x, P.y + 1.7, P.z);
-    const key = (night ? "n" : "d") + (wolfV ? "w" : "") + (mineV ? "m" : "");
+    const dark = darkOn();
+    const key = (night ? "n" : "d") + (wolfV ? "w" : "") + (mineV ? "m" : "") + (dark ? "b" : "");
     if (key === lookKey) return; lookKey = key;
     for (const m of envMats) {
       if (wolfV) { const c = m.userData.base, l = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; m.color.setRGB(l, l, l); }
@@ -1865,6 +1872,7 @@ export function mount(container, ctx) {
       hemi.intensity = wolfV ? 0.5 : 0.12; sun.intensity = 0;
     }
     torch.intensity = mineV ? 22 : 0;
+    if (dark) { scene.fog.near = 0.5; scene.fog.far = 9; hemi.intensity = 0.08; sun.intensity = 0.05; } // nuit noire des loups
   }
 
   // ---------------- SOLEIL, LUNE ET HEURE DU JOUR (calés sur les phases) ----------------
@@ -1911,6 +1919,7 @@ export function mount(container, ctx) {
   const STEP_F = { grass: 850, gravel: 2300, wood: 420, stone: 1500, water: 620 };
   function stepSound(x, y, z, kind, vol, self, wolf) {
     if (!actx || !master || actx.state !== "running") return;
+    if (sndGet("pas_" + kind)) { play("pas_" + kind, { pos: self ? null : [x, y, z], maxD: wolf ? 42 : 28, vol: Math.min(1, vol * 2.5), rate: wolf ? 0.8 : 0.95 + Math.random() * 0.1 }); return; }
     if (!noiseBuf) { noiseBuf = actx.createBuffer(1, Math.floor(actx.sampleRate * 0.3), actx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2.5); }
     const t = actx.currentTime, src = actx.createBufferSource(); src.buffer = noiseBuf; src.playbackRate.value = 0.8 + Math.random() * 0.4;
     const f = actx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = STEP_F[kind] * (wolf ? 0.55 : 1) * (0.9 + Math.random() * 0.2); f.Q.value = kind === "wood" ? 2.5 : 0.8;
@@ -1942,7 +1951,7 @@ export function mount(container, ctx) {
     if (myStepAcc > stride) { myStepAcc = 0; stepSound(0, 0, 0, surfaceAt(P.x, P.y, P.z), P.crouch ? 0.05 : wolf ? 0.32 : sp > SPEED.walk + 0.5 ? 0.24 : 0.16, true, wolf); }
   }
   function otherFootsteps(o, id, sp, dt) {
-    if (!o.cur || !o.group.visible || (inGame() && isDead(id))) return;
+    if (!o.cur || (inGame() && isDead(id))) return; // invisible : on l'entend quand même marcher
     const vy = o.prevY == null ? 0 : Math.abs(o.cur.y - o.prevY) / Math.max(dt, 1e-3); o.prevY = o.cur.y;
     if (sp < 0.5 || vy > 4 || o.cur.c) return; // accroupi : pas de bruit de pas
     const wolf = wolfForm(id), crouch = !!o.cur.c, stride = crouch ? 0.95 : wolf ? 2.4 : sp > SPEED.walk + 0.5 ? 2.1 : 1.6;
@@ -1977,7 +1986,7 @@ export function mount(container, ctx) {
     if (st.test && !force) return; // mode test : la phase dure tant que l'hôte ne la change pas
     if (now() < st.phaseEnd && !force) return;
     const d = durs(), p = st.phase;
-    const go = (phase, extra = {}) => ctx.updateData("state", { phase, phaseEnd: st.test ? now() + 1e9 : now() + d[phase] * 1000, ...extra });
+    const go = (phase, extra = {}) => ctx.updateData("state", { phase, phaseStart: now(), phaseEnd: st.test ? now() + 1e9 : now() + d[phase] * 1000, ...extra });
     if (p === "dawn") {
       if (checkWin()) return;
       go(st.day > 1 ? "vote" : "day");
@@ -2024,8 +2033,8 @@ export function mount(container, ctx) {
     ids.forEach((id) => { roles[id] = "v"; rosterO[id] = { name: pl[id].name || "?", color: pl[id].color || "#c8463a" }; });
     shuffled.slice(0, Math.max(1, Math.min(nW, ids.length - 1))).forEach((id) => (roles[id] = "w"));
     ctx.updateData("", {
-      state: { phase: short ? "day" : "dawn", phaseEnd: short ? now() + 1e9 : now() + DUR.normal.dawn * 1000, day: 1, roles, roster: rosterO, short: !!short, test: !!short, matchId: "lg_" + Date.now(), winner: null, hanged: null, loot: { seed: Math.floor(Math.random() * 2e9), n: ids.length } },
-      votes: null, dead: null, hits: null, doors: null, it: null, q: null, sr: null, traps: null, known: null, fx: null
+      state: { phase: short ? "day" : "dawn", phaseStart: now(), phaseEnd: short ? now() + 1e9 : now() + DUR.normal.dawn * 1000, day: 1, roles, roster: rosterO, short: !!short, test: !!short, matchId: "lg_" + Date.now(), winner: null, hanged: null, loot: { seed: Math.floor(Math.random() * 2e9), n: ids.length } },
+      votes: null, dead: null, hits: null, doors: null, it: null, q: null, sr: null, traps: null, known: null, fx: null, wp: null
     });
   }
 
@@ -2090,7 +2099,7 @@ export function mount(container, ctx) {
     const sb = card.querySelector("#lg-start");
     if (sb) sb.onclick = async () => { await ensureAudio(); startGame(+card.querySelector("#lg-nw").value, card.querySelector("#lg-short").checked); };
     const ag = card.querySelector("#lg-again");
-    if (ag) ag.onclick = () => ctx.updateData("", { state: { phase: "lobby" }, votes: null, dead: null, hits: null, it: null, q: null, sr: null, traps: null, known: null, fx: null });
+    if (ag) ag.onclick = () => ctx.updateData("", { state: { phase: "lobby" }, votes: null, dead: null, hits: null, it: null, q: null, sr: null, traps: null, known: null, fx: null, wp: null });
     card.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => ctx.setData(`votes/${me}`, b.dataset.v)));
     const vc = card.querySelector("#lg-vclose");
     if (vc) vc.onclick = () => { voteOpen = false; voteDismissed = true; renderOverlay(true); };
@@ -2118,7 +2127,7 @@ export function mount(container, ctx) {
     $("lg-right").innerHTML = ids.map((id) => `<div class="${inGame() && isDead(id) ? "dead" : ""}"><i style="background:${esc(colorOf(id))}"></i>${esc(nameOf(id))}${id === me ? " (toi)" : ""}</div>`).join("");
     const ch = $("lg-charge"); ch.style.display = charging > 0 ? "block" : "none"; ch.firstChild.style.width = Math.min(100, (charging / ATTACK.chargeTime) * 100) + "%";
     $("lg-keys").textContent = isDead(me) && inGame() ? "Fantôme : ZQSD voler · Espace monter · C descendre · Maj plus vite" :
-      amWolfForm() ? "Loup : clic gauche balayage · clic droit maintenu 1 s coup chargé · Maj sprint court" :
+      amWolfForm() ? "Loup : clic gauche griffe · clic droit maintenu 1 s coup chargé · Maj sprint court · H hurler · A odeurs · R nuit noire" :
       "ZQSD · Maj sprint · Espace saut · C accroupi · E interagir · G lâcher · F boire · 1 2 3 objets · Tab potions · V crier · B voter · M menu";
   }
 
@@ -2174,6 +2183,10 @@ export function mount(container, ctx) {
           <button class="lg-btn" data-m="giveall">Me donner pièges, feuilles et une potion de chaque</button><button class="lg-btn" data-m="giveres">Me donner une ressource</button><button class="lg-btn" data-m="qfill">Quête la plus proche : +190</button>
           ${loot ? QIDS.map((q) => `<button class="lg-btn" data-qtp="${q}">→ ${QDEF[q].name}</button>`).join("") : ""}
         </div>
+        <div class="lg-sec"><h3>Emplacements des objets de quête</h3><p style="margin:0 0 6px;color:#aab4c4;font-size:.85rem">Place-toi à l'endroit voulu, puis note l'emplacement pour l'objet. Envoie-moi la liste ci-dessous quand c'est fini.</p>
+          <div class="lg-grid">${QIDS.map((q) => `<button class="lg-btn" data-qn="${q}">Noter ici : ${QDEF[q].name} (${(qspawnRead()[q] || []).length})</button>`).join("")}</div>
+          <div class="lg-grid" style="margin-top:6px">${QIDS.map((q) => `<button class="lg-btn" data-qu="${q}">Annuler le dernier : ${QDEF[q].name}</button>`).join("")}</div>
+          <textarea readonly style="width:100%;height:70px;margin-top:6px;background:#0b0f18;color:#cfd8e6;border:1px solid #333;border-radius:8px;font-size:.75rem">${esc(JSON.stringify(qspawnRead()))}</textarea></div>
         <div class="lg-grid" style="margin-top:6px">${TP_SPOTS.map((t, i) => `<button class="lg-btn" data-tp="${i}">${t[0]}</button>`).join("")}</div>
       </div>`;
     }
@@ -2188,7 +2201,7 @@ export function mount(container, ctx) {
     const act = {
       resume: () => closeMenu(),
       fs: () => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); else shell.requestFullscreen?.().catch(() => {}); },
-      endgame: () => { ctx.updateData("", { state: { phase: "lobby" }, votes: null, dead: null, hits: null, doors: null, it: null, q: null, sr: null, traps: null, known: null, fx: null }); closeMenu(); },
+      endgame: () => { ctx.updateData("", { state: { phase: "lobby" }, votes: null, dead: null, hits: null, doors: null, it: null, q: null, sr: null, traps: null, known: null, fx: null, wp: null }); closeMenu(); },
       site: () => ctx.backToLobby?.(),
       abandon: () => { ctx.setData(`dead/${me}`, { by: "abandon", x: P.x, y: P.y, z: P.z, day: st.day }); closeMenu(); },
       end0: () => (st.test ? nextPhase(true) : ctx.updateData("state", { phaseEnd: now() })),
@@ -2212,7 +2225,9 @@ export function mount(container, ctx) {
     };
     mcard.querySelectorAll("[data-c]").forEach((el) => (el.onchange = () => { settings[el.dataset.c] = el.checked; saveSettings(); }));
     mcard.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => { act[b.dataset.m]?.(); if (menuOpen) setTimeout(renderMenu, 150); }));
-    mcard.querySelectorAll("[data-ph]").forEach((b) => (b.onclick = () => { const k = b.dataset.ph; ctx.updateData("state", { phase: k, phaseEnd: st.test ? now() + 1e9 : now() + D()[k] * 1000 }); setTimeout(renderMenu, 200); }));
+    mcard.querySelectorAll("[data-ph]").forEach((b) => (b.onclick = () => { const k = b.dataset.ph; ctx.updateData("state", { phase: k, phaseStart: now(), phaseEnd: st.test ? now() + 1e9 : now() + D()[k] * 1000 }); setTimeout(renderMenu, 200); }));
+    mcard.querySelectorAll("[data-qn]").forEach((b) => (b.onclick = () => { qspawnNote(b.dataset.qn); setTimeout(renderMenu, 100); }));
+    mcard.querySelectorAll("[data-qu]").forEach((b) => (b.onclick = () => { qspawnUndo(b.dataset.qu); setTimeout(renderMenu, 100); }));
     mcard.querySelectorAll("[data-qtp]").forEach((b) => (b.onclick = () => { const p = itemPos("q_" + b.dataset.qtp); if (p) { teleport(p[0] + 1.5, p[2] + 1.5, p[1] + 0.05); closeMenu(); } else toast("Quelqu'un le porte.", 1500); }));
     mcard.querySelectorAll("[data-tp]").forEach((b) => (b.onclick = () => { const t = TP_SPOTS[+b.dataset.tp]; teleport(t[1], t[2], t[3]); closeMenu(); }));
   }
@@ -2302,6 +2317,8 @@ export function mount(container, ctx) {
     for (const q of QIDS) {
       let best = null;
       for (let k = 0; k < 60; k++) {
+        const fixed = QSPAWN[q] && QSPAWN[q].length ? QSPAWN[q] : null;
+        if (fixed) { best = { c: fixed[Math.floor(R() * fixed.length)], d: 0 }; break; }
         const c = R() < 0.6 ? pick(SHELTERS) : ground(80);
         if (Math.hypot(c[0], c[2]) < 75) continue;
         const dmin = Math.min(1e9, ...Object.values(quests).map((o) => Math.hypot(o[0] - c[0], o[2] - c[2])));
@@ -2435,6 +2452,7 @@ export function mount(container, ctx) {
     if (t < fxL.slow) m *= 0.5;
     if (t < fxL.trapSlow) m *= 0.5;
     if (fxL.obese) m *= 0.75;
+    if (t < (fxL.fallSlow || 0)) m *= 0.75;
     return m;
   }
   const fxFlags = () => { const t = tnow(); return (t < fxL.invis ? 1 : 0) | (t < fxL.giant ? 2 : 0) | (fxL.obese ? 4 : 0); };
@@ -2470,7 +2488,7 @@ export function mount(container, ctx) {
   function drinkPotion() {
     if (inv.sel !== 3 || !inv.pots.length || amWolfForm() || amGhost()) return;
     const pt = takePotion(), fail = pt.ff || Math.random() < 0.1;
-    ctx.setData(`known/${pt.p}`, 1);
+    ctx.setData(`known/${pt.p}`, 1); snd.boire();
     potionOnMe(pt.p, fail, "drink");
   }
   const flying = [];
@@ -2480,7 +2498,7 @@ export function mount(container, ctx) {
     let x = e.x + d.x * dist, z = e.z + d.z * dist; const y = groundAt(x, z, e.y + d.y * dist + 0.5);
     let tx = x, ty = y, tz = z;
     if (fail && pt.p === "ralenti") { tx = P.x; ty = P.y; tz = P.z; } // éclate aux pieds du lanceur
-    const m = potMesh(loot.colors[pt.p]); m.position.copy(e); itemsRoot.add(m);
+    const m = potMesh(loot.colors[pt.p]); m.position.copy(e); itemsRoot.add(m); snd.lancer();
     flying.push({ m, a: e.clone(), b: new THREE.Vector3(tx, ty, tz), t: 0, done: () => {
       fxSend({ t: "spl", p: pt.p, x: +tx.toFixed(2), y: +ty.toFixed(2), z: +tz.toFixed(2), r: pt.p === "mort" ? 2.5 : 4, fail: fail ? 1 : 0 });
       if (fail && pt.p === "hallu") potionOnMe("hallu", false, "throw"); // touche aussi le lanceur
@@ -2491,7 +2509,7 @@ export function mount(container, ctx) {
   function splashFx(f) {
     const m = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8), new THREE.MeshBasicMaterial({ color: (loot && loot.colors[f.p]) || 0xffffff, transparent: true, opacity: 0.45, depthWrite: false }));
     m.position.set(f.x, f.y + 0.3, f.z); scene.add(m); splashes.push({ m, t: 0, r: f.r });
-    sfx(f.x, f.y, f.z, 1800, 0.25, 0.6, 40);
+    snd.eclate([f.x, f.y, f.z]);
     if (inGame() && !isDead(me) && Math.hypot(P.x - f.x, P.y - f.y, P.z - f.z) <= f.r) potionOnMe(f.p, !!f.fail, "throw");
   }
   // sons courts (coup de feu, piège, éclaboussure), placés dans l'espace
@@ -2513,10 +2531,11 @@ export function mount(container, ctx) {
     const sr = mySr(), t = tnow();
     if (!sr || sr.r !== "chasseur" || amWolfForm() || amGhost() || t - lastShot < 1) return;
     if (!sr.gun) { toast("Tu n'as plus de fusil.", 1500); return; }
-    if (!(sr.b > 0)) { toast("Plus de balles.", 1500); return; }
+    if (!(sr.b > 0)) { snd.clic(); toast("Plus de balles.", 1500); return; }
     lastShot = t;
     ctx.updateData(`sr/${me}`, { b: sr.b - 1 });
     const e = eyePos(), d = aimDir();
+    myShotFx();
     fxSend({ t: "shot", x: +e.x.toFixed(2), y: +e.y.toFixed(2), z: +e.z.toFixed(2) });
     if (sr.trap) { toast("Pan ! (balle à blanc)", 1200); return; }
     const wall = rayFree(e, d, 150);
@@ -2551,14 +2570,14 @@ export function mount(container, ctx) {
     inv.trap--;
     const k = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     ctx.setData(`traps/${k}`, { x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), by: me, t: now(), cov: 0 });
-    toast("Piège posé.", 1200);
+    snd.poser(); toast("Piège posé.", 1200);
   }
   function coverTrap() {
     if (inv.leaf <= 0) return;
     let best = null, bd = 2.5;
     for (const [k, t] of Object.entries(trapS || {})) if (t && !t.cov) { const d = Math.hypot(t.x - P.x, t.z - P.z); if (d < bd) { bd = d; best = k; } }
     if (!best) { toast("Aucun piège découvert à côté.", 1200); return; }
-    inv.leaf--; ctx.updateData(`traps/${best}`, { cov: 1 }); toast("Piège recouvert de feuilles.", 1200);
+    inv.leaf--; snd.feuilles(); ctx.updateData(`traps/${best}`, { cov: 1 }); toast("Piège recouvert de feuilles.", 1200);
   }
   function checkTraps() {
     if (!inGame() || isDead(me) || testFly || !P.ground) return;
@@ -2648,6 +2667,7 @@ export function mount(container, ctx) {
     return null;
   }
   function pickUp(id, o) {
+    if (o && o.k !== "quest") snd.ramasser();
     if (o.k === "res") { inv.res = id; ctx.setData(`it/${id}`, { g: 1 }); toast("Ressource ramassée : apporte-la à un objet de quête.", 1800); }
     else if (o.k === "pot") { inv.pots.push({ p: o.p }); inv.potI = inv.pots.length - 1; ctx.setData(`it/${id}`, { g: 1 }); toast("Potion ramassée (touche 3).", 1500); }
     else if (o.k === "trap") { inv.trap++; ctx.setData(`it/${id}`, { g: 1 }); toast("Piège ramassé (touche 1).", 1500); }
@@ -2656,10 +2676,11 @@ export function mount(container, ctx) {
       const sr = mySr();
       if (sr && !(sr.r === "sorciere" && o.q === "marmite")) { toast("Tu as déjà un rôle : tu ne peux plus toucher aux autres objets de rôle.", 2500); return; }
       if (inv.quest) { toast("Tu portes déjà un objet de quête (G pour le lâcher).", 2000); return; }
-      inv.quest = o.q; ctx.setData(`it/${id}`, { h: me }); toast(`${QDEF[o.q].name} ramassé(e). Pose-le (G) pour que la quête avance.`, 2500);
+      inv.quest = o.q; snd.ramasser(); ctx.setData(`it/${id}`, { h: me }); toast(`${QDEF[o.q].name} ramassé(e). Pose-le (G) pour que la quête avance.`, 2500);
     }
   }
   function dropCarried() {
+    if (inv.quest || inv.res) snd.lacher();
     const y = groundAt(P.x, P.z, P.y + 0.5);
     if (inv.quest) { ctx.setData(`it/q_${inv.quest}`, { x: +P.x.toFixed(2), y: +y.toFixed(2), z: +P.z.toFixed(2) }); toast(`${QDEF[inv.quest].name} posé(e).`, 1500); inv.quest = null; return; }
     if (inv.res) { ctx.setData(`it/${inv.res}`, { x: +P.x.toFixed(2), y: +y.toFixed(2), z: +P.z.toFixed(2) }); inv.res = null; toast("Ressource lâchée.", 1200); }
@@ -2802,18 +2823,313 @@ export function mount(container, ctx) {
     for (const [k, f] of Object.entries(v || {})) {
       if (!f || seenFx.has(k)) continue; seenFx.add(k);
       if (now() - (f.at || 0) > 6000) continue;
-      if (f.t === "shot") sfx(f.x, f.y, f.z, 900, 1.1, 2.2, 320, f.by === me);
-      else if (f.t === "snap") sfx(f.x, f.y, f.z, 3500, 0.18, 1.2, 35);
+      if (f.t === "shot") { snd.tir([f.x, f.y, f.z], f.by === me); if (f.by !== me) muzzleFlash(f.x, f.y - 0.15, f.z); }
+      else if (f.t === "howl") howlFx(f);
+      else if (f.t === "snap") snd.piege([f.x, f.y, f.z]);
       else if (f.t === "spl") splashFx(f);
       else if (f.t === "drag" && f.to === me && inGame() && !isDead(me)) { teleport(f.x + 1.5, f.z + 1.5); toast("Une potion t'a emporté avec quelqu'un !", 3000); }
     }
   });
 
+  // ---------------- SONS : fichiers intégrés au jeu ; un son provisoire est généré tant qu'un fichier manque ----------------
+  const SND = {}; // clé -> [ "data:audio/...;base64,...", ... ] (plusieurs variantes possibles)
+  const sndBuf = {};
+  function sndPreload() { if (!actx) return; for (const k of Object.keys(SND)) sndGet(k); }
+  function sndGet(k) {
+    if (sndBuf[k]) return sndBuf[k].ready ? sndBuf[k].list : null;
+    const srcs = SND[k]; if (!srcs || !srcs.length || !actx) return null;
+    const e = (sndBuf[k] = { ready: false, list: [] });
+    Promise.all(srcs.map((s) => fetch(s).then((r) => r.arrayBuffer()).then((ab) => actx.decodeAudioData(ab)).catch(() => null))).then((l) => { e.list = l.filter(Boolean); e.ready = e.list.length > 0; });
+    return null;
+  }
+  // joue un son : pos = [x, y, z] pour un son placé dans l'espace (sinon il est « dans la tête »), maxD = portée, wall = étouffé par les murs
+  function play(k, o = {}) {
+    if (!actx || !master || actx.state !== "running") return;
+    const list = sndGet(k);
+    if (!list) { if (o.synth) o.synth(); return; }
+    const t = actx.currentTime, src = actx.createBufferSource(); src.buffer = list[Math.floor(Math.random() * list.length)];
+    if (o.rate) src.playbackRate.value = o.rate;
+    const g = actx.createGain(); g.gain.value = o.vol ?? 1;
+    let node = g;
+    if (o.wall) { const lp = actx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 700; g.gain.value *= 0.5; g.connect(lp); node = lp; }
+    src.connect(g);
+    if (o.pos) { const pn = actx.createPanner(); pn.panningModel = "equalpower"; pn.distanceModel = "linear"; pn.refDistance = o.ref || 2; pn.maxDistance = o.maxD || 40; pn.rolloffFactor = 1; if (pn.positionX) { pn.positionX.value = o.pos[0]; pn.positionY.value = o.pos[1]; pn.positionZ.value = o.pos[2]; } else pn.setPosition(...o.pos); node.connect(pn); pn.connect(master); }
+    else node.connect(master);
+    src.start(t);
+  }
+  // sons provisoires (générés)
+  function tone(type, f0, f1, dur, vol, pos, maxD, vib) {
+    if (!actx || !master || actx.state !== "running") return;
+    const t = actx.currentTime, o = actx.createOscillator(); o.type = type;
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    if (vib) { const l = actx.createOscillator(), lg = actx.createGain(); l.frequency.value = vib[0]; lg.gain.value = vib[1]; l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + dur); }
+    const lp = actx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = Math.max(f0, f1) * 3;
+    const g = actx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.08, dur * 0.2)); g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    o.connect(lp); lp.connect(g);
+    if (pos) { const pn = actx.createPanner(); pn.panningModel = "equalpower"; pn.distanceModel = "linear"; pn.refDistance = 2; pn.maxDistance = maxD || 40; pn.rolloffFactor = 1; if (pn.positionX) { pn.positionX.value = pos[0]; pn.positionY.value = pos[1]; pn.positionZ.value = pos[2]; } else pn.setPosition(...pos); g.connect(pn); pn.connect(master); }
+    else g.connect(master);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  const SYN = {
+    douleur: () => { tone("sawtooth", 320, 150, 0.28, 0.35); sfx(0, 0, 0, 900, 0.15, 0.3, 10, true); },
+    grognement: (pos) => { tone("sawtooth", 95, 48, 0.9, 0.5, pos, 30); sfx(pos ? pos[0] : 0, pos ? pos[1] : 0, pos ? pos[2] : 0, 400, 0.8, 0.5, 30, !pos); },
+    griffe: (pos) => { sfx(pos ? pos[0] : 0, pos ? pos[1] : 0, pos ? pos[2] : 0, 4200, 0.16, 0.6, 25, !pos); tone("sawtooth", 140, 70, 0.35, 0.3, pos, 25); },
+    hurlement: (pos, maxD, vol = 0.45) => { tone("sine", 380, 560, 0.7, vol, pos, maxD, [5, 8]); setTimeout(() => tone("sine", 560, 330, 1.6, vol, pos, maxD, [5, 10]), 650); },
+    cri: (pos, wall) => tone("sawtooth", 720, 380, 0.9, wall ? 0.25 : 0.5, pos, VOICE.cryRadius, [7, 30]),
+    ramasser: () => tone("sine", 700, 1100, 0.09, 0.25),
+    lacher: () => tone("sine", 220, 110, 0.12, 0.35),
+    boire: () => { tone("sine", 300, 180, 0.12, 0.3); setTimeout(() => tone("sine", 280, 170, 0.12, 0.3), 180); },
+    lancer: () => sfx(0, 0, 0, 1500, 0.3, 0.35, 10, true),
+    tir: (pos, self) => sfx(pos[0], pos[1], pos[2], 900, 1.1, 2.2, 320, self),
+    clic: () => tone("square", 1800, 1500, 0.04, 0.2),
+    piege: (pos) => sfx(pos[0], pos[1], pos[2], 3500, 0.18, 1.2, 35),
+    poser: () => tone("square", 600, 300, 0.08, 0.15),
+    feuilles: () => sfx(0, 0, 0, 2500, 0.35, 0.25, 10, true),
+    eclate: (pos) => sfx(pos[0], pos[1], pos[2], 1800, 0.25, 0.6, 40),
+    pendaison: () => { tone("sine", 120, 60, 0.3, 0.6); setTimeout(() => tone("triangle", 260, 240, 1.4, 0.12, null, 0, [1.2, 20]), 250); }
+  };
+  const snd = {
+    douleur: () => play("douleur", { synth: SYN.douleur }),
+    grognement: (pos) => play("transformation", { pos, maxD: 30, synth: () => SYN.grognement(pos) }),
+    griffe: (pos) => play("griffe", { pos, maxD: 25, synth: () => SYN.griffe(pos) }),
+    hurlementCrepuscule: () => play("hurlement_crepuscule", { vol: 0.8, synth: () => SYN.hurlement(null, 0, 0.25) }),
+    hurlementLoup: (pos) => play("hurlement_loup", { pos, maxD: 900, ref: 60, synth: () => SYN.hurlement(pos, 900) }),
+    cri: (pos, wall) => play("cri_mort", { pos, maxD: VOICE.cryRadius, wall, synth: () => SYN.cri(pos, wall) }),
+    ramasser: () => play("ramasser", { synth: SYN.ramasser }),
+    lacher: () => play("lacher", { synth: SYN.lacher }),
+    boire: () => play("boire", { synth: SYN.boire }),
+    lancer: () => play("lancer", { synth: SYN.lancer }),
+    tir: (pos, self) => play("tir", { pos: self ? null : pos, maxD: 320, ref: 10, vol: 1.4, synth: () => SYN.tir(pos, self) }),
+    clic: () => play("clic_vide", { synth: SYN.clic }),
+    piege: (pos) => play("piege", { pos, maxD: 35, synth: () => SYN.piege(pos) }),
+    poser: () => play("poser_piege", { synth: SYN.poser }),
+    feuilles: () => play("feuilles", { synth: SYN.feuilles }),
+    eclate: (pos) => play("potion_eclate", { pos, maxD: 40, synth: () => SYN.eclate(pos) }),
+    pendaison: () => play("pendaison", { synth: SYN.pendaison })
+  };
+
+  // ----- ambiances par zone (boucles ; silencieuses tant que les fichiers manquent) -----
+  const AMB = { jour: 0, nuit: 0, mine: 0, cascade: 0, riviere: 0 }, ambNodes = {};
+  const CASC = [W.GROTTO.u - OX - 4, W.GROTTO.floor - ALT0 + 8, W.GROTTO.v - OZ];
+  function ambTick(dt) {
+    if (!actx || !master || actx.state !== "running") return;
+    const night = st && ["transform", "night"].includes(st.phase) && inGame(), inMine = inMineAt(P.x, P.z, P.y);
+    const dC = Math.hypot(P.x - CASC[0], P.y - CASC[1], P.z - CASC[2]);
+    let dR = 1e9; for (const l of [W.RIVER, W.CREEK, W.STREAM]) dR = Math.min(dR, W.segD(P.x + OX, P.z + OZ, l));
+    const want = { jour: !night && !inMine ? 0.5 : 0, nuit: night && !inMine ? 0.5 : 0, mine: inMine ? 0.6 : 0, cascade: clamp(1 - dC / 70) * (inMine ? 0.4 : 1), riviere: clamp(1 - dR / 30) * 0.5 * (inMine ? 0 : 1) };
+    for (const k of Object.keys(AMB)) {
+      const key = "ambiance_" + k, list = sndGet(key);
+      if (!list) continue;
+      if (!ambNodes[k]) { const s = actx.createBufferSource(); s.buffer = list[0]; s.loop = true; const g = actx.createGain(); g.gain.value = 0; s.connect(g); g.connect(master); s.start(); ambNodes[k] = g; }
+      ambNodes[k].gain.setTargetAtTime(want[k], actx.currentTime, 0.6);
+    }
+  }
+
+  // ----- flash rouge sur les bords de l'écran -----
+  function hurtFlash() {
+    const el = $("lg-hurt"); if (!el) return;
+    el.style.transition = "opacity .08s"; el.style.opacity = "1";
+    clearTimeout(hurtFlash.t); hurtFlash.t = setTimeout(() => { el.style.transition = "opacity .45s"; el.style.opacity = "0"; }, 110);
+  }
+
+  // ----- nuages -----
+  const clouds = [];
+  { const cm = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, fog: false }), cg = new THREE.DodecahedronGeometry(1, 0);
+    let sd = 7; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 26; i++) {
+      const g = new THREE.Group(), n = 4 + Math.floor(rr() * 4), s = 9 + rr() * 9;
+      for (let k = 0; k < n; k++) { const m = new THREE.Mesh(cg, cm); m.scale.set(s * (1 + rr() * 0.6), s * (0.45 + rr() * 0.3), s * (0.8 + rr() * 0.5)); m.position.set((k - n / 2) * s * 0.9 + rr() * 4, rr() * s * 0.3, (rr() - 0.5) * s); g.add(m); }
+      g.position.set(-500 + rr() * 1000, 170 + rr() * 70, -420 + rr() * 840); g.userData.v = 1.5 + rr() * 1.5;
+      scene.add(g); clouds.push(g);
+    }
+    clouds.mat = cm;
+  }
+  function cloudTick(dt) {
+    for (const c of clouds) { c.position.x += c.userData.v * dt; if (c.position.x > 520) c.position.x = -520; }
+    const night = st && ["transform", "night"].includes(st.phase) && inGame() && !amWolfForm();
+    clouds.mat.color.setHex(night ? 0x2a3142 : 0xffffff);
+  }
+
+  // ----- transformation (villageois -> loup), vue par tous ceux qui sont à côté -----
+  const shardGeo = new THREE.TetrahedronGeometry(0.09), shardMat = new THREE.MeshLambertMaterial({ color: 0x37302a, flatShading: true });
+  const bursts = [];
+  function burst(x, y, z) {
+    const im = new THREE.InstancedMesh(shardGeo, shardMat, 36), v = [];
+    for (let i = 0; i < 36; i++) { const a = Math.random() * Math.PI * 2; v.push([x, y + 0.6 + Math.random() * 1.2, z, Math.cos(a) * (1.5 + Math.random() * 2.5), 2 + Math.random() * 3, Math.sin(a) * (1.5 + Math.random() * 2.5)]); }
+    scene.add(im); bursts.push({ im, v, t: 0 });
+  }
+  function burstTick(dt) {
+    for (let b = bursts.length - 1; b >= 0; b--) {
+      const B = bursts[b]; B.t += dt; const k = Math.max(0, 1 - B.t / 1.3);
+      B.v.forEach((p, i) => { p[4] -= 9 * dt; p[0] += p[3] * dt; p[1] += p[4] * dt; p[2] += p[5] * dt; _m4.compose(_v.set(p[0], p[1], p[2]), _q.setFromAxisAngle(_s.set(0.3, 1, 0.2).normalize(), B.t * 8 + i), _s.set(k, k, k)); B.im.setMatrixAt(i, _m4); });
+      B.im.instanceMatrix.needsUpdate = true;
+      if (B.t > 1.3) { scene.remove(B.im); bursts.splice(b, 1); }
+    }
+  }
+  const TRANS_SWAP = 0.62; // part de la phase de transformation où le villageois éclate et laisse place au loup
+  const transK = () => (st && st.phase === "transform" && st.phaseStart ? clamp((now() - st.phaseStart) / (DUR.normal.transform * 1000)) : 1);
+  let camShake = 0;
+  // applique l'animation au modèle d'un autre joueur ; renvoie true si on doit encore montrer le villageois
+  function transAnim(o, id) {
+    if (!(st && st.phase === "transform" && st.roles && st.roles[id] === "w")) { o.trDone = false; o.wolf.scale.setScalar(1); return false; }
+    const k = transK();
+    if (k < TRANS_SWAP) {
+      const e = k / TRANS_SWAP;
+      o.vil.position.set((Math.random() - 0.5) * 0.08 * e, 0, (Math.random() - 0.5) * 0.08 * e);
+      o.vil.scale.set(1 - 0.06 * e, 1 + 0.1 * e, 1 - 0.06 * e);
+      return true;
+    }
+    if (!o.trDone) { o.trDone = true; o.vil.position.set(0, 0, 0); o.vil.scale.set(1, 1, 1); if (o.cur) { burst(o.cur.x, o.cur.y, o.cur.z); snd.grognement([o.cur.x, o.cur.y + 1.2, o.cur.z]); } }
+    const e2 = Math.min(1, (k - TRANS_SWAP) / (1 - TRANS_SWAP) * 1.6), c = 2.2, eb = 1 + (c + 1) * Math.pow(e2 - 1, 3) + c * Math.pow(e2 - 1, 2);
+    o.wolf.scale.setScalar(0.55 + 0.45 * eb);
+    return false;
+  }
+  let myTransDone = false;
+  function myTransTick() { // le loup lui-même : secousse et grognement au moment où il éclate
+    if (!(st && st.phase === "transform" && myRole() === "w" && !isDead(me))) { myTransDone = false; return; }
+    if (!myTransDone && transK() >= TRANS_SWAP) { myTransDone = true; camShake = 0.35; burst(P.x, P.y, P.z); snd.grognement(null); }
+  }
+
+  // ----- hurlement volontaire du loup (H) : tout le monde l'entend et voit d'où il vient pendant 5 s -----
+  let lastHowl = -99;
+  const howlMarks = [];
+  const howlMat = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,60,40,1)"); gr.addColorStop(0.35, "rgba(255,40,30,.6)"); gr.addColorStop(1, "rgba(255,40,30,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, depthWrite: false, transparent: true, fog: false }); })();
+  function wolfHowl() {
+    if (!amWolfForm() || st.phase !== "night") return;
+    const t = tnow(); if (t - lastHowl < 15) { toast("Tu reprends ton souffle…", 1200); return; }
+    lastHowl = t; fxSend({ t: "howl", x: +P.x.toFixed(1), y: +(P.y + 2).toFixed(1), z: +P.z.toFixed(1) });
+  }
+  function howlFx(f) {
+    snd.hurlementLoup([f.x, f.y, f.z]);
+    const s = new THREE.Sprite(howlMat); s.position.set(f.x, f.y + 1, f.z); s.scale.set(4, 4, 1); s.renderOrder = 10; scene.add(s); howlMarks.push({ s, t: 0 });
+    if (f.by !== me) toast("🐺 Un loup hurle…", 2500);
+  }
+  function howlTick(dt) {
+    for (let i = howlMarks.length - 1; i >= 0; i--) { const h = howlMarks[i]; h.t += dt; const d = cam.position.distanceTo(h.s.position), k = Math.max(4, d * 0.04); h.s.scale.set(k, k, 1); h.s.material.opacity = 1; h.s.visible = Math.floor(h.t * 4) % 2 === 0 || h.t < 3; if (h.t > 5) { scene.remove(h.s); howlMarks.splice(i, 1); } }
+  }
+
+  // ----- pouvoirs des loups (une fois par partie, à partir de la 2e nuit) : odeurs (A) et nuit noire (R) -----
+  let wpS = {}, scentUntil = 0, scentMeshes = [], scentT = 0;
+  const powersOpen = () => amWolfForm() && st.phase === "night" && (st.day || 1) >= 2;
+  function powerScent() {
+    if (!amWolfForm()) return false;
+    if (!powersOpen()) { toast("Les pouvoirs des loups s'éveillent à partir de la 2e nuit.", 2000); return true; }
+    if (wpS.o && wpS.o[me]) { toast("Tu as déjà utilisé les odeurs dans cette partie.", 2000); return true; }
+    ctx.setData(`wp/o/${me}`, 1); scentUntil = tnow() + 20; scentT = 0; toast("Odeurs : tu vois le trajet des villageois (20 s).", 3000);
+    return true;
+  }
+  function powerDark() {
+    if (!amWolfForm()) return;
+    if (!powersOpen()) { toast("Les pouvoirs des loups s'éveillent à partir de la 2e nuit.", 2000); return; }
+    if (wpS.n) { toast("La nuit noire a déjà été lancée dans cette partie.", 2000); return; }
+    ctx.setData("wp/n", { by: me, at: now() }); toast("Nuit noire : les villageois n'y voient plus rien pendant 10 s.", 3000);
+  }
+  const darkOn = () => wpS.n && now() - wpS.n.at < 10000 && st && ["night", "transform"].includes(st.phase) && !isWolfCamp() && !amGhost();
+  const scentMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+  function historyTick() { // chaque joueur garde les 30 dernières secondes de trajet des autres
+    const t = tnow();
+    for (const [id, o] of others) { if (!o.cur) continue; o.hist = o.hist || []; const l = o.hist[o.hist.length - 1]; if (!l || t - l[3] > 0.4) o.hist.push([o.cur.x, o.cur.y, o.cur.z, t]); while (o.hist.length && t - o.hist[0][3] > 30) o.hist.shift(); }
+  }
+  function scentTick(dt) {
+    const on = tnow() < scentUntil && amWolfForm();
+    if (!on && !scentMeshes.length) return;
+    if ((scentT -= dt) > 0 && on) return;
+    scentT = 1;
+    for (const m of scentMeshes) { scene.remove(m); m.geometry.dispose(); } scentMeshes = [];
+    if (!on) return;
+    for (const [id, o] of others) {
+      if (!o.hist || o.hist.length < 2 || isDead(id) || !roster()[id] || st.roles[id] === "w") continue;
+      const pos = [];
+      for (let i = 0; i < o.hist.length - 1; i++) {
+        const [x1, y1, z1] = o.hist[i], [x2, y2, z2] = o.hist[i + 1], L = Math.hypot(x2 - x1, z2 - z1); if (L < 0.05 || L > 12) continue;
+        const px = (-(z2 - z1) / L) * 0.18, pz = ((x2 - x1) / L) * 0.18;
+        pos.push(x1 + px, y1 + 0.08, z1 + pz, x1 - px, y1 + 0.08, z1 - pz, x2 + px, y2 + 0.08, z2 + pz, x1 - px, y1 + 0.08, z1 - pz, x2 - px, y2 + 0.08, z2 - pz, x2 + px, y2 + 0.08, z2 + pz);
+      }
+      if (!pos.length) continue;
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      const m = new THREE.Mesh(g, scentMat); m.renderOrder = 3; scene.add(m); scentMeshes.push(m);
+    }
+  }
+
+  // ----- attaque du loup : coup de griffe vu par les autres, griffes à l'écran pour le loup -----
+  let myAtkT = 0, clawT = -1;
+  const claws = (() => { const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: 0xe8e0cc }); for (let i = 0; i < 3; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.42, 4), m); c.rotation.z = -1.1; c.position.set(0, i * 0.075, 0); g.add(c); } g.visible = false; cam.add(g); return g; })();
+  function myClaw() { myAtkT = Date.now(); clawT = 0; snd.griffe(null); }
+  function clawTick(dt) {
+    if (clawT < 0) { claws.visible = false; return; }
+    clawT += dt; const k = clawT / 0.22;
+    if (k > 1) { clawT = -1; claws.visible = false; return; }
+    claws.visible = true; claws.position.set(0.55 - k * 1.1, -0.05 - Math.sin(k * Math.PI) * 0.1 - 0.1, -0.6); claws.rotation.z = 0.5 - k * 0.6;
+  }
+  function otherAtk(o, id) { // appelé à chaque image pour les autres joueurs
+    const a = o.snaps.length ? o.snaps[o.snaps.length - 1].a : 0;
+    if (a && a !== o.lastA) { if (o.lastA !== undefined && wolfForm(id) && o.cur) { o.atkT = performance.now(); snd.griffe([o.cur.x, o.cur.y + 1.2, o.cur.z]); } o.lastA = a; }
+    const k = o.atkT ? (performance.now() - o.atkT) / 300 : 2;
+    if (k < 1) { const arm = o.wolf.userData.arms[1]; if (arm) arm.rotation.x = -0.58 - Math.sin(k * Math.PI) * 1.6; }
+  }
+
+  // ----- fusil : visible sur le dos du chasseur ; recul et éclair au tir -----
+  function gunModel() { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1.0), M(0x30333a)); const s = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.12, 0.32), M(0x6b4f33)); s.position.z = -0.55; g.add(b, s); return g; }
+  function otherGun(o, id) {
+    if (!o.gun) { o.gun = gunModel(); o.gun.position.set(0.42, 1.05, 0.08); o.gun.rotation.x = -Math.PI / 2 + 0.2; o.vil.add(o.gun); } // tenu le long du bras droit, canon vers le haut : visible de face comme de dos
+    const sr = srS && srS[id]; o.gun.visible = !!(sr && sr.r === "chasseur" && sr.gun);
+  }
+  const flashMat = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,250,210,1)"); gr.addColorStop(0.4, "rgba(255,190,80,.7)"); gr.addColorStop(1, "rgba(255,150,40,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthWrite: false, transparent: true, blending: THREE.AdditiveBlending }); })();
+  const flashes = [];
+  function muzzleFlash(x, y, z) { const s = new THREE.Sprite(flashMat); s.position.set(x, y, z); s.scale.set(1.2, 1.2, 1); scene.add(s); const l = new THREE.PointLight(0xffc070, 40, 18, 1.5); l.position.set(x, y, z); scene.add(l); flashes.push({ s, l, t: 0 }); }
+  const viewFlash = (() => { const s = new THREE.Sprite(flashMat); s.scale.set(0.35, 0.35, 1); s.position.set(0.18, -0.15, -0.95); s.visible = false; viewGun.add(s); return s; })();
+  let recoil = 0;
+  function myShotFx() { recoil = 1; viewFlash.visible = true; setTimeout(() => (viewFlash.visible = false), 70); }
+  function gunTick(dt) {
+    recoil = Math.max(0, recoil - dt * 5); viewGun.position.z = recoil * 0.12; viewGun.rotation.x = recoil * 0.25;
+    for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i]; f.t += dt; if (f.t > 0.09) { scene.remove(f.s); scene.remove(f.l); flashes.splice(i, 1); } }
+  }
+
+  // ----- pendaison -----
+  let hangFig = null, hangId = null, hangT = 0;
+  const GALLOW = { x: 0, z: -14, y: terrainH(0, -14) + 1.0 };
+  function hangTick(dt) {
+    const want = st && st.phase === "hang" && st.hanged && st.hanged.id && inGame() ? st.hanged.id : null;
+    if (want !== hangId) {
+      if (hangFig) { scene.remove(hangFig); hangFig = null; }
+      hangId = want; hangT = 0;
+      if (want) {
+        hangFig = new THREE.Group(); const v = buildVillager(colorOf(want)); hangFig.add(v); // pivot = la poutre, pour que le corps se balance au bout de la corde
+        const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 5).translate(0, -0.5, 0), M(0xb89a62)); hangFig.add(rope); hangFig.userData = { v, rope, sound: false };
+        hangFig.position.set(GALLOW.x, GALLOW.y + 4, GALLOW.z); scene.add(hangFig);
+      }
+    }
+    if (!hangFig) return;
+    hangT += dt;
+    const { v, rope } = hangFig.userData, drop = hangT < 1.6 ? 0 : Math.min(1, (hangT - 1.6) / 0.15);
+    if (hangT >= 1.6 && !hangFig.userData.sound) { hangFig.userData.sound = true; snd.pendaison(); }
+    v.position.y = -4 - drop * 1.0;
+    hangFig.rotation.x = hangT > 1.75 ? Math.sin((hangT - 1.75) * 2.6) * 0.12 * Math.exp(-(hangT - 1.75) * 0.4) : 0;
+    rope.scale.y = Math.max(0.1, -(v.position.y + 1.55));
+  }
+  const hangCam = new THREE.Vector3(0, GALLOW.y + 3.2, -3), hangLook = new THREE.Vector3(0, GALLOW.y + 2, -14);
+
+  // ----- emplacements des objets de quête (mode test : on les note à la main) -----
+  const QSPAWN = { marmite: [], poupee: [], boule: [], fusil: [] }; // [x, y, z] notés par Val ; vide = tirage au hasard
+  const qspawnRead = () => { try { return JSON.parse(localStorage.getItem("lg_qspawn") || "{}"); } catch { return {}; } };
+  function qspawnNote(q) {
+    const d = qspawnRead(); (d[q] = d[q] || []).push([+P.x.toFixed(1), +(P.y + 0.02).toFixed(2), +P.z.toFixed(1)]);
+    try { localStorage.setItem("lg_qspawn", JSON.stringify(d)); } catch {}
+    toast(`Emplacement noté pour ${QDEF[q].name} (${d[q].length}).`, 1500);
+  }
+  function qspawnUndo(q) { const d = qspawnRead(); if (d[q] && d[q].length) d[q].pop(); try { localStorage.setItem("lg_qspawn", JSON.stringify(d)); } catch {} }
+
+  ctx.listenData("wp", (v) => { wpS = v || {}; });
+  function fx2Tick(dt) {
+    ambTick(dt); cloudTick(dt); burstTick(dt); myTransTick(); howlTick(dt); historyTick(); scentTick(dt); clawTick(dt); gunTick(dt); hangTick(dt);
+    if (camShake > 0) { cam.position.x += (Math.random() - 0.5) * camShake; cam.position.y += (Math.random() - 0.5) * camShake; camShake = Math.max(0, camShake - dt * 0.6); }
+  }
+
   // ---------------- ÉVÉNEMENTS DE PHASE ----------------
   function onPhaseChange(prev, cur) {
     if (!inGame()) return;
     if (cur === "dawn") {
-      Object.assign(fxL, { speed: 0, slow: 0, trapSlow: 0, invis: 0, giant: 0, hallu: 0, seer: 0, obese: false }); brewOpen = false;
+      Object.assign(fxL, { speed: 0, slow: 0, trapSlow: 0, fallSlow: 0, invis: 0, giant: 0, hallu: 0, seer: 0, obese: false }); brewOpen = false;
       if (prev !== null && prev !== "lobby" && prev !== "end") hostDawnRespawn();
       if (!isDead(me)) { const [x, z, a] = spawnSpot(); teleport(x, z); P.yaw = a + Math.PI; P.hp = 100; P.st = 1; P.wind = 0; }
       if (prev === null || prev === "lobby" || prev === "end") {
@@ -2828,7 +3144,7 @@ export function mount(container, ctx) {
     }
     if (cur === "hang" && st.hanged) toast(st.hanged.id ? `${esc(nameOf(st.hanged.id))} est pendu : c'était ${st.hanged.camp === "w" ? "un loup-garou" : "un villageois"}.` : "Égalité : personne n'est pendu.", 6000);
     if (cur === "day") voteOpen = false;
-    if (cur === "dusk") toast("Le soleil se couche…");
+    if (cur === "dusk") { toast("Le soleil se couche…"); snd.hurlementCrepuscule(); }
     if (cur === "transform" && myRole() === "w" && !isDead(me)) { P.frozenUntil = performance.now() / 1000 + durs().transform; P.st = 1; P.wind = 0; toast("Tu te transformes !", 3000); }
     if (cur === "night") toast(myRole() === "w" ? "Chasse. Clic gauche : balayage · clic droit maintenu : coup chargé." : "La nuit tombe. Cache-toi.", 4000);
   }
@@ -2842,7 +3158,9 @@ export function mount(container, ctx) {
     if (e.code === "KeyV") cry = true;
     if (e.code === "KeyE" && !rep0) eKeyDown();
     if (k1 === "m" && !rep0) { menuOpen ? closeMenu() : openMenu(); } // touche M du clavier, en AZERTY comme en QWERTY
-    if (k1 === "a" && !rep0) seerPower();
+    if (k1 === "a" && !rep0) { if (!powerScent()) seerPower(); }
+    if (e.code === "KeyR" && !rep0) powerDark();
+    if (e.code === "KeyH" && !rep0) wolfHowl();
     if (e.code === "KeyF" && !rep0) drinkPotion();
     if (e.code === "KeyG" && !rep0) dropCarried();
     if (e.code === "Tab" && !rep0 && inGame()) { catOpen = !catOpen; e.preventDefault(); }
@@ -2892,6 +3210,7 @@ export function mount(container, ctx) {
   ctx.listenData("dead", (v) => {
     const before = deadData || {};
     deadData = v || {};
+    for (const id of Object.keys(deadData)) { const dd = deadData[id]; if (!before[id] && dd && dd.by !== "vote" && dd.x != null && inGame()) snd.cri([dd.x, dd.y + 1.4, dd.z], wallBetween(P.x, P.z, dd.x, dd.z)); }
     if (deadData[me] && !before[me]) { onMyDeath(); if (deadData[me].by === "chasseur") toast("Tu as été abattu.", 5000); }
     for (const id of Object.keys(deadData)) if (!before[id] && st && st.phase !== "hang" && deadData[id].by !== "vote" && id !== me) { /* mort silencieuse la nuit */ }
     if (ctx.isHost()) checkWin();
@@ -2924,7 +3243,7 @@ export function mount(container, ctx) {
     const t = performance.now();
     if (t - lastSend < 100) return;
     lastSend = t;
-    ctx.updateData(`pos/${me}`, { x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), c: P.crouch ? 1 : 0, cry: cry ? 1 : 0, f: fxFlags(), t: Date.now() });
+    ctx.updateData(`pos/${me}`, { x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), c: P.crouch ? 1 : 0, cry: cry ? 1 : 0, f: fxFlags(), a: myAtkT, t: Date.now() });
   }
 
   // ---------------- BOUCLE ----------------
@@ -2953,10 +3272,12 @@ export function mount(container, ctx) {
     renderHud(dt);
     const cinematic = st && ["dawn", "dusk"].includes(st.phase) && inGame();
     if (cinematic) { cam.position.lerp(overview, Math.min(1, dt * 2)); cam.lookAt(0, 0, -20); }
+    else if (hangFig) { cam.position.lerp(hangCam, Math.min(1, dt * 3)); cam.lookAt(hangLook); } // pendaison : tout le monde regarde la potence
     else {
       cam.position.copy(eyePos());
       cam.rotation.set(P.pitch, P.yaw, 0, "YXZ");
     }
+    fx2Tick(dt);
     updateSky();
     if (ctx.debug && window.__lgCam) { const c = window.__lgCam; cam.position.set(...c.p); cam.lookAt(...c.t); }
     R.render(scene, cam);
