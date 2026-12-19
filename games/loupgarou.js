@@ -1,5 +1,5 @@
 // =========================================================
-// LOUP-GAROU 3D — version 0.9 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
+// LOUP-GAROU 3D — version 0.9.2 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
 // Monde ouvert à la première personne, vocal de proximité, cycle jour/nuit, vote.
 // Règles de référence : document « Loup-garou — règles de référence ».
 // =========================================================
@@ -396,7 +396,7 @@ export function mount(container, ctx) {
   const esc = ctx.esc || ((s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])));
   const disposers = [];
   const on = (t, ev, fn, opt) => { t.addEventListener(ev, fn, opt); disposers.push(() => t.removeEventListener(ev, fn, opt)); };
-  const settings = (() => { try { return { vol: 1.5, sens: 1, ...JSON.parse(localStorage.getItem("lg_settings") || "{}") }; } catch { return { vol: 1.5, sens: 1 }; } })();
+  const settings = (() => { try { return { vol: 1.5, sfx: 0.5, amb: 0.5, sens: 1, ...JSON.parse(localStorage.getItem("lg_settings") || "{}") }; } catch { return { vol: 1.5, sfx: 0.5, amb: 0.5, sens: 1 }; } })();
   const saveSettings = () => { try { localStorage.setItem("lg_settings", JSON.stringify(settings)); } catch {} };
 
   container.innerHTML = `
@@ -1614,13 +1614,17 @@ export function mount(container, ctx) {
   }
 
   // ---------------- VOCAL DE PROXIMITÉ ----------------
-  let actx = null, master = null, workletOk = false, micStream = null, micTrack = null, micAn = null, micGate = null, gateOpen = false, gateHold = 0;
+  let actx = null, master = null, fxBus = null, voiceBus = null, ambBus = null, workletOk = false, micStream = null, micTrack = null, micAn = null, micGate = null, gateOpen = false, gateHold = 0;
   let threshold = (() => { try { return +localStorage.getItem("lg_mic_th") || 0.02; } catch { return 0.02; } })();
   const peers = new Map(); // id -> { pc, tr, audio, src, ps, lp, g, pan, pend:[] , remoteSet }
   async function ensureAudio() {
     if (actx) { if (actx.state === "suspended") actx.resume().catch(() => {}); return; }
     actx = new (window.AudioContext || window.webkitAudioContext)();
-    master = actx.createGain(); master.gain.value = settings.vol; master.connect(actx.destination);
+    master = actx.createGain(); master.gain.value = 1; master.connect(actx.destination);
+    // trois volumes réglables dans le menu : voix, bruitages, ambiances
+    voiceBus = actx.createGain(); voiceBus.gain.value = settings.vol; voiceBus.connect(master);
+    fxBus = actx.createGain(); fxBus.gain.value = settings.sfx; fxBus.connect(master);
+    ambBus = actx.createGain(); ambBus.gain.value = settings.amb; ambBus.connect(master);
     try {
       const url = URL.createObjectURL(new Blob([PITCH_WORKLET], { type: "application/javascript" }));
       await actx.audioWorklet.addModule(url); workletOk = true;
@@ -1720,7 +1724,7 @@ export function mount(container, ctx) {
     p.lp = actx.createBiquadFilter(); p.lp.type = "lowpass"; p.lp.frequency.value = 20000;
     p.g = actx.createGain(); p.g.gain.value = 0;
     p.pan = actx.createPanner(); p.pan.panningModel = "HRTF"; p.pan.distanceModel = "linear"; p.pan.rolloffFactor = 0; p.pan.refDistance = 1; p.pan.maxDistance = 10000;
-    p.src.connect(p.ps); p.ps.connect(p.lp); p.lp.connect(p.g); p.g.connect(p.pan); p.pan.connect(master);
+    p.src.connect(p.ps); p.ps.connect(p.lp); p.lp.connect(p.g); p.g.connect(p.pan); p.pan.connect(voiceBus);
     p.an = actx.createAnalyser(); p.an.fftSize = 512; p.src.connect(p.an); p.buf = null;
   }
   function syncPeers() {
@@ -1943,11 +1947,11 @@ export function mount(container, ctx) {
     const f = actx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = STEP_F[kind] * (wolf ? 0.55 : 1) * (0.9 + Math.random() * 0.2); f.Q.value = kind === "wood" ? 2.5 : 0.8;
     const g = actx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0005, t + (kind === "water" ? 0.28 : 0.15));
     src.connect(f); f.connect(g);
-    if (self) g.connect(master);
+    if (self) g.connect(fxBus);
     else {
       const pn = actx.createPanner(); pn.panningModel = "equalpower"; pn.distanceModel = "linear"; pn.refDistance = 1; pn.maxDistance = wolf ? 42 : 28; pn.rolloffFactor = 1;
       if (pn.positionX) { pn.positionX.value = x; pn.positionY.value = y; pn.positionZ.value = z; } else pn.setPosition(x, y, z);
-      g.connect(pn); pn.connect(master);
+      g.connect(pn); pn.connect(fxBus);
     }
     src.start(t); src.stop(t + 0.32);
   }
@@ -2174,6 +2178,8 @@ export function mount(container, ctx) {
       <div class="lg-row"><button class="lg-btn main" data-m="resume">Reprendre</button><button class="lg-btn" data-m="fs">Plein écran</button></div>
       <div class="lg-sec"><h3>Son et commandes</h3>
         <div class="lg-slider">Volume des voix <input type="range" min="0" max="3" step="0.05" value="${settings.vol}" data-s="vol"><span>${Math.round(settings.vol * 100)} %</span></div>
+        <div class="lg-slider">Volume des bruitages <input type="range" min="0" max="2" step="0.05" value="${settings.sfx}" data-s="sfx"><span>${Math.round(settings.sfx * 100)} %</span></div>
+        <div class="lg-slider">Volume des ambiances <input type="range" min="0" max="2" step="0.05" value="${settings.amb}" data-s="amb"><span>${Math.round(settings.amb * 100)} %</span></div>
         <div class="lg-slider">Sensibilité souris <input type="range" min="0.3" max="3" step="0.05" value="${settings.sens}" data-s="sens"><span>${settings.sens.toFixed(2)}</span></div>
         <label class="lg-slider" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" data-c="spk" ${settings.spk !== false ? "checked" : ""}> Haut-parleur au-dessus de ceux que j'entends</label>
         ${micBlock()}
@@ -2215,8 +2221,8 @@ export function mount(container, ctx) {
     bindMic(mcard);
     mcard.querySelectorAll("[data-s]").forEach((el) => (el.oninput = (e) => {
       const k = el.dataset.s; settings[k] = +e.target.value; saveSettings();
-      el.nextElementSibling.textContent = k === "vol" ? Math.round(settings.vol * 100) + " %" : settings.sens.toFixed(2);
-      if (k === "vol" && master) master.gain.value = settings.vol;
+      el.nextElementSibling.textContent = k === "sens" ? settings.sens.toFixed(2) : Math.round(settings[k] * 100) + " %";
+      const bus = { vol: voiceBus, sfx: fxBus, amb: ambBus }[k]; if (bus) bus.gain.value = settings[k];
     }));
     const D = () => durs();
     const act = {
@@ -2555,8 +2561,8 @@ export function mount(container, ctx) {
     const f = actx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = freq;
     const g = actx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
     src.connect(f); f.connect(g);
-    if (self) g.connect(master);
-    else { const pn = actx.createPanner(); pn.panningModel = "equalpower"; pn.distanceModel = "linear"; pn.refDistance = 2; pn.maxDistance = maxD; pn.rolloffFactor = 1; if (pn.positionX) { pn.positionX.value = x; pn.positionY.value = y; pn.positionZ.value = z; } else pn.setPosition(x, y, z); g.connect(pn); pn.connect(master); }
+    if (self) g.connect(fxBus);
+    else { const pn = actx.createPanner(); pn.panningModel = "equalpower"; pn.distanceModel = "linear"; pn.refDistance = 2; pn.maxDistance = maxD; pn.rolloffFactor = 1; if (pn.positionX) { pn.positionX.value = x; pn.positionY.value = y; pn.positionZ.value = z; } else pn.setPosition(x, y, z); g.connect(pn); pn.connect(fxBus); }
     src.start(t); src.stop(t + dur + 0.05);
   }
 
@@ -2899,8 +2905,8 @@ export function mount(container, ctx) {
     let node = g;
     if (o.wall) { const lp = actx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 700; g.gain.value *= 0.5; g.connect(lp); node = lp; }
     src.connect(g);
-    if (o.pos) { const pn = actx.createPanner(); pn.panningModel = "equalpower"; pn.distanceModel = "linear"; pn.refDistance = o.ref || 2; pn.maxDistance = o.maxD || 40; pn.rolloffFactor = 1; if (pn.positionX) { pn.positionX.value = o.pos[0]; pn.positionY.value = o.pos[1]; pn.positionZ.value = o.pos[2]; } else pn.setPosition(...o.pos); node.connect(pn); pn.connect(master); }
-    else node.connect(master);
+    if (o.pos) { const pn = actx.createPanner(); pn.panningModel = "equalpower"; pn.distanceModel = "linear"; pn.refDistance = o.ref || 2; pn.maxDistance = o.maxD || 40; pn.rolloffFactor = 1; if (pn.positionX) { pn.positionX.value = o.pos[0]; pn.positionY.value = o.pos[1]; pn.positionZ.value = o.pos[2]; } else pn.setPosition(...o.pos); node.connect(pn); pn.connect(fxBus); }
+    else node.connect(fxBus);
     src.start(t);
   }
   // sons provisoires (générés)
@@ -2912,8 +2918,8 @@ export function mount(container, ctx) {
     const lp = actx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = Math.max(f0, f1) * 3;
     const g = actx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.08, dur * 0.2)); g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
     o.connect(lp); lp.connect(g);
-    if (pos) { const pn = actx.createPanner(); pn.panningModel = "equalpower"; pn.distanceModel = "linear"; pn.refDistance = 2; pn.maxDistance = maxD || 40; pn.rolloffFactor = 1; if (pn.positionX) { pn.positionX.value = pos[0]; pn.positionY.value = pos[1]; pn.positionZ.value = pos[2]; } else pn.setPosition(...pos); g.connect(pn); pn.connect(master); }
-    else g.connect(master);
+    if (pos) { const pn = actx.createPanner(); pn.panningModel = "equalpower"; pn.distanceModel = "linear"; pn.refDistance = 2; pn.maxDistance = maxD || 40; pn.rolloffFactor = 1; if (pn.positionX) { pn.positionX.value = pos[0]; pn.positionY.value = pos[1]; pn.positionZ.value = pos[2]; } else pn.setPosition(...pos); g.connect(pn); pn.connect(fxBus); }
+    else g.connect(fxBus);
     o.start(t); o.stop(t + dur + 0.05);
   }
   const SYN = {
@@ -2970,7 +2976,7 @@ export function mount(container, ctx) {
     for (const k of Object.keys(AMB)) {
       const key = "ambiance_" + k, list = sndGet(key);
       if (!list) continue;
-      if (!ambNodes[k]) { const s = actx.createBufferSource(); s.buffer = list[0]; s.loop = true; s.loopStart = 0.06; s.loopEnd = list[0].duration - 0.06; const g = actx.createGain(); g.gain.value = 0; s.connect(g); g.connect(master); s.start(); ambNodes[k] = g; }
+      if (!ambNodes[k]) { const s = actx.createBufferSource(); s.buffer = list[0]; s.loop = true; s.loopStart = 0.06; s.loopEnd = list[0].duration - 0.06; const g = actx.createGain(); g.gain.value = 0; s.connect(g); g.connect(ambBus); s.start(); ambNodes[k] = g; }
       ambNodes[k].gain.setTargetAtTime(want[k], actx.currentTime, 0.6);
     }
   }
