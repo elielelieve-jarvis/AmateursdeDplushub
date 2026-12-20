@@ -99,6 +99,13 @@ const GAMES_CATALOG = [
     noScore: true
   },
   {
+  id: "biscotte",
+  title: "Le Jeu de la Biscotte",
+  icon: "🥐",
+  desc: "Cadence, crampes du poignet et Tue-l'Amour. Règle unique : ne pas finir dernier.",
+  ready: true
+},
+  {
     id: "testqi",
     title: "Test de QI",
     icon: "🧠",
