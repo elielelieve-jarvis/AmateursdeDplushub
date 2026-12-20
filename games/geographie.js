@@ -1,5 +1,5 @@
 // =========================================================
-// GÉOGRAPHIE GAMES V3 — MODES À LA CARTE + RADAR MULTI + CULTURE FILTRÉE + BARÈME DIFFICULTÉ
+// GÉOGRAPHIE GAMES V4 — QUIZ GÉO & CULTURE FRANCE SÉPARÉS + MUR DE LA HONTE PARTOUT
 // =========================================================
 
 const GEO_PAYS_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vT4LWHM3O6ZfApnqkWHXrUUUo1po4Ex-tN4pBRuh78ii8zl7pcvUiaNooxLeqPJ_V0uGE-QAER22PuY/pub?gid=1777413702&single=true&output=csv";
@@ -8,9 +8,9 @@ const WORLD_ATLAS_URL = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-11
 
 const DIFF_ORDER = ["Facile", "Moyen", "Difficile", "Expert"];
 const CONTINENT_ORDER = ["Europe", "Amériques", "Asie", "Afrique", "Océanie"];
-const BASE_MODE_IDS = ["map_click", "map_name", "flags", "capitals", "reverse_cap", "culture"];
+const BASE_MODE_IDS = ["map_click", "map_name", "flags", "capitals", "reverse_cap", "culture_geo", "culture_france"];
 
-// Multiplicateurs agressifs : un 50% en Expert (~2750+ pts) domine largement un 100% en Facile (~1510 pts)
+// Multiplicateurs par difficulté : un 50% en Expert (~2750+ pts) domine largement un 100% en Facile (~1510 pts)
 const DIFF_META = {
   Facile:    { icon: "🟢", color: "#22c55e", mult: 1.0, basePts: 100 },
   Moyen:     { icon: "🟡", color: "#facc15", mult: 2.0, basePts: 200 },
@@ -21,13 +21,14 @@ const DIFF_META = {
 const JETPUNK_MULT = 1.2;
 
 const GAME_MODES = {
-  map_click:   { id: "map_click",   icon: "🗺️", label: "Clique sur la Carte", desc: "Localise le pays demandé sur la carte interactive" },
-  map_name:    { id: "map_name",    icon: "🔍", label: "Pays sur la Carte",   desc: "Un pays s'illumine sur la carte — devine son nom" },
-  flags:       { id: "flags",       icon: "🏳️", label: "Drapeaux HD",         desc: "Reconnais le pays à son drapeau haute définition" },
-  capitals:    { id: "capitals",    icon: "🏛️", label: "Capitales",            desc: "Trouve la capitale du pays affiché" },
-  reverse_cap: { id: "reverse_cap", icon: "🧭", label: "Pays par Capitale",    desc: "Retrouve le pays à partir de sa capitale" },
-  culture:     { id: "culture",     icon: "📚", label: "Culture Géo & France", desc: "Reliefs, fleuves, records, France & Fun Facts" },
-  mix:         { id: "mix",         icon: "🔄", label: "Grand Mix Mondial",    desc: "Active les 6 modes simultanément en un clic" }
+  map_click:      { id: "map_click",      icon: "🗺️", label: "Clique sur la Carte", desc: "Localise le pays demandé sur la carte interactive" },
+  map_name:       { id: "map_name",       icon: "🔍", label: "Pays sur la Carte",   desc: "Un pays s'illumine sur la carte — devine son nom" },
+  flags:          { id: "flags",          icon: "🏳️", label: "Drapeaux HD",         desc: "Reconnais le pays à son drapeau haute définition" },
+  capitals:       { id: "capitals",       icon: "🏛️", label: "Capitales",            desc: "Trouve la capitale du pays affiché" },
+  reverse_cap:    { id: "reverse_cap",    icon: "🧭", label: "Pays par Capitale",    desc: "Retrouve le pays à partir de sa capitale" },
+  culture_geo:    { id: "culture_geo",    icon: "🌍", label: "Quiz Géo",             desc: "Reliefs, fleuves, records du monde & Fun Facts" },
+  culture_france: { id: "culture_france", icon: "🇫🇷", label: "Culture France",      desc: "Géo, régions, gastronomie, histoire & patrimoine" },
+  mix:            { id: "mix",            icon: "🔄", label: "Grand Mix Mondial",    desc: "Active les 7 modes simultanément en un clic" }
 };
 
 // Correspondance complète ISO 3166-1 numérique (world-atlas) -> ISO2 (Geo_Pays)
@@ -173,7 +174,7 @@ function levenshtein(a, b) {
 
 function isGeoAnswerMatch(inputRaw, acceptedList, allowTinyTypo = false) {
   const inp = normalizeStr(inputRaw);
-  if (!inp || inp.length < 2) return false;
+  if (!inp) return false;
   const inpClean = stripArticle(inp);
 
   for (const rawTarget of acceptedList || []) {
@@ -208,6 +209,15 @@ function normalizeDiff(raw) {
 function isLegacyCultureCat(cat) {
   const s = normalizeStr(cat);
   return s === "capitales" || s === "capitale" || s === "drapeaux" || s === "drapeau";
+}
+
+function isFranceCultureCat(cat) {
+  const s = normalizeStr(cat);
+  return s.includes("france") || s.includes("francais") || s.includes("hexagone");
+}
+
+function isCultureQuestionType(qType) {
+  return qType === "culture_geo" || qType === "culture_france" || qType === "culture";
 }
 
 function splitAliases(raw) {
@@ -337,10 +347,12 @@ export function mount(container, ctx) {
 
   let countriesPool = [...FALLBACK_COUNTRIES];
   let countryByIso = new Map(FALLBACK_COUNTRIES.map((c) => [c.iso, c]));
-  let culturePool = [];
-  let cultureCategories = [];
+  let cultureGeoPool = [];
+  let cultureFrancePool = [];
+  let cultureGeoCategories = [];
+  let cultureFranceCategories = [];
   let worldMapReady = false;
-  let sheetStatus = "Chargement Atlas 196 pays + Culture Géo + Carte interactive...";
+  let sheetStatus = "Chargement Atlas 196 pays + Quiz Géo + Culture France + Carte interactive...";
 
   // Configuration Hôte (modes à la carte + filtres)
   let selectedModes = new Set(["map_click"]);
@@ -349,7 +361,8 @@ export function mount(container, ctx) {
   let cfgTimeSec = 18;
   let selectedDiffs = new Set(["Facile", "Moyen"]);
   let selectedContinents = new Set([...CONTINENT_ORDER]);
-  let selectedCultureCats = new Set();
+  let selectedGeoCats = new Set();
+  let selectedFranceCats = new Set();
   let cultureCatsInitialized = false;
   let hofDiffFilter = "ALL";
 
@@ -364,6 +377,11 @@ export function mount(container, ctx) {
   let autoTimer = null;
   let preservedViewBox = null;
 
+  // Suivi JetPunk local (tentatives ratées + brouillon révélés uniquement au reveal)
+  let jpTrackedQKey = null;
+  let localJpAttempts = [];
+  let jpDraftTimer = null;
+
   function avatarMarkup(avatar, color, size = 28) {
     const src = ctx.safeAvatar ? ctx.safeAvatar(avatar) : "";
     if (!src) return `<span style="width:${size}px;height:${size}px;border-radius:50%;background:${color};display:inline-block;flex-shrink:0;"></span>`;
@@ -371,7 +389,7 @@ export function mount(container, ctx) {
   }
 
   function hasCountryModeSelected() {
-    return [...selectedModes].some((m) => m !== "culture");
+    return [...selectedModes].some((m) => m !== "culture_geo" && m !== "culture_france");
   }
 
   function isGrandMixSelected() {
@@ -382,10 +400,18 @@ export function mount(container, ctx) {
     return countriesPool.filter((c) => selectedDiffs.has(c.diff) && selectedContinents.has(c.continent));
   }
 
-  function getFilteredCulture() {
-    return culturePool.filter((q) => {
+  function getFilteredCultureGeo() {
+    return cultureGeoPool.filter((q) => {
       if (!selectedDiffs.has(q.diff)) return false;
-      if (selectedCultureCats.size > 0 && !selectedCultureCats.has(q.cat)) return false;
+      if (selectedGeoCats.size > 0 && !selectedGeoCats.has(q.cat)) return false;
+      return true;
+    });
+  }
+
+  function getFilteredCultureFrance() {
+    return cultureFrancePool.filter((q) => {
+      if (!selectedDiffs.has(q.diff)) return false;
+      if (selectedFranceCats.size > 0 && !selectedFranceCats.has(q.cat)) return false;
       return true;
     });
   }
@@ -393,8 +419,19 @@ export function mount(container, ctx) {
   function getAvailableQuestionCount() {
     let total = 0;
     if (hasCountryModeSelected()) total += getFilteredCountries().length;
-    if (selectedModes.has("culture")) total += getFilteredCulture().length;
+    if (selectedModes.has("culture_geo")) total += getFilteredCultureGeo().length;
+    if (selectedModes.has("culture_france")) total += getFilteredCultureFrance().length;
     return total;
+  }
+
+  function pushJetPunkDraft(qIdx, draftVal = "") {
+    if (!latestState || latestState.phase !== "question") return;
+    if (!latestState.roster?.[ctx.myId]) return;
+    if (latestState.answers?.[qIdx]?.[ctx.myId]) return;
+    ctx.setData(`drafts/${qIdx}/${ctx.myId}`, {
+      attempts: localJpAttempts.slice(-3),
+      draft: String(draftVal || "").trim().slice(0, 36)
+    });
   }
 
   container.innerHTML = `
@@ -420,6 +457,10 @@ export function mount(container, ctx) {
         border-color: #22c55e; background: rgba(34, 197, 94, 0.18);
         box-shadow: 0 0 16px rgba(34, 197, 94, 0.25);
       }
+      .geo-mode-btn.france-btn.active {
+        border-color: #3b82f6; background: rgba(59, 130, 246, 0.2);
+        box-shadow: 0 0 16px rgba(59, 130, 246, 0.28);
+      }
       .geo-mode-btn.mix-btn.active {
         border-color: #00d4ff; background: rgba(0, 212, 255, 0.18);
         box-shadow: 0 0 18px rgba(0, 212, 255, 0.28);
@@ -429,6 +470,7 @@ export function mount(container, ctx) {
         padding: 1px 6px; border-radius: 99px; background: rgba(255,255,255,0.08); color: #64748b;
       }
       .geo-mode-btn.active .geo-mode-check { background: #22c55e; color: #04130a; }
+      .geo-mode-btn.france-btn.active .geo-mode-check { background: #60a5fa; color: #041024; }
       .geo-mode-btn.mix-btn.active .geo-mode-check { background: #00d4ff; color: #04131c; }
       .geo-mode-btn strong { display: block; font-size: 0.9rem; margin-bottom: 3px; padding-right: 24px; }
       .geo-mode-btn small { color: #94a3b8; font-size: 0.74rem; line-height: 1.25; display: block; }
@@ -549,10 +591,11 @@ export function mount(container, ctx) {
         100% { opacity: 0.15; stroke-width: 0.6; }
       }
 
-      /* QCM */
-      .geo-choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; max-width: 620px; width: 100%; margin: 0 auto; }
+      /* QCM + VOTES DES JOUEURS SUR CHAQUE BOUTON AU REVEAL */
+      .geo-choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; max-width: 640px; width: 100%; margin: 0 auto; }
       @media (max-width: 560px) { .geo-choices { grid-template-columns: 1fr; } }
       .geo-choice-btn {
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
         padding: 13px 15px; border-radius: 12px;
         background: rgba(12, 16, 30, 0.95); border: 2px solid rgba(255,255,255,0.16);
         color: #f8fafc; font-weight: 800; font-size: 0.96rem; cursor: pointer; transition: 0.13s;
@@ -560,7 +603,15 @@ export function mount(container, ctx) {
       .geo-choice-btn:hover:not(:disabled) { border-color: #22c55e; transform: translateY(-2px); }
       .geo-choice-btn.picked  { border-color: #00d4ff; background: rgba(0, 212, 255, 0.2); }
       .geo-choice-btn.correct { border-color: #22c55e; background: rgba(34, 197, 94, 0.28); box-shadow: 0 0 18px rgba(34, 197, 94, 0.35); }
-      .geo-choice-btn.wrong   { border-color: #ef4444; background: rgba(239, 68, 68, 0.22); opacity: 0.78; }
+      .geo-choice-btn.wrong   { border-color: #ef4444; background: rgba(239, 68, 68, 0.22); opacity: 0.92; }
+      .geo-choice-voters {
+        display: flex; flex-wrap: wrap; gap: 4px; justify-content: center;
+      }
+      .geo-voter-tag {
+        display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 99px;
+        font-size: 0.7rem; font-weight: 800;
+        background: rgba(6, 10, 20, 0.88); border: 1px solid rgba(255,255,255,0.22); color: #f8fafc;
+      }
 
       /* JETPUNK */
       .geo-jp-form {
@@ -597,24 +648,25 @@ export function mount(container, ctx) {
         to   { transform: scale(1); opacity: 1; }
       }
 
-      /* RÉVÉLATION & MUR DE LA HONTE CARTE */
+      /* RÉVÉLATION & MUR DE LA HONTE UNIVERSEL */
       .geo-reveal-card {
         display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
         padding: 12px 16px; border-radius: 12px;
         background: rgba(34, 197, 94, 0.12); border: 1.5px solid #22c55e; font-size: 0.95rem;
       }
       .geo-funfact { font-size: 0.84rem; color: #cbd5e1; max-width: 640px; line-height: 1.35; }
-      .geo-map-recap {
+      .geo-answers-recap {
         display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; width: 100%;
-        padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.12);
+        padding-top: 7px; border-top: 1px solid rgba(255,255,255,0.12);
       }
       .geo-guess-pill {
-        display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px;
+        display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 10px; border-radius: 99px;
         font-size: 0.78rem; font-weight: 700;
-        background: rgba(8, 12, 24, 0.82); border: 1px solid rgba(255,255,255,0.16); color: #e2e8f0;
+        background: rgba(8, 12, 24, 0.85); border: 1px solid rgba(255,255,255,0.16); color: #e2e8f0;
       }
       .geo-guess-pill.ok    { border-color: #22c55e; background: rgba(34, 197, 94, 0.16); color: #bbf7d0; }
-      .geo-guess-pill.shame { border-color: #f97316; background: rgba(249, 115, 22, 0.22); color: #fed7aa; }
+      .geo-guess-pill.miss  { border-color: #ef4444; background: rgba(239, 68, 68, 0.16); color: #fecaca; }
+      .geo-guess-pill.shame { border-color: #f97316; background: rgba(249, 115, 22, 0.24); color: #fed7aa; }
 
       .geo-players-bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
       .geo-p-chip {
@@ -647,7 +699,7 @@ export function mount(container, ctx) {
   const root = container.querySelector("#geo-root");
 
   async function loadAllData() {
-    sheetStatus = "Chargement Atlas 196 pays + Culture Géo + Carte interactive...";
+    sheetStatus = "Chargement Atlas 196 pays + Quiz Géo + Culture France + Carte interactive...";
     render();
 
     const fetchText = async (url) => {
@@ -669,20 +721,27 @@ export function mount(container, ctx) {
       countryByIso = new Map(countriesPool.map((c) => [c.iso, c]));
     }
     if (cultRes.status === "fulfilled") {
-      culturePool = cultRes.value;
-      cultureCategories = [...new Set(culturePool.map((q) => q.cat))].sort((a, b) => a.localeCompare(b, "fr"));
+      const allCult = cultRes.value;
+      cultureGeoPool = allCult.filter((q) => !isFranceCultureCat(q.cat));
+      cultureFrancePool = allCult.filter((q) => isFranceCultureCat(q.cat));
+
+      cultureGeoCategories = [...new Set(cultureGeoPool.map((q) => q.cat))].sort((a, b) => a.localeCompare(b, "fr"));
+      cultureFranceCategories = [...new Set(cultureFrancePool.map((q) => q.cat))].sort((a, b) => a.localeCompare(b, "fr"));
+
       if (!cultureCatsInitialized) {
-        selectedCultureCats = new Set(cultureCategories);
+        selectedGeoCats = new Set(cultureGeoCategories);
+        selectedFranceCats = new Set(cultureFranceCategories);
         cultureCatsInitialized = true;
       } else {
-        // Garde uniquement les catégories encore présentes
-        selectedCultureCats = new Set([...selectedCultureCats].filter((c) => cultureCategories.includes(c)));
-        if (selectedCultureCats.size === 0) selectedCultureCats = new Set(cultureCategories);
+        selectedGeoCats = new Set([...selectedGeoCats].filter((c) => cultureGeoCategories.includes(c)));
+        if (selectedGeoCats.size === 0) selectedGeoCats = new Set(cultureGeoCategories);
+        selectedFranceCats = new Set([...selectedFranceCats].filter((c) => cultureFranceCategories.includes(c)));
+        if (selectedFranceCats.size === 0) selectedFranceCats = new Set(cultureFranceCategories);
       }
     }
     worldMapReady = mapRes.status === "fulfilled";
 
-    sheetStatus = `✅ ${countriesPool.length} pays (Geo_Pays) • ${culturePool.length} Culture Géo (${cultureCategories.length} thèmes) • ${worldMapReady ? "🗺️ Carte prête" : "⚠️ Carte hors-ligne"}`;
+    sheetStatus = `✅ ${countriesPool.length} pays • 🌍 ${cultureGeoPool.length} Quiz Géo • 🇫🇷 ${cultureFrancePool.length} Culture France • ${worldMapReady ? "🗺️ Carte prête" : "⚠️ Carte hors-ligne"}`;
     render();
   }
 
@@ -711,7 +770,6 @@ export function mount(container, ctx) {
 
     const targetPt = projection([q.lon || 0, q.lat || 0]) || [BASE_W / 2, BASE_H / 2];
 
-    // Prépare les marqueurs de TOUS les joueurs au reveal d'un "map_click"
     const playerMarkers = [];
     const wrongPickedIsos = new Set();
 
@@ -747,7 +805,6 @@ export function mount(container, ctx) {
 
     let vb;
     if (isReveal && q.qType === "map_click" && playerMarkers.length > 0) {
-      // Cadrage automatique qui englobe la cible ET les réponses HS de tous les potes
       const pts = [targetPt, ...playerMarkers.map((m) => m.pt)];
       let minX = Math.min(...pts.map((p) => p[0]));
       let maxX = Math.max(...pts.map((p) => p[0]));
@@ -1039,7 +1096,7 @@ export function mount(container, ctx) {
     };
   }
 
-  function makeCultureQuestion(cq, inputMode) {
+  function makeCultureQuestion(cq, inputMode, qType) {
     let choices = inputMode === "qcm" ? shuffle(cq.choices) : [];
     let answerIdx = choices.findIndex((x) => normalizeStr(x) === normalizeStr(cq.answer));
     if (inputMode === "qcm" && answerIdx < 0 && choices.length > 0) {
@@ -1048,7 +1105,7 @@ export function mount(container, ctx) {
       answerIdx = choices.findIndex((x) => normalizeStr(x) === normalizeStr(cq.answer));
     }
     return {
-      qType: "culture",
+      qType,
       cat: cq.cat,
       question: cq.question,
       iso: cq.iso || "",
@@ -1068,38 +1125,46 @@ export function mount(container, ctx) {
     const activeModes = modesArr.filter((m) => BASE_MODE_IDS.includes(m));
     if (activeModes.length === 0) return [];
 
-    const countryModes = activeModes.filter((m) => m !== "culture");
-    const hasCulture = activeModes.includes("culture");
+    const countryModes = activeModes.filter((m) => m !== "culture_geo" && m !== "culture_france");
+    const hasGeo = activeModes.includes("culture_geo");
+    const hasFrance = activeModes.includes("culture_france");
 
     const cPool = countryModes.length > 0 ? shuffle(getFilteredCountries()) : [];
-    const qPool = hasCulture ? shuffle(getFilteredCulture()) : [];
+    const geoQPool = hasGeo ? shuffle(getFilteredCultureGeo()) : [];
+    const frQPool = hasFrance ? shuffle(getFilteredCultureFrance()) : [];
 
     const out = [];
-    let ci = 0, qi = 0;
+    let ci = 0, gi = 0, fi = 0;
     let cycle = [];
+
+    const pickFromSlot = (slot, idx) => {
+      if (slot === "culture_geo" && gi < geoQPool.length) {
+        return makeCultureQuestion(geoQPool[gi++], inputMode, "culture_geo");
+      }
+      if (slot === "culture_france" && fi < frQPool.length) {
+        return makeCultureQuestion(frQPool[fi++], inputMode, "culture_france");
+      }
+      if (slot !== "culture_geo" && slot !== "culture_france" && ci < cPool.length) {
+        return makeCountryQuestion(cPool[ci++], slot, inputMode);
+      }
+      // Fallback si le pool de ce slot est épuisé
+      if (ci < cPool.length && countryModes.length > 0) {
+        return makeCountryQuestion(cPool[ci++], countryModes[idx % countryModes.length], inputMode);
+      }
+      if (hasGeo && gi < geoQPool.length) {
+        return makeCultureQuestion(geoQPool[gi++], inputMode, "culture_geo");
+      }
+      if (hasFrance && fi < frQPool.length) {
+        return makeCultureQuestion(frQPool[fi++], inputMode, "culture_france");
+      }
+      return null;
+    };
 
     for (let i = 0; i < count; i++) {
       if (cycle.length === 0) cycle = shuffle(activeModes);
-      const slot = cycle.shift();
-
-      if (slot === "culture") {
-        if (qi < qPool.length) {
-          out.push(makeCultureQuestion(qPool[qi++], inputMode));
-        } else if (ci < cPool.length && countryModes.length > 0) {
-          const fallbackMode = countryModes[i % countryModes.length];
-          out.push(makeCountryQuestion(cPool[ci++], fallbackMode, inputMode));
-        } else {
-          break;
-        }
-      } else {
-        if (ci < cPool.length) {
-          out.push(makeCountryQuestion(cPool[ci++], slot, inputMode));
-        } else if (qi < qPool.length && hasCulture) {
-          out.push(makeCultureQuestion(qPool[qi++], inputMode));
-        } else {
-          break;
-        }
-      }
+      const q = pickFromSlot(cycle.shift(), i);
+      if (!q) break;
+      out.push(q);
     }
     return out;
   }
@@ -1129,7 +1194,10 @@ export function mount(container, ctx) {
     lastCdShown = null;
     renderedQuestionKey = null;
     preservedViewBox = null;
+    jpTrackedQKey = null;
+    localJpAttempts = [];
     clearTimeout(autoTimer);
+    clearTimeout(jpDraftTimer);
 
     await ctx.setData("", {
       matchId: now,
@@ -1148,15 +1216,17 @@ export function mount(container, ctx) {
       qStartedAt: now,
       qEndsAt: now + cfgTimeSec * 1000,
       nextAt: 0,
-      answers: null
+      answers: null,
+      drafts: null
     });
   }
 
-  async function submitMyAnswer({ choice = -1, text = "", iso = "", clickLat = null, clickLon = null, isCorrect = false }) {
+  async function submitMyAnswer({ choice = -1, text = "", iso = "", clickLat = null, clickLon = null, isCorrect = false, passed = false }) {
     if (!latestState || latestState.phase !== "question") return;
     const qIdx = latestState.qIndex || 0;
     if (latestState.answers?.[qIdx]?.[ctx.myId]) return;
 
+    clearTimeout(jpDraftTimer);
     const q = (latestState.questions || [])[qIdx];
     const now = serverNow();
     const totalMs = (latestState.timeSec || 18) * 1000;
@@ -1173,11 +1243,15 @@ export function mount(container, ctx) {
     const payload = {
       choice,
       iso: iso || "",
-      text: String(text || "").slice(0, 48),
+      text: String(text || "").trim().slice(0, 48),
       correct: Boolean(isCorrect),
+      passed: Boolean(passed),
       speedRatio: Math.round(speedRatio * 100) / 100,
       ts: now
     };
+    if (localJpAttempts.length > 0) {
+      payload.attempts = localJpAttempts.slice(-3);
+    }
     if (typeof clickLat === "number" && typeof clickLon === "number") {
       payload.clickLat = clickLat;
       payload.clickLon = clickLon;
@@ -1358,6 +1432,164 @@ export function mount(container, ctx) {
     }).join("");
   }
 
+  // --- MUR DE LA HONTE UNIVERSEL (CARTE, QCM & JETPUNK) ---
+  function renderAnswersRecapHTML(state, q, qIdx) {
+    const rosterList = Object.values(state.roster || {});
+    if (rosterList.length === 0) return "";
+
+    const qAns = state.answers?.[qIdx] || {};
+    const qDrafts = state.drafts?.[qIdx] || {};
+    const wrongCount = rosterList.filter((p) => !qAns[p.id]?.correct).length;
+    const isSoloFailCase = rosterList.length >= 2 && wrongCount === 1;
+
+    // 1. MODE CLIQUE SUR LA CARTE
+    if (q.qType === "map_click") {
+      const rows = rosterList.map((p) => {
+        const a = qAns[p.id];
+        if (!a || !a.iso) return { p, status: "timeout", km: Infinity, place: "" };
+        if (a.correct) return { p, status: "ok", km: 0, place: q.country };
+        const c = countryByIso.get(a.iso);
+        const lat = typeof a.clickLat === "number" ? a.clickLat : (c?.lat ?? q.lat);
+        const lon = typeof a.clickLon === "number" ? a.clickLon : (c?.lon ?? q.lon);
+        const km = haversineKm(lat, lon, q.lat, q.lon);
+        return { p, status: "miss", km, place: c?.country || a.text || a.iso.toUpperCase() };
+      });
+
+      const wrongRows = rows.filter((r) => r.status === "miss");
+      const worstKm = wrongRows.length > 0 ? Math.max(...wrongRows.map((r) => r.km)) : 0;
+      const ordered = [
+        ...rows.filter((r) => r.status === "ok"),
+        ...wrongRows.sort((a, b) => a.km - b.km),
+        ...rows.filter((r) => r.status === "timeout")
+      ];
+
+      return `
+        <div class="geo-answers-recap">
+          ${ordered.map((r) => {
+            if (r.status === "ok") {
+              return `<span class="geo-guess-pill ok">${avatarMarkup(r.p.avatar, r.p.color, 18)} <strong style="color:${r.p.color};">${ctx.esc(r.p.name)}</strong> 🎯 Pile dessus</span>`;
+            }
+            if (r.status === "timeout") {
+              return `<span class="geo-guess-pill ${isSoloFailCase ? "shame" : "miss"}">${avatarMarkup(r.p.avatar, r.p.color, 18)} <strong style="color:${r.p.color};">${ctx.esc(r.p.name)}</strong> ⏱️ Temps écoulé ${isSoloFailCase ? "<span>🤡 Solo fail</span>" : ""}</span>`;
+            }
+            const isWorst = worstKm >= 1500 && r.km === worstKm;
+            return `
+              <span class="geo-guess-pill ${isWorst || isSoloFailCase ? "shame" : "miss"}">
+                ${avatarMarkup(r.p.avatar, r.p.color, 18)}
+                <strong style="color:${r.p.color};">${ctx.esc(r.p.name)}</strong>
+                → ${ctx.esc(r.place)} <small>(${r.km.toLocaleString("fr-FR")} km)</small>
+                ${isWorst ? `<span>🤡 GPS HS</span>` : (isSoloFailCase ? `<span>🤡 Solo fail</span>` : "")}
+              </span>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    // 2. MODE QCM
+    if (state.inputMode === "qcm") {
+      const rows = rosterList.map((p) => {
+        const a = qAns[p.id];
+        if (!a || typeof a.choice !== "number" || a.choice < 0) return { p, status: "timeout", text: "" };
+        const txt = q.choices?.[a.choice] || a.text || "—";
+        return { p, status: a.correct ? "ok" : "miss", text: txt };
+      });
+      const ordered = [
+        ...rows.filter((r) => r.status === "ok"),
+        ...rows.filter((r) => r.status === "miss"),
+        ...rows.filter((r) => r.status === "timeout")
+      ];
+
+      return `
+        <div class="geo-answers-recap">
+          ${ordered.map((r) => {
+            if (r.status === "ok") {
+              return `<span class="geo-guess-pill ok">${avatarMarkup(r.p.avatar, r.p.color, 18)} <strong style="color:${r.p.color};">${ctx.esc(r.p.name)}</strong> ✅ ${ctx.esc(r.text)}</span>`;
+            }
+            if (r.status === "timeout") {
+              return `<span class="geo-guess-pill ${isSoloFailCase ? "shame" : "miss"}">${avatarMarkup(r.p.avatar, r.p.color, 18)} <strong style="color:${r.p.color};">${ctx.esc(r.p.name)}</strong> ⏱️ N'a rien répondu ${isSoloFailCase ? "<span>🤡 Solo fail</span>" : ""}</span>`;
+            }
+            return `
+              <span class="geo-guess-pill ${isSoloFailCase ? "shame" : "miss"}">
+                ${avatarMarkup(r.p.avatar, r.p.color, 18)}
+                <strong style="color:${r.p.color};">${ctx.esc(r.p.name)}</strong>
+                ❌ → « ${ctx.esc(r.text)} »
+                ${isSoloFailCase ? `<span>🤡 Solo fail</span>` : ""}
+              </span>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    // 3. MODE JETPUNK (RÉVÈLE LES RÉPONSES, TENTATIVES RATÉES & BROUILLONS)
+    const rows = rosterList.map((p) => {
+      const a = qAns[p.id];
+      const d = qDrafts[p.id];
+      const rawAttempts = [...(a?.attempts || []), ...(d?.attempts || [])];
+      const uniqAttempts = [];
+      const seen = new Set();
+      rawAttempts.forEach((x) => {
+        const clean = String(x || "").trim();
+        const k = normalizeStr(clean);
+        if (clean && !seen.has(k)) {
+          seen.add(k);
+          uniqAttempts.push(clean);
+        }
+      });
+
+      const draftText = String(a?.text || d?.draft || "").trim();
+
+      if (a?.correct) {
+        return { p, status: "ok", text: a.text || q.answer, attempts: uniqAttempts };
+      }
+      if (a?.passed) {
+        return { p, status: "pass", text: draftText, attempts: uniqAttempts };
+      }
+      return { p, status: "timeout", text: draftText, attempts: uniqAttempts };
+    });
+
+    const ordered = [
+      ...rows.filter((r) => r.status === "ok"),
+      ...rows.filter((r) => r.status === "pass"),
+      ...rows.filter((r) => r.status === "timeout")
+    ];
+
+    return `
+      <div class="geo-answers-recap">
+        ${ordered.map((r) => {
+          const triesFmt = r.attempts.map((t) => `« ${ctx.esc(t)} »`).join(", ");
+          if (r.status === "ok") {
+            const extra = r.attempts.length > 0 ? ` <small style="color:#fde68a;">(après : ${triesFmt})</small>` : "";
+            return `<span class="geo-guess-pill ok">${avatarMarkup(r.p.avatar, r.p.color, 18)} <strong style="color:${r.p.color};">${ctx.esc(r.p.name)}</strong> ✅ ${ctx.esc(r.text)}${extra}</span>`;
+          }
+          const isShame = isSoloFailCase || r.attempts.length >= 2;
+          let detail = "";
+          if (r.attempts.length > 0) {
+            detail = `❌ a tenté : ${triesFmt}`;
+            if (r.text && !r.attempts.some((t) => normalizeStr(t) === normalizeStr(r.text))) {
+              detail += ` <small>(puis « ${ctx.esc(r.text)} »)</small>`;
+            }
+          } else if (r.text) {
+            detail = r.status === "pass"
+              ? `⏭️ a passé sur « ${ctx.esc(r.text)} »`
+              : `⏱️ bloquait sur « ${ctx.esc(r.text)} »`;
+          } else {
+            detail = r.status === "pass" ? "⏭️ a passé (page blanche)" : "⏱️ page blanche";
+          }
+          return `
+            <span class="geo-guess-pill ${isShame ? "shame" : "miss"}">
+              ${avatarMarkup(r.p.avatar, r.p.color, 18)}
+              <strong style="color:${r.p.color};">${ctx.esc(r.p.name)}</strong>
+              ${detail}
+              ${isSoloFailCase ? `<span>🤡 Solo fail</span>` : ""}
+            </span>
+          `;
+        }).join("")}
+      </div>
+    `;
+  }
+
   // --- RENDU ---
   function render() {
     const state = latestState || { phase: "setup" };
@@ -1396,8 +1628,9 @@ export function mount(container, ctx) {
               ${BASE_MODE_IDS.map((id) => {
                 const m = GAME_MODES[id];
                 const on = selectedModes.has(id);
+                const extraCls = id === "culture_france" ? "france-btn" : "";
                 return `
-                  <button type="button" class="geo-mode-btn ${on ? "active" : ""}" data-mode="${m.id}">
+                  <button type="button" class="geo-mode-btn ${extraCls} ${on ? "active" : ""}" data-mode="${m.id}">
                     <span class="geo-mode-check">${on ? "✓" : "+"}</span>
                     <strong>${m.icon} ${m.label}</strong>
                     <small>${m.desc}</small>
@@ -1446,7 +1679,8 @@ export function mount(container, ctx) {
                     const meta = DIFF_META[d];
                     let cnt = 0;
                     if (hasCountryModeSelected()) cnt += countriesPool.filter((c) => c.diff === d && selectedContinents.has(c.continent)).length;
-                    if (selectedModes.has("culture")) cnt += culturePool.filter((q) => q.diff === d && (selectedCultureCats.size === 0 || selectedCultureCats.has(q.cat))).length;
+                    if (selectedModes.has("culture_geo")) cnt += cultureGeoPool.filter((q) => q.diff === d && (selectedGeoCats.size === 0 || selectedGeoCats.has(q.cat))).length;
+                    if (selectedModes.has("culture_france")) cnt += cultureFrancePool.filter((q) => q.diff === d && (selectedFranceCats.size === 0 || selectedFranceCats.has(q.cat))).length;
                     return `
                       <button type="button" class="geo-chip ${selectedDiffs.has(d) ? "active" : ""}" style="--cc:${meta.color};" data-diff="${d}">
                         ${meta.icon} ${d} ×${meta.mult} (${cnt})
@@ -1469,19 +1703,40 @@ export function mount(container, ctx) {
                 </div>
               ` : ""}
 
-              ${selectedModes.has("culture") && cultureCategories.length > 0 ? `
+              ${selectedModes.has("culture_geo") && cultureGeoCategories.length > 0 ? `
                 <div class="geo-opt-card">
                   <div class="geo-row" style="justify-content:space-between;">
-                    <strong style="font-size:0.84rem;color:#ffb703;">📚 Thèmes Culture Géo</strong>
-                    <button type="button" id="geo-cult-all" class="geo-map-btn">Tout</button>
+                    <strong style="font-size:0.84rem;color:#ffb703;">🌍 Thèmes Quiz Géo</strong>
+                    <button type="button" id="geo-gcat-all" class="geo-map-btn">Tout</button>
                   </div>
                   <div class="geo-row">
-                    ${cultureCategories.map((cat) => {
-                      const cnt = culturePool.filter((q) => q.cat === cat && selectedDiffs.has(q.diff)).length;
-                      const on = selectedCultureCats.has(cat);
+                    ${cultureGeoCategories.map((cat) => {
+                      const cnt = cultureGeoPool.filter((q) => q.cat === cat && selectedDiffs.has(q.diff)).length;
+                      const on = selectedGeoCats.has(cat);
                       return `
-                        <button type="button" class="geo-chip ${on ? "active" : ""}" style="--cc:#c084fc;" data-ccat="${ctx.esc(cat)}">
+                        <button type="button" class="geo-chip ${on ? "active" : ""}" style="--cc:#c084fc;" data-gcat="${ctx.esc(cat)}">
                           ${on ? "✓" : "+"} ${ctx.esc(cat)} (${cnt})
+                        </button>
+                      `;
+                    }).join("")}
+                  </div>
+                </div>
+              ` : ""}
+
+              ${selectedModes.has("culture_france") && cultureFranceCategories.length > 0 ? `
+                <div class="geo-opt-card">
+                  <div class="geo-row" style="justify-content:space-between;">
+                    <strong style="font-size:0.84rem;color:#60a5fa;">🇫🇷 Thèmes Culture France</strong>
+                    <button type="button" id="geo-fcat-all" class="geo-map-btn">Tout</button>
+                  </div>
+                  <div class="geo-row">
+                    ${cultureFranceCategories.map((cat) => {
+                      const cnt = cultureFrancePool.filter((q) => q.cat === cat && selectedDiffs.has(q.diff)).length;
+                      const on = selectedFranceCats.has(cat);
+                      const shortLbl = cat.replace(/^France\s*[-–:]\s*/i, "") || cat;
+                      return `
+                        <button type="button" class="geo-chip ${on ? "active" : ""}" style="--cc:#60a5fa;" data-fcat="${ctx.esc(cat)}">
+                          ${on ? "✓" : "+"} ${ctx.esc(shortLbl)} (${cnt})
                         </button>
                       `;
                     }).join("")}
@@ -1570,14 +1825,24 @@ export function mount(container, ctx) {
           else selectedContinents.add(c);
           render();
         }));
-        root.querySelectorAll("[data-ccat]").forEach((b) => b.addEventListener("click", () => {
-          const cat = b.dataset.ccat;
-          if (selectedCultureCats.has(cat)) { if (selectedCultureCats.size > 1) selectedCultureCats.delete(cat); }
-          else selectedCultureCats.add(cat);
+        root.querySelectorAll("[data-gcat]").forEach((b) => b.addEventListener("click", () => {
+          const cat = b.dataset.gcat;
+          if (selectedGeoCats.has(cat)) { if (selectedGeoCats.size > 1) selectedGeoCats.delete(cat); }
+          else selectedGeoCats.add(cat);
           render();
         }));
-        root.querySelector("#geo-cult-all")?.addEventListener("click", () => {
-          selectedCultureCats = new Set(cultureCategories);
+        root.querySelector("#geo-gcat-all")?.addEventListener("click", () => {
+          selectedGeoCats = new Set(cultureGeoCategories);
+          render();
+        });
+        root.querySelectorAll("[data-fcat]").forEach((b) => b.addEventListener("click", () => {
+          const cat = b.dataset.fcat;
+          if (selectedFranceCats.has(cat)) { if (selectedFranceCats.size > 1) selectedFranceCats.delete(cat); }
+          else selectedFranceCats.add(cat);
+          render();
+        }));
+        root.querySelector("#geo-fcat-all")?.addEventListener("click", () => {
+          selectedFranceCats = new Set(cultureFranceCategories);
           render();
         });
         root.querySelector("#geo-start")?.addEventListener("click", startGame);
@@ -1624,6 +1889,15 @@ export function mount(container, ctx) {
       const amInRoster = Boolean(roster[ctx.myId]);
       const diffInfo = DIFF_META[q.diff] || DIFF_META.Facile;
       const isMapQ = q.qType === "map_click" || q.qType === "map_name";
+      const isCultQ = isCultureQuestionType(q.qType);
+
+      // Reset du suivi des tentatives JetPunk à chaque nouvelle question
+      const trackKey = `${state.matchId}_${qIdx}`;
+      if (jpTrackedQKey !== trackKey) {
+        jpTrackedQKey = trackKey;
+        localJpAttempts = [];
+        clearTimeout(jpDraftTimer);
+      }
 
       // Révélation auto quand tous les joueurs connectés ont répondu
       if (isHost && !isReveal) {
@@ -1695,8 +1969,9 @@ export function mount(container, ctx) {
           <small style="color:#94a3b8;font-weight:700;">Continent : ${ctx.esc(q.continent)}</small>
         `;
       } else {
+        const cultIcon = q.qType === "culture_france" ? "🇫🇷" : "🌍";
         stageHTML = `
-          <div class="geo-q-label">📚 ${ctx.esc(q.cat || "Culture Géo")}</div>
+          <div class="geo-q-label">${cultIcon} ${ctx.esc(q.cat || "Quiz Géo")}</div>
           ${q.iso ? `<div class="geo-flag-frame"><img class="geo-flag-img" src="${flagUrl(q.iso, 320)}" alt="Drapeau" onerror="this.style.display='none'" /></div>` : ""}
           <div class="geo-q-main" style="font-size:1.32rem;">${ctx.esc(q.question)}</div>
         `;
@@ -1716,16 +1991,26 @@ export function mount(container, ctx) {
           <div class="geo-choices">
             ${(q.choices || []).map((ch, idx) => {
               const picked = myAns && myAns.choice === idx;
+              const voters = isReveal ? rosterList.filter((p) => qAns[p.id]?.choice === idx) : [];
               let cls = "geo-choice-btn";
               if (isReveal) {
                 if (idx === q.answerIdx) cls += " correct";
-                else if (picked) cls += " wrong";
+                else if (picked || voters.length > 0) cls += " wrong";
               } else if (picked) {
                 cls += " picked";
               }
               return `
                 <button type="button" class="${cls}" data-ch="${idx}" ${(!amInRoster || Boolean(myAns) || isReveal) ? "disabled" : ""}>
-                  ${ctx.esc(ch)}
+                  <span>${ctx.esc(ch)}</span>
+                  ${voters.length > 0 ? `
+                    <div class="geo-choice-voters">
+                      ${voters.map((vp) => `
+                        <span class="geo-voter-tag" style="border-color:${vp.color};color:${vp.color};">
+                          ${avatarMarkup(vp.avatar, vp.color, 16)} ${ctx.esc(vp.name)}
+                        </span>
+                      `).join("")}
+                    </div>
+                  ` : ""}
                 </button>
               `;
             }).join("")}
@@ -1743,7 +2028,7 @@ export function mount(container, ctx) {
         } else if (!isReveal) {
           answerZoneHTML = `
             <form id="geo-jp-form" class="geo-jp-form">
-              <input id="geo-type-input" type="text" maxlength="44" placeholder="Tape ta réponse (validation auto façon JetPunk)..." autocomplete="off" spellcheck="false" />
+              <input id="geo-type-input" type="text" maxlength="44" placeholder="Tape ta réponse (Entrée pour tenter, validation auto JetPunk)..." autocomplete="off" spellcheck="false" />
               <button type="submit" class="btn-primary" style="padding:10px 16px;">OK</button>
               <button type="button" id="geo-jp-pass" class="btn-ghost" style="padding:10px 14px;">Passer</button>
             </form>
@@ -1753,55 +2038,13 @@ export function mount(container, ctx) {
 
       let revealHTML = "";
       if (isReveal) {
-        let mapRecapHTML = "";
-        if (q.qType === "map_click") {
-          const rows = rosterList.map((p) => {
-            const a = qAns[p.id];
-            if (!a || !a.iso) return { p, status: "timeout", km: Infinity, place: "" };
-            if (a.correct) return { p, status: "ok", km: 0, place: q.country };
-            const c = countryByIso.get(a.iso);
-            const lat = typeof a.clickLat === "number" ? a.clickLat : (c?.lat ?? q.lat);
-            const lon = typeof a.clickLon === "number" ? a.clickLon : (c?.lon ?? q.lon);
-            const km = haversineKm(lat, lon, q.lat, q.lon);
-            return { p, status: "miss", km, place: c?.country || a.text || a.iso.toUpperCase() };
-          });
-
-          const wrongRows = rows.filter((r) => r.status === "miss");
-          const worstKm = wrongRows.length > 0 ? Math.max(...wrongRows.map((r) => r.km)) : 0;
-          const ordered = [
-            ...rows.filter((r) => r.status === "ok"),
-            ...wrongRows.sort((a, b) => a.km - b.km),
-            ...rows.filter((r) => r.status === "timeout")
-          ];
-
-          mapRecapHTML = `
-            <div class="geo-map-recap">
-              ${ordered.map((r) => {
-                if (r.status === "ok") {
-                  return `<span class="geo-guess-pill ok">${avatarMarkup(r.p.avatar, r.p.color, 18)} <strong style="color:${r.p.color};">${ctx.esc(r.p.name)}</strong> 🎯 Pile dessus</span>`;
-                }
-                if (r.status === "timeout") {
-                  return `<span class="geo-guess-pill">${avatarMarkup(r.p.avatar, r.p.color, 18)} <strong style="color:${r.p.color};">${ctx.esc(r.p.name)}</strong> ⏱️ Temps écoulé</span>`;
-                }
-                const isWorst = worstKm >= 1500 && r.km === worstKm;
-                return `
-                  <span class="geo-guess-pill ${isWorst ? "shame" : ""}">
-                    ${avatarMarkup(r.p.avatar, r.p.color, 18)}
-                    <strong style="color:${r.p.color};">${ctx.esc(r.p.name)}</strong>
-                    → ${ctx.esc(r.place)} <small>(${r.km.toLocaleString("fr-FR")} km)</small>
-                    ${isWorst ? `<span>🤡 GPS HS</span>` : ""}
-                  </span>
-                `;
-              }).join("")}
-            </div>
-          `;
-        }
-
-        if (q.qType === "culture") {
+        const recapHTML = renderAnswersRecapHTML(state, q, qIdx);
+        if (isCultQ) {
           revealHTML = `
             <div class="geo-reveal-card">
               <div><strong style="color:#4ade80;font-size:1.08rem;">✅ ${ctx.esc(q.answer)}</strong></div>
               ${q.funFact ? `<div class="geo-funfact">💡 ${ctx.esc(q.funFact)}</div>` : ""}
+              ${recapHTML}
             </div>
           `;
         } else {
@@ -1815,13 +2058,14 @@ export function mount(container, ctx) {
                   <small style="color:#94a3b8;">(${ctx.esc(q.continent)})</small>
                 </span>
               </div>
-              ${mapRecapHTML}
+              ${recapHTML}
             </div>
           `;
         }
       }
 
       const remSec = isReveal ? 0 : Math.max(0, Math.ceil(((state.qEndsAt || 0) - serverNow()) / 1000));
+      const modeBadgeInfo = GAME_MODES[q.qType] || GAME_MODES.culture_geo;
 
       root.innerHTML = `
         <div class="card geo-box">
@@ -1829,7 +2073,7 @@ export function mount(container, ctx) {
             <div class="geo-row">
               <span class="role-badge">QUESTION ${qIdx + 1} / ${questions.length}</span>
               <span class="geo-diff-pill" style="--dc:${diffInfo.color};">${diffInfo.icon} ${ctx.esc(q.diff)} ×${diffInfo.mult}</span>
-              <span style="font-size:0.76rem;color:#94a3b8;font-weight:700;">${GAME_MODES[q.qType]?.icon || "🌍"} ${GAME_MODES[q.qType]?.label || "Géo"}</span>
+              <span style="font-size:0.76rem;color:#94a3b8;font-weight:700;">${modeBadgeInfo.icon} ${modeBadgeInfo.label}</span>
             </div>
             <strong id="geo-sec-txt" style="font-size:1.1rem;color:${remSec <= 5 ? "#ef4444" : "#00d4ff"};">
               ${isReveal ? "RÉPONSE" : `⏱️ ${remSec}s`}
@@ -1895,19 +2139,29 @@ export function mount(container, ctx) {
       if (jpInput) {
         jpInput.focus();
         jpInput.addEventListener("input", () => {
-          if (isGeoAnswerMatch(jpInput.value, q.accepted, false)) {
-            submitMyAnswer({ text: jpInput.value, isCorrect: true });
+          const val = jpInput.value;
+          if (isGeoAnswerMatch(val, q.accepted, false)) {
+            submitMyAnswer({ text: val, isCorrect: true });
+            return;
           }
+          clearTimeout(jpDraftTimer);
+          jpDraftTimer = setTimeout(() => pushJetPunkDraft(qIdx, jpInput.value), 550);
         });
       }
       if (jpForm) {
         jpForm.addEventListener("submit", (e) => {
           e.preventDefault();
-          const val = jpInput ? jpInput.value : "";
+          const val = jpInput ? jpInput.value.trim() : "";
+          if (!val) return;
           if (isGeoAnswerMatch(val, q.accepted, true)) {
             submitMyAnswer({ text: val, isCorrect: true });
           } else if (jpInput) {
             fx.ko();
+            if (!localJpAttempts.some((t) => normalizeStr(t) === normalizeStr(val))) {
+              localJpAttempts.push(val.slice(0, 36));
+              if (localJpAttempts.length > 3) localJpAttempts.shift();
+            }
+            pushJetPunkDraft(qIdx, "");
             jpForm.classList.remove("geo-jp-shake");
             void jpForm.offsetWidth;
             jpForm.classList.add("geo-jp-shake");
@@ -1915,7 +2169,10 @@ export function mount(container, ctx) {
           }
         });
       }
-      root.querySelector("#geo-jp-pass")?.addEventListener("click", () => submitMyAnswer({ text: "", isCorrect: false }));
+      root.querySelector("#geo-jp-pass")?.addEventListener("click", () => {
+        const currentVal = jpInput ? jpInput.value.trim() : "";
+        submitMyAnswer({ text: currentVal, isCorrect: false, passed: true });
+      });
       root.querySelector("#geo-force-rev")?.addEventListener("click", revealCurrentQuestion);
       root.querySelector("#geo-next")?.addEventListener("click", triggerNextFromReveal);
       return;
@@ -2070,7 +2327,10 @@ export function mount(container, ctx) {
       lastAutoKey = null;
       lastCdShown = null;
       revealedSoundKey = null;
+      jpTrackedQKey = null;
+      localJpAttempts = [];
       clearTimeout(autoTimer);
+      clearTimeout(jpDraftTimer);
     }
     if (data?.phase !== "countdown") {
       lastCdShown = null;
@@ -2081,6 +2341,7 @@ export function mount(container, ctx) {
   activeCleanup = () => {
     clearInterval(tickInterval);
     clearTimeout(autoTimer);
+    clearTimeout(jpDraftTimer);
   };
 
   loadAllData();
