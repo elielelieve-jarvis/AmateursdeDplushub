@@ -99,12 +99,12 @@ const GAMES_CATALOG = [
     noScore: true
   },
   {
-  id: "biscotte",
-  title: "Le Jeu de la Biscotte",
-  icon: "🥐",
-  desc: "Cadence, crampes du poignet et Tue-l'Amour. Règle unique : ne pas finir dernier.",
-  ready: true
-},
+    id: "biscotte",
+    title: "Le Jeu de la Biscotte",
+    icon: "🥐",
+    desc: "Cadence, crampes du poignet et Tue-l'Amour. Règle unique : ne pas finir dernier.",
+    ready: true
+  },
   {
     id: "testqi",
     title: "Test de QI",
@@ -152,8 +152,6 @@ const GAMES_CATALOG = [
     ready: true,
     scoreMeta: { unit: "victoires", mode: "high" }
   },
-
-  // === À VENIR ===
   {
     id: "loupgarou",
     title: "Loup-Garou",
@@ -161,6 +159,64 @@ const GAMES_CATALOG = [
     desc: "Village, Loups, Voyante & Sorcière : mensonges en vocal et votes sous tension.",
     ready: true,
     scoreMeta: { unit: "victoires", mode: "high" }
+  },
+
+  // === NOUVELLES CARTOUCHES À VENIR ===
+  {
+    id: "tournoi",
+    title: "Mode Tournoi",
+    icon: "🏆",
+    desc: "Arbre 1v1 automatique (Échecs, Bow Royale, Smash, Géo, QI, Réflexe, Trail...) jusqu'à la Grande Finale.",
+    ready: false,
+    scoreMeta: { unit: "trophées", mode: "high" }
+  },
+  {
+    id: "trail",
+    title: "Course de Trail",
+    icon: "🏃‍♂️",
+    desc: "Martèle ton clavier façon Biscotte pour avaler le D+ et appuie sur les 2 touches pour sauter les obstacles.",
+    ready: false,
+    scoreMeta: { unit: "victoires", mode: "high" }
+  },
+  {
+    id: "petitschevaux",
+    title: "Les Petits Chevaux",
+    icon: "🐴",
+    desc: "Le classique Ludo en multi : sors tes pions, croque tes potes et rentre à l'écurie en premier.",
+    ready: false,
+    scoreMeta: { unit: "victoires", mode: "high" }
+  },
+  {
+    id: "dames",
+    title: "Jeu de Dames",
+    icon: "⚫",
+    desc: "Duels de dames en ligne : prises obligatoires, rafles en chaîne et dames volantes.",
+    ready: false,
+    scoreMeta: { unit: "victoires", mode: "high" }
+  },
+  {
+    id: "solitaire",
+    title: "Solitaire",
+    icon: "🃏",
+    desc: "Klondike classique en solo ou en duel chrono sur exactement la même donne contre les autres.",
+    ready: false,
+    scoreMeta: { unit: "pts", mode: "high" }
+  },
+  {
+    id: "monopoly",
+    title: "Monopoly D+",
+    icon: "🎩",
+    desc: "Le Monopoly revisité avec vos lieux, vos taxes absurdes, vos gares et vos cartes Chance maison.",
+    ready: false,
+    scoreMeta: { unit: "victoires", mode: "high" }
+  },
+  {
+    id: "ileminijeux",
+    title: "L'Île aux Mini-Jeux",
+    icon: "🏝️",
+    desc: "Progression sur une île façon Plato / Wii Sports remplie d'épreuves et de mini-jeux rapides.",
+    ready: false,
+    scoreMeta: { unit: "étoiles", mode: "high" }
   },
   {
     id: "hideandseek",
@@ -954,13 +1010,19 @@ async function syncActiveGame(targetGameId) {
       myAvatar,
       roomCode,
       firebaseConfig,
+      gamesCatalog: GAMES_CATALOG,
       esc,
       safeAvatar,
       now: () => Date.now() + serverTimeOffset,
       isHost: () => hostId === myId,
       getHostId: () => hostId,
       getPlayers: () => players,
-      onPlayersChange: (cb) => { playerListeners.push(cb); },
+      onPlayersChange: (cb) => {
+        playerListeners.push(cb);
+        return () => {
+          playerListeners = playerListeners.filter((fn) => fn !== cb);
+        };
+      },
       backToLobby: () => {
         if (hostId === myId) {
           update(ref(db, `rooms/${roomCode}`), { activeGame: null, gameData: null });
