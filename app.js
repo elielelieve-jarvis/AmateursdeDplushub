@@ -9,6 +9,7 @@ import {
   onDisconnect
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { createScoreManager } from "./scores.js";
+import { createMusicManager } from "./music.js";
 
 // Configuration Firebase
 const firebaseConfig = {
@@ -27,13 +28,8 @@ const db = getDatabase(app);
 // ==========================================
 // CURATION DU SYSTÈME DE CLASSEMENT
 // ==========================================
-// Jeux mis en avant dans le classement compétitif (les espaces chill / sans enjeu sont exclus)
 const UNRANKED_GAMES = new Set(["deeptalk", "pictionary"]);
 
-/**
- * Vérifie si un score ou un record doit être enregistré dans le classement du Hub.
- * Bloque notamment les espaces chill (DeepTalk) et les modes non compétitifs (Bow Royale PvE / Chasse).
- */
 function isScoreAllowed(gameId, payload = null) {
   if (!gameId || UNRANKED_GAMES.has(gameId)) return false;
 
@@ -70,6 +66,15 @@ const GAMES_CATALOG = [
 
   // === JOUABLES COMPÉTITIFS ===
   {
+    id: "tournoi",
+    title: "Mode Tournoi",
+    icon: "🏆",
+    desc: "Arbre 1v1 automatique (Échecs, Bow Royale, Smash, Géo, QI, Réflexe) avec Vie en Or, Spectateur & Killcams.",
+    ready: true,
+    badge: "TOURNOI",
+    scoreMeta: { unit: "trophées", mode: "high" }
+  },
+  {
     id: "zombies",
     title: "Zombies 3D",
     icon: "🧟",
@@ -82,6 +87,54 @@ const GAMES_CATALOG = [
     icon: "🏹",
     desc: "FPS 3D en forêt à l'arc : Match à mort, Équipes (classé PvP), Chasse PvE & tags libres.",
     ready: true
+  },
+  {
+    id: "smash",
+    title: "Smash / Street Fighter",
+    icon: "🥊",
+    desc: "Arène 2D 3 étages : Grab/Shield/Frappe, attaques 8-dir, spéciales directionnelles, ledge grab & KO.",
+    ready: true,
+    scoreMeta: { unit: "KO", mode: "high" }
+  },
+  {
+    id: "trail",
+    title: "Course de Trail",
+    icon: "🏃‍♂️",
+    desc: "Martèle les 2 jambes en alternance façon Biscotte et appuie sur les 2 touches ensemble pour sauter les obstacles.",
+    ready: true,
+    scoreMeta: { unit: "victoires", mode: "high" }
+  },
+  {
+    id: "monopoly",
+    title: "Monopoly D+",
+    icon: "🎩",
+    desc: "Plateau custom 40 cases, dés 3D Pokéball, 1 à 4 maisons + 3 hôtels, cagnotte au centre & billets volants.",
+    ready: true,
+    scoreMeta: { unit: "victoires", mode: "high" }
+  },
+  {
+    id: "petitschevaux",
+    title: "Les Petits Chevaux",
+    icon: "🐴",
+    desc: "Plateau français classique 15×15, dé 3D Pokéball sur la map, équipes flexibles & sautillement case par case.",
+    ready: true,
+    scoreMeta: { unit: "victoires", mode: "high" }
+  },
+  {
+    id: "dames",
+    title: "Jeu de Dames",
+    icon: "⚫",
+    desc: "Dames françaises 10×10 & 8×8 : prise obligatoire majoritaire, rafles, dames volantes & Bot IA.",
+    ready: true,
+    scoreMeta: { unit: "victoires", mode: "high" }
+  },
+  {
+    id: "solitaire",
+    title: "Solitaire",
+    icon: "🃏",
+    desc: "Klondike classique en solo ou en duel chrono sur exactement la même donne contre les autres.",
+    ready: true,
+    scoreMeta: { unit: "pts", mode: "high" }
   },
   {
     id: "imposteur",
@@ -129,14 +182,6 @@ const GAMES_CATALOG = [
     scoreMeta: { unit: "pts", mode: "high" }
   },
   {
-    id: "smash",
-    title: "Smash / Street Fighter",
-    icon: "🥊",
-    desc: "Arène de baston 2D en temps réel : combos, éjections, coups spéciaux & KO.",
-    ready: true,
-    scoreMeta: { unit: "KO", mode: "high" }
-  },
-  {
     id: "murder",
     title: "Murder",
     icon: "🔪",
@@ -161,55 +206,7 @@ const GAMES_CATALOG = [
     scoreMeta: { unit: "victoires", mode: "high" }
   },
 
-  // === NOUVELLES CARTOUCHES À VENIR ===
-  {
-    id: "tournoi",
-    title: "Mode Tournoi",
-    icon: "🏆",
-    desc: "Arbre 1v1 automatique (Échecs, Bow Royale, Smash, Géo, QI, Réflexe, Trail...) jusqu'à la Grande Finale.",
-    ready: true,
-    scoreMeta: { unit: "trophées", mode: "high" }
-  },
-  {
-    id: "trail",
-    title: "Course de Trail",
-    icon: "🏃‍♂️",
-    desc: "Martèle ton clavier façon Biscotte pour avaler le D+ et appuie sur les 2 touches pour sauter les obstacles.",
-    ready: true,
-    scoreMeta: { unit: "victoires", mode: "high" }
-  },
-  {
-    id: "petitschevaux",
-    title: "Les Petits Chevaux",
-    icon: "🐴",
-    desc: "Le classique Ludo en multi : sors tes pions, croque tes potes et rentre à l'écurie en premier.",
-    ready: true,
-    scoreMeta: { unit: "victoires", mode: "high" }
-  },
-  {
-    id: "dames",
-    title: "Jeu de Dames",
-    icon: "⚫",
-    desc: "Duels de dames en ligne : prises obligatoires, rafles en chaîne et dames volantes.",
-    ready: true,
-    scoreMeta: { unit: "victoires", mode: "high" }
-  },
-  {
-    id: "solitaire",
-    title: "Solitaire",
-    icon: "🃏",
-    desc: "Klondike classique en solo ou en duel chrono sur exactement la même donne contre les autres.",
-    ready: true,
-    scoreMeta: { unit: "pts", mode: "high" }
-  },
-  {
-    id: "monopoly",
-    title: "Monopoly D+",
-    icon: "🎩",
-    desc: "Le Monopoly revisité avec vos lieux, vos taxes absurdes, vos gares et vos cartes Chance maison.",
-    ready: true,
-    scoreMeta: { unit: "victoires", mode: "high" }
-  },
+  // === À VENIR ===
   {
     id: "ileminijeux",
     title: "L'Île aux Mini-Jeux",
@@ -358,7 +355,374 @@ function showScreen(name) {
 }
 
 // ==========================================
-// MOTEUR GLOBAL DE SCORES & PODIUMS (scores.js)
+// 💬 CHAT PERSISTANT DU SALON (LOBBY + EN JEU)
+// ==========================================
+function createHubChatManager() {
+  if (!document.getElementById("dplus-chat-css")) {
+    const st = document.createElement("style");
+    st.id = "dplus-chat-css";
+    st.textContent = `
+      .cht-nav-btn {
+        position: relative; display: inline-flex; align-items: center; gap: 6px;
+        border-color: rgba(56, 189, 248, 0.55) !important;
+        color: #bae6fd !important; font-weight: 800 !important;
+      }
+      .cht-nav-btn.has-unread {
+        border-color: #ef4444 !important; color: #ffffff !important;
+        background: rgba(239, 68, 68, 0.18) !important;
+      }
+      .cht-badge {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px;
+        background: #ef4444; color: #ffffff; font-size: 0.7rem; font-weight: 900;
+      }
+      .cht-badge.hidden { display: none; }
+
+      .cht-drawer {
+        position: fixed; top: 64px; right: 14px; z-index: 1060;
+        width: min(370px, calc(100vw - 24px));
+        height: min(540px, calc(100vh - 84px));
+        display: flex; flex-direction: column; gap: 8px;
+        background: rgba(9, 13, 26, 0.97); backdrop-filter: blur(10px);
+        border: 1.5px solid rgba(56, 189, 248, 0.55);
+        border-radius: 16px; padding: 12px;
+        box-shadow: 0 20px 52px rgba(0, 0, 0, 0.72);
+        transition: opacity 0.16s ease, transform 0.16s ease;
+      }
+      .cht-drawer.closed {
+        opacity: 0; pointer-events: none; transform: translateY(-10px) scale(0.97);
+      }
+      .cht-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+      .cht-list {
+        flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 7px;
+        padding: 4px 2px;
+      }
+      .cht-msg {
+        display: flex; gap: 8px; align-items: flex-start;
+        padding: 7px 9px; border-radius: 11px;
+        background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+      }
+      .cht-msg.mine {
+        background: rgba(56, 189, 248, 0.13); border-color: rgba(56, 189, 248, 0.3);
+      }
+      .cht-av {
+        width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+        object-fit: cover; border: 1.5px solid var(--cc, #38bdf8); background: #090b14;
+        display: inline-flex; align-items: center; justify-content: center;
+        font-size: 0.64rem; font-weight: 900; color: #fff;
+      }
+      .cht-msg-body { min-width: 0; flex: 1; }
+      .cht-msg-meta {
+        display: flex; justify-content: space-between; align-items: baseline; gap: 6px;
+        font-size: 0.73rem; margin-bottom: 2px;
+      }
+      .cht-msg-text {
+        font-size: 0.84rem; color: #f1f5f9; line-height: 1.35;
+        word-break: break-word; white-space: pre-wrap;
+      }
+      .cht-react-bar {
+        display: flex; gap: 5px; flex-wrap: wrap; justify-content: space-between;
+      }
+      .cht-react-btn {
+        flex: 1; min-width: 32px; padding: 4px 0; border-radius: 8px; font-size: 0.95rem;
+        background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
+        cursor: pointer; transition: 0.1s;
+      }
+      .cht-react-btn:hover { background: rgba(56, 189, 248, 0.24); transform: scale(1.08); }
+      .cht-form { display: flex; gap: 6px; align-items: center; }
+      .cht-form input { flex: 1; font-size: 0.84rem; padding: 8px 10px; border-radius: 10px; }
+
+      .cht-toast {
+        position: fixed; bottom: 16px; right: 16px; z-index: 1040;
+        max-width: min(320px, calc(100vw - 32px));
+        display: flex; align-items: center; gap: 8px;
+        padding: 9px 13px; border-radius: 13px; cursor: pointer;
+        background: rgba(9, 13, 26, 0.95); backdrop-filter: blur(8px);
+        border: 1.5px solid #38bdf8; color: #f8fafc;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.65);
+        font-size: 0.82rem;
+        opacity: 0; pointer-events: none; transform: translateY(12px);
+        transition: opacity 0.2s, transform 0.2s;
+      }
+      .cht-toast.show { opacity: 1; pointer-events: auto; transform: translateY(0); }
+    `;
+    document.head.appendChild(st);
+  }
+
+  let ac = null;
+  function playPopSound() {
+    if (soundMuted) return;
+    try {
+      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === "suspended") ac.resume();
+      const now = ac.currentTime;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(580, now);
+      o.frequency.exponentialRampToValueAtTime(860, now + 0.065);
+      g.gain.setValueAtTime(0.08, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+      o.connect(g); g.connect(ac.destination);
+      o.start(now); o.stop(now + 0.08);
+    } catch {}
+  }
+
+  const drawer = document.createElement("div");
+  drawer.className = "cht-drawer closed";
+  drawer.innerHTML = `
+    <div class="cht-head">
+      <strong style="color:#38bdf8;font-size:0.95rem;">💬 Chat du Salon</strong>
+      <div style="display:flex;gap:5px;align-items:center;">
+        <button type="button" id="cht-sound" class="btn-ghost btn-mini" title="Activer / couper le bip de notification">🔔</button>
+        <button type="button" id="cht-clear" class="btn-ghost btn-mini" style="display:none;" title="Vider le chat (Hôte)">🗑️</button>
+        <button type="button" id="cht-close" class="btn-ghost btn-mini">✕</button>
+      </div>
+    </div>
+    <div id="cht-list" class="cht-list"></div>
+    <div class="cht-react-bar">
+      ${["😂", "🔥", "💀", "🤡", "🥐", "🏆", "💩", "👀"].map((em) => `
+        <button type="button" class="cht-react-btn" data-em="${em}">${em}</button>
+      `).join("")}
+    </div>
+    <form id="cht-form" class="cht-form">
+      <input id="cht-input" type="text" maxlength="260" placeholder="Écris un message au salon..." autocomplete="off" />
+      <button type="submit" class="btn-primary btn-mini" style="padding:8px 12px;">Envoyer</button>
+    </form>
+  `;
+  document.body.appendChild(drawer);
+
+  const toastEl = document.createElement("div");
+  toastEl.className = "cht-toast";
+  document.body.appendChild(toastEl);
+
+  const listEl = drawer.querySelector("#cht-list");
+  const inputEl = drawer.querySelector("#cht-input");
+  const soundBtn = drawer.querySelector("#cht-sound");
+  const clearBtn = drawer.querySelector("#cht-clear");
+
+  let chatRoomCode = null;
+  let chatUnsub = null;
+  let isOpen = false;
+  let unread = 0;
+  let seenIds = new Set();
+  let initialLoaded = false;
+  let toastTimer = null;
+  let lastSendAt = 0;
+  let navButtons = [];
+  let soundMuted = localStorage.getItem("dplus_chat_muted") === "1";
+  soundBtn.textContent = soundMuted ? "🔕" : "🔔";
+
+  // Empêche les touches tapées dans le chat de déclencher les contrôles des jeux (Smash, Trail, Bow Royale...)
+  ["keydown", "keyup", "keypress"].forEach((ev) => {
+    inputEl.addEventListener(ev, (e) => e.stopPropagation());
+  });
+
+  function closeOtherDrawers() {
+    const musClose = document.querySelector(".mus-drawer:not(.closed) #mus-close");
+    if (musClose) musClose.click();
+  }
+
+  function updateNavBadges() {
+    navButtons.forEach((btn) => {
+      btn.classList.toggle("has-unread", unread > 0 && !isOpen);
+      const b = btn.querySelector(".cht-badge");
+      if (b) {
+        b.textContent = unread > 9 ? "9+" : String(unread);
+        b.classList.toggle("hidden", unread <= 0 || isOpen);
+      }
+    });
+  }
+
+  function refreshPermissions() {
+    clearBtn.style.display = (hostId === myId && chatRoomCode) ? "" : "none";
+  }
+
+  function openDrawer() {
+    closeOtherDrawers();
+    isOpen = true;
+    unread = 0;
+    drawer.classList.remove("closed");
+    toastEl.classList.remove("show");
+    updateNavBadges();
+    listEl.scrollTop = listEl.scrollHeight;
+    setTimeout(() => inputEl.focus(), 40);
+  }
+
+  function closeDrawer() {
+    isOpen = false;
+    drawer.classList.add("closed");
+    updateNavBadges();
+  }
+
+  function toggleDrawer() {
+    if (isOpen) closeDrawer();
+    else openDrawer();
+  }
+
+  function showToast(msg) {
+    toastEl.innerHTML = `
+      <span style="font-size:1.1rem;">💬</span>
+      <div style="min-width:0;overflow:hidden;">
+        <div style="font-weight:900;font-size:0.75rem;color:${msg.color || "#38bdf8"};">${esc(msg.name || "Joueur")}</div>
+        <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(msg.text || "")}</div>
+      </div>
+    `;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 3600);
+  }
+
+  async function sendMessage(rawText) {
+    const text = String(rawText || "").trim().slice(0, 260);
+    if (!text || !chatRoomCode) return;
+    const nowPerf = performance.now();
+    if (nowPerf - lastSendAt < 350) return;
+    lastSendAt = nowPerf;
+
+    const ts = Date.now() + serverTimeOffset;
+    const msgId = `m_${ts}_${Math.random().toString(36).slice(2, 6)}`;
+    seenIds.add(msgId);
+    await set(ref(db, `rooms/${chatRoomCode}/chat/${msgId}`), {
+      id: msgId,
+      uid: myId,
+      name: myPseudo || "Joueur",
+      color: myColor || "#38bdf8",
+      avatar: myAvatar || "",
+      text,
+      ts
+    });
+  }
+
+  function formatHHMM(ts) {
+    if (!ts) return "";
+    const d = new Date(ts);
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+
+  function renderMessages(rawObj) {
+    const entries = Object.entries(rawObj || {})
+      .map(([k, v]) => ({ ...(v || {}), _k: k }))
+      .filter((m) => m && m.text)
+      .sort((a, b) => (a.ts || 0) - (b.ts || 0));
+
+    // Limite auto à 60 messages côté hôte pour garder la room légère
+    if (hostId === myId && entries.length > 60 && chatRoomCode) {
+      const toRemove = entries.slice(0, entries.length - 60);
+      const patch = {};
+      toRemove.forEach((m) => { patch[m._k] = null; });
+      update(ref(db, `rooms/${chatRoomCode}/chat`), patch);
+    }
+
+    if (initialLoaded) {
+      const fresh = entries.filter((m) => !seenIds.has(m.id || m._k) && m.uid !== myId);
+      if (fresh.length > 0 && !isOpen) {
+        unread += fresh.length;
+        playPopSound();
+        showToast(fresh[fresh.length - 1]);
+        updateNavBadges();
+      } else if (fresh.length > 0 && isOpen) {
+        playPopSound();
+      }
+    }
+    entries.forEach((m) => seenIds.add(m.id || m._k));
+    initialLoaded = true;
+
+    const nearBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 60;
+
+    if (entries.length === 0) {
+      listEl.innerHTML = `<div style="text-align:center;color:#64748b;font-size:0.8rem;padding:24px 8px;">Aucun message encore — balance la première vanne !</div>`;
+    } else {
+      listEl.innerHTML = entries.map((m) => {
+        const av = safeAvatar(m.avatar);
+        const avHtml = av
+          ? `<img class="cht-av" style="--cc:${m.color || "#38bdf8"};" src="${av}" alt="" />`
+          : `<span class="cht-av" style="--cc:${m.color || "#38bdf8"};">${esc((m.name || "?").slice(0, 2).toUpperCase())}</span>`;
+        return `
+          <div class="cht-msg ${m.uid === myId ? "mine" : ""}">
+            ${avHtml}
+            <div class="cht-msg-body">
+              <div class="cht-msg-meta">
+                <strong style="color:${m.color || "#38bdf8"};">${esc(m.name || "Joueur")}</strong>
+                <span style="color:#64748b;font-size:0.68rem;">${formatHHMM(m.ts)}</span>
+              </div>
+              <div class="cht-msg-text">${esc(m.text)}</div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    if (nearBottom || isOpen) {
+      listEl.scrollTop = listEl.scrollHeight;
+    }
+  }
+
+  drawer.querySelector("#cht-close").addEventListener("click", closeDrawer);
+  toastEl.addEventListener("click", openDrawer);
+
+  soundBtn.addEventListener("click", () => {
+    soundMuted = !soundMuted;
+    localStorage.setItem("dplus_chat_muted", soundMuted ? "1" : "0");
+    soundBtn.textContent = soundMuted ? "🔕" : "🔔";
+  });
+
+  clearBtn.addEventListener("click", () => {
+    if (hostId !== myId || !chatRoomCode) return;
+    if (confirm("Vider tous les messages du chat du salon ?")) {
+      remove(ref(db, `rooms/${chatRoomCode}/chat`));
+    }
+  });
+
+  drawer.querySelectorAll("[data-em]").forEach((b) => {
+    b.addEventListener("click", () => sendMessage(b.dataset.em));
+  });
+
+  drawer.querySelector("#cht-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const val = inputEl.value;
+    inputEl.value = "";
+    sendMessage(val);
+  });
+
+  return {
+    attachButton(parentEl, insertFirst = true) {
+      if (!parentEl) return null;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn-ghost cht-nav-btn";
+      btn.innerHTML = `💬 Chat <span class="cht-badge hidden">0</span>`;
+      btn.addEventListener("click", toggleDrawer);
+      if (insertFirst && parentEl.firstChild) parentEl.insertBefore(btn, parentEl.firstChild);
+      else parentEl.appendChild(btn);
+      navButtons.push(btn);
+      updateNavBadges();
+      return btn;
+    },
+    connectRoom(code) {
+      this.disconnectRoom();
+      chatRoomCode = code;
+      if (!code) return;
+      refreshPermissions();
+      chatUnsub = onValue(ref(db, `rooms/${code}/chat`), (snap) => {
+        renderMessages(snap.val() || {});
+      });
+    },
+    disconnectRoom() {
+      if (chatUnsub) { chatUnsub(); chatUnsub = null; }
+      chatRoomCode = null;
+      unread = 0;
+      seenIds.clear();
+      initialLoaded = false;
+      closeDrawer();
+      toastEl.classList.remove("show");
+    },
+    closeDrawer,
+    refreshPermissions
+  };
+}
+
+// ==========================================
+// MOTEURS GLOBAUX : SCORES, MUSIQUE & CHAT
 // ==========================================
 const scoreManager = createScoreManager({
   db,
@@ -368,8 +732,23 @@ const scoreManager = createScoreManager({
   featuredGames: FEATURED_RANKED_GAMES
 });
 
-// Bouton Grand Tableau dans la barre du Lobby
+const musicManager = createMusicManager({
+  db,
+  esc,
+  isHost: () => hostId === myId,
+  getPseudo: () => myPseudo,
+  now: () => Date.now() + serverTimeOffset
+});
+
+const chatManager = createHubChatManager();
+
+// Boutons de la barre du Lobby & de la barre En Jeu
 const lobbyTopRight = document.querySelector("#screen-lobby .topbar-right");
+const gameTopRight =
+  document.querySelector("#screen-game .topbar-right") ||
+  btnBackLobby?.parentElement ||
+  document.querySelector("#screen-game .topbar");
+
 if (lobbyTopRight && !document.getElementById("btn-hof")) {
   const btn = document.createElement("button");
   btn.id = "btn-hof";
@@ -378,8 +757,21 @@ if (lobbyTopRight && !document.getElementById("btn-hof")) {
   btn.style.cssText = "border-color:rgba(255,183,3,0.55);color:#ffb703;font-weight:800;";
   btn.textContent = "🏆 Records";
   lobbyTopRight.insertBefore(btn, lobbyTopRight.firstChild);
-  btn.addEventListener("click", () => scoreManager.openModal("overview"));
+  btn.addEventListener("click", () => scoreManager.openModal("session"));
 }
+
+// Branche 🎵 Musique & 💬 Chat dans le Lobby ET en Jeu
+const musBtnLobby = musicManager.attachButton(lobbyTopRight, true);
+const musBtnGame = musicManager.attachButton(gameTopRight, true);
+[musBtnLobby, musBtnGame].forEach((b) => b?.addEventListener("click", () => chatManager.closeDrawer()));
+
+chatManager.attachButton(lobbyTopRight, true);
+chatManager.attachButton(gameTopRight, true);
+
+// Empêche aussi l'input URL de music.js de déclencher les touches de jeu
+document.querySelectorAll(".mus-drawer input").forEach((inp) => {
+  ["keydown", "keyup", "keypress"].forEach((ev) => inp.addEventListener(ev, (e) => e.stopPropagation()));
+});
 
 // Bandeau permanent Records All-Time & Soirée sur le Lobby
 let elLobbyScoresStrip = document.getElementById("lobby-scores-strip");
@@ -394,7 +786,7 @@ if (elLobbyScoresStrip) {
   scoreManager.mountLobbyDashboard(elLobbyScoresStrip);
 }
 
-// Encart permanent des scores au-dessus de la zone de jeu (masqué automatiquement pour les jeux chill)
+// Encart permanent des scores au-dessus de la zone de jeu
 let elGameScoresPanel = document.getElementById("game-scores-panel");
 if (!elGameScoresPanel && elGameStage) {
   elGameScoresPanel = document.createElement("div");
@@ -843,6 +1235,8 @@ async function joinRoom() {
   });
 
   scoreManager.connectRoom(roomCode);
+  musicManager.connectRoom(roomCode);
+  chatManager.connectRoom(roomCode);
   elRoom.textContent = roomCode;
   showScreen("lobby");
 
@@ -850,6 +1244,8 @@ async function joinRoom() {
     ensureValidHost();
     renderLobby();
     renderRoomBar();
+    musicManager.refreshPermissions();
+    chatManager.refreshPermissions();
     playerListeners.forEach((cb) => cb(players, hostId));
   };
 
@@ -873,6 +1269,8 @@ async function leaveRoom() {
   isInRoom = false;
   unmountCurrentGame();
   scoreManager.disconnectRoom();
+  musicManager.disconnectRoom();
+  chatManager.disconnectRoom();
   currentGameId = null;
   if (connectedUnsub) { connectedUnsub(); connectedUnsub = null; }
   roomUnsubs.forEach((u) => u());
@@ -989,7 +1387,6 @@ async function syncActiveGame(targetGameId) {
   elGameTitle.textContent = meta ? `${meta.icon} ${meta.title}` : targetGameId;
   elGameStage.innerHTML = `<div class="card" style="text-align:center">Chargement de la cartouche...</div>`;
 
-  // Masque l'encart des scores pour les espaces chill / non classés (ex: DeepTalk, Pictionary)
   if (elGameScoresPanel) {
     const hideScores = Boolean(meta?.noScore || UNRANKED_GAMES.has(targetGameId));
     elGameScoresPanel.style.display = hideScores ? "none" : "";
@@ -1037,12 +1434,12 @@ async function syncActiveGame(targetGameId) {
         gameUnsubs.push(unsub);
         return unsub;
       },
-      // API Scores V2 filtrée (exclut DeepTalk, Pictionary & Bow Royale PvE)
       recordMatch: (gameId, payload) => {
         if (!isScoreAllowed(gameId, payload)) return;
         return scoreManager.recordMatch(gameId, payload);
       },
       openScoresModal: (tab) => scoreManager.openModal(tab),
+      openMusic: () => musicManager.toggleDrawer(),
       publishScore: (roundId, playersPayload, record = null) => {
         if (hostId !== myId || !roundId) return;
         const payload = {
@@ -1053,7 +1450,6 @@ async function syncActiveGame(targetGameId) {
         if (!isScoreAllowed(targetGameId, payload)) return;
         scoreManager.recordMatch(targetGameId, payload);
       },
-      // Compatibilité descendante (également filtrée contre les records PvE)
       saveRecord: (gameId, recordId, payload) => {
         if (!isScoreAllowed(gameId, { recordId, ...(payload || {}) })) return;
         return set(ref(db, `leaderboards/${gameId}/${recordId}`), payload);
