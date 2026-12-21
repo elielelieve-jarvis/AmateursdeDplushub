@@ -10,6 +10,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { createScoreManager } from "./scores.js";
 import { createMusicManager } from "./music.js";
+import { createVoiceManager } from "./voice.js";
+import { createWorkspace } from "./workspace.js";
 
 // Configuration Firebase
 const firebaseConfig = {
@@ -328,17 +330,9 @@ const screens = {
 };
 const inputPseudo = document.getElementById("input-pseudo");
 const inputRoom = document.getElementById("input-room");
-const elRoom = document.getElementById("display-room");
 const elPlayersList = document.getElementById("players-list");
-const elPlayerCount = document.getElementById("player-count");
-const elGamePlayerCount = document.getElementById("game-player-count");
-const elGameRoomPlayers = document.getElementById("game-room-players");
-const elHostBadge = document.getElementById("host-status-badge");
-const elLobbyInst = document.getElementById("lobby-instruction");
 const elGamesGrid = document.getElementById("games-grid");
-const elGameTitle = document.getElementById("active-game-title");
 const elGameStage = document.getElementById("game-stage");
-const btnBackLobby = document.getElementById("btn-back-lobby");
 
 if (myPseudo) inputPseudo.value = myPseudo;
 if (roomCode) inputRoom.value = roomCode;
@@ -351,96 +345,66 @@ const safeAvatar = (url) =>
   (typeof url === "string" && url.startsWith("data:image/png;base64,")) ? url : "";
 
 function showScreen(name) {
-  Object.entries(screens).forEach(([k, el]) => el.classList.toggle("active", k === name));
+  Object.entries(screens).forEach(([k, el]) => el?.classList.toggle("active", k === name));
 }
 
 // ==========================================
-// 💬 CHAT PERSISTANT DU SALON (LOBBY + EN JEU)
+// 💬 CHAT DU SALON (INTÉGRÉ AU WORKSPACE)
 // ==========================================
-function createHubChatManager() {
+function createHubChatManager({ onUnreadChange, onToastClick }) {
   if (!document.getElementById("dplus-chat-css")) {
     const st = document.createElement("style");
     st.id = "dplus-chat-css";
     st.textContent = `
-      .cht-nav-btn {
-        position: relative; display: inline-flex; align-items: center; gap: 6px;
-        border-color: rgba(56, 189, 248, 0.55) !important;
-        color: #bae6fd !important; font-weight: 800 !important;
-      }
-      .cht-nav-btn.has-unread {
-        border-color: #ef4444 !important; color: #ffffff !important;
-        background: rgba(239, 68, 68, 0.18) !important;
-      }
-      .cht-badge {
-        display: inline-flex; align-items: center; justify-content: center;
-        min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px;
-        background: #ef4444; color: #ffffff; font-size: 0.7rem; font-weight: 900;
-      }
-      .cht-badge.hidden { display: none; }
-
       .cht-drawer {
-        position: fixed; top: 64px; right: 14px; z-index: 1060;
-        width: min(370px, calc(100vw - 24px));
-        height: min(540px, calc(100vh - 84px));
-        display: flex; flex-direction: column; gap: 8px;
-        background: rgba(9, 13, 26, 0.97); backdrop-filter: blur(10px);
-        border: 1.5px solid rgba(56, 189, 248, 0.55);
-        border-radius: 16px; padding: 12px;
-        box-shadow: 0 20px 52px rgba(0, 0, 0, 0.72);
-        transition: opacity 0.16s ease, transform 0.16s ease;
+        display: flex; flex-direction: column; gap: 7px; height: 100%; width: 100%;
       }
-      .cht-drawer.closed {
-        opacity: 0; pointer-events: none; transform: translateY(-10px) scale(0.97);
-      }
-      .cht-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+      .cht-head { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
       .cht-list {
-        flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 7px;
-        padding: 4px 2px;
+        flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
+        padding: 2px;
       }
       .cht-msg {
-        display: flex; gap: 8px; align-items: flex-start;
-        padding: 7px 9px; border-radius: 11px;
+        display: flex; gap: 7px; align-items: flex-start;
+        padding: 6px 8px; border-radius: 10px;
         background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
       }
       .cht-msg.mine {
         background: rgba(56, 189, 248, 0.13); border-color: rgba(56, 189, 248, 0.3);
       }
       .cht-av {
-        width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+        width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
         object-fit: cover; border: 1.5px solid var(--cc, #38bdf8); background: #090b14;
         display: inline-flex; align-items: center; justify-content: center;
-        font-size: 0.64rem; font-weight: 900; color: #fff;
+        font-size: 0.62rem; font-weight: 900; color: #fff;
       }
       .cht-msg-body { min-width: 0; flex: 1; }
       .cht-msg-meta {
         display: flex; justify-content: space-between; align-items: baseline; gap: 6px;
-        font-size: 0.73rem; margin-bottom: 2px;
+        font-size: 0.72rem; margin-bottom: 1px;
       }
       .cht-msg-text {
-        font-size: 0.84rem; color: #f1f5f9; line-height: 1.35;
+        font-size: 0.82rem; color: #f1f5f9; line-height: 1.32;
         word-break: break-word; white-space: pre-wrap;
       }
-      .cht-react-bar {
-        display: flex; gap: 5px; flex-wrap: wrap; justify-content: space-between;
-      }
+      .cht-react-bar { display: flex; gap: 4px; flex-wrap: wrap; }
       .cht-react-btn {
-        flex: 1; min-width: 32px; padding: 4px 0; border-radius: 8px; font-size: 0.95rem;
+        flex: 1; min-width: 28px; padding: 3px 0; border-radius: 7px; font-size: 0.9rem;
         background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
         cursor: pointer; transition: 0.1s;
       }
       .cht-react-btn:hover { background: rgba(56, 189, 248, 0.24); transform: scale(1.08); }
       .cht-form { display: flex; gap: 6px; align-items: center; }
-      .cht-form input { flex: 1; font-size: 0.84rem; padding: 8px 10px; border-radius: 10px; }
+      .cht-form input { flex: 1; min-width: 0; font-size: 0.82rem; padding: 7px 9px; border-radius: 9px; }
 
       .cht-toast {
-        position: fixed; bottom: 16px; right: 16px; z-index: 1040;
+        position: fixed; bottom: 70px; right: 16px; z-index: 1040;
         max-width: min(320px, calc(100vw - 32px));
         display: flex; align-items: center; gap: 8px;
         padding: 9px 13px; border-radius: 13px; cursor: pointer;
         background: rgba(9, 13, 26, 0.95); backdrop-filter: blur(8px);
         border: 1.5px solid #38bdf8; color: #f8fafc;
-        box-shadow: 0 10px 30px rgba(0,0,0,0.65);
-        font-size: 0.82rem;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.65); font-size: 0.82rem;
         opacity: 0; pointer-events: none; transform: translateY(12px);
         transition: opacity 0.2s, transform 0.2s;
       }
@@ -450,6 +414,8 @@ function createHubChatManager() {
   }
 
   let ac = null;
+  let soundMuted = localStorage.getItem("dplus_chat_muted") === "1";
+
   function playPopSound() {
     if (soundMuted) return;
     try {
@@ -467,16 +433,12 @@ function createHubChatManager() {
     } catch {}
   }
 
-  const drawer = document.createElement("div");
-  drawer.className = "cht-drawer closed";
-  drawer.innerHTML = `
+  const rootEl = document.createElement("div");
+  rootEl.className = "cht-drawer";
+  rootEl.innerHTML = `
     <div class="cht-head">
-      <strong style="color:#38bdf8;font-size:0.95rem;">💬 Chat du Salon</strong>
-      <div style="display:flex;gap:5px;align-items:center;">
-        <button type="button" id="cht-sound" class="btn-ghost btn-mini" title="Activer / couper le bip de notification">🔔</button>
-        <button type="button" id="cht-clear" class="btn-ghost btn-mini" style="display:none;" title="Vider le chat (Hôte)">🗑️</button>
-        <button type="button" id="cht-close" class="btn-ghost btn-mini">✕</button>
-      </div>
+      <button type="button" id="cht-sound" class="btn-ghost btn-mini" title="Bip de notification">${soundMuted ? "🔕" : "🔔"}</button>
+      <button type="button" id="cht-clear" class="btn-ghost btn-mini" style="display:none;" title="Vider le chat (Hôte)">🗑️</button>
     </div>
     <div id="cht-list" class="cht-list"></div>
     <div class="cht-react-bar">
@@ -485,78 +447,35 @@ function createHubChatManager() {
       `).join("")}
     </div>
     <form id="cht-form" class="cht-form">
-      <input id="cht-input" type="text" maxlength="260" placeholder="Écris un message au salon..." autocomplete="off" />
-      <button type="submit" class="btn-primary btn-mini" style="padding:8px 12px;">Envoyer</button>
+      <input id="cht-input" type="text" maxlength="260" placeholder="Écris un message..." autocomplete="off" />
+      <button type="submit" class="btn-primary btn-mini" style="padding:7px 11px;">➤</button>
     </form>
   `;
-  document.body.appendChild(drawer);
 
   const toastEl = document.createElement("div");
   toastEl.className = "cht-toast";
   document.body.appendChild(toastEl);
 
-  const listEl = drawer.querySelector("#cht-list");
-  const inputEl = drawer.querySelector("#cht-input");
-  const soundBtn = drawer.querySelector("#cht-sound");
-  const clearBtn = drawer.querySelector("#cht-clear");
+  const listEl = rootEl.querySelector("#cht-list");
+  const inputEl = rootEl.querySelector("#cht-input");
+  const soundBtn = rootEl.querySelector("#cht-sound");
+  const clearBtn = rootEl.querySelector("#cht-clear");
 
   let chatRoomCode = null;
   let chatUnsub = null;
-  let isOpen = false;
   let unread = 0;
   let seenIds = new Set();
   let initialLoaded = false;
   let toastTimer = null;
   let lastSendAt = 0;
-  let navButtons = [];
-  let soundMuted = localStorage.getItem("dplus_chat_muted") === "1";
-  soundBtn.textContent = soundMuted ? "🔕" : "🔔";
 
-  // Empêche les touches tapées dans le chat de déclencher les contrôles des jeux (Smash, Trail, Bow Royale...)
   ["keydown", "keyup", "keypress"].forEach((ev) => {
     inputEl.addEventListener(ev, (e) => e.stopPropagation());
   });
 
-  function closeOtherDrawers() {
-    const musClose = document.querySelector(".mus-drawer:not(.closed) #mus-close");
-    if (musClose) musClose.click();
-  }
-
-  function updateNavBadges() {
-    navButtons.forEach((btn) => {
-      btn.classList.toggle("has-unread", unread > 0 && !isOpen);
-      const b = btn.querySelector(".cht-badge");
-      if (b) {
-        b.textContent = unread > 9 ? "9+" : String(unread);
-        b.classList.toggle("hidden", unread <= 0 || isOpen);
-      }
-    });
-  }
-
-  function refreshPermissions() {
-    clearBtn.style.display = (hostId === myId && chatRoomCode) ? "" : "none";
-  }
-
-  function openDrawer() {
-    closeOtherDrawers();
-    isOpen = true;
-    unread = 0;
-    drawer.classList.remove("closed");
-    toastEl.classList.remove("show");
-    updateNavBadges();
-    listEl.scrollTop = listEl.scrollHeight;
-    setTimeout(() => inputEl.focus(), 40);
-  }
-
-  function closeDrawer() {
-    isOpen = false;
-    drawer.classList.add("closed");
-    updateNavBadges();
-  }
-
-  function toggleDrawer() {
-    if (isOpen) closeDrawer();
-    else openDrawer();
+  function isPanelCurrentlyVisible() {
+    const panel = rootEl.closest(".ws-panel");
+    return Boolean(panel && !panel.classList.contains("ws-hidden-keepalive") && isInRoom);
   }
 
   function showToast(msg) {
@@ -605,7 +524,6 @@ function createHubChatManager() {
       .filter((m) => m && m.text)
       .sort((a, b) => (a.ts || 0) - (b.ts || 0));
 
-    // Limite auto à 60 messages côté hôte pour garder la room légère
     if (hostId === myId && entries.length > 60 && chatRoomCode) {
       const toRemove = entries.slice(0, entries.length - 60);
       const patch = {};
@@ -613,24 +531,25 @@ function createHubChatManager() {
       update(ref(db, `rooms/${chatRoomCode}/chat`), patch);
     }
 
+    const visibleNow = isPanelCurrentlyVisible();
     if (initialLoaded) {
       const fresh = entries.filter((m) => !seenIds.has(m.id || m._k) && m.uid !== myId);
-      if (fresh.length > 0 && !isOpen) {
-        unread += fresh.length;
+      if (fresh.length > 0) {
         playPopSound();
-        showToast(fresh[fresh.length - 1]);
-        updateNavBadges();
-      } else if (fresh.length > 0 && isOpen) {
-        playPopSound();
+        if (!visibleNow) {
+          unread += fresh.length;
+          showToast(fresh[fresh.length - 1]);
+          onUnreadChange?.(unread);
+        }
       }
     }
     entries.forEach((m) => seenIds.add(m.id || m._k));
     initialLoaded = true;
 
-    const nearBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 60;
+    const nearBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 65;
 
     if (entries.length === 0) {
-      listEl.innerHTML = `<div style="text-align:center;color:#64748b;font-size:0.8rem;padding:24px 8px;">Aucun message encore — balance la première vanne !</div>`;
+      listEl.innerHTML = `<div style="text-align:center;color:#64748b;font-size:0.78rem;padding:20px 8px;">Aucun message encore — balance la première vanne !</div>`;
     } else {
       listEl.innerHTML = entries.map((m) => {
         const av = safeAvatar(m.avatar);
@@ -643,7 +562,7 @@ function createHubChatManager() {
             <div class="cht-msg-body">
               <div class="cht-msg-meta">
                 <strong style="color:${m.color || "#38bdf8"};">${esc(m.name || "Joueur")}</strong>
-                <span style="color:#64748b;font-size:0.68rem;">${formatHHMM(m.ts)}</span>
+                <span style="color:#64748b;font-size:0.66rem;">${formatHHMM(m.ts)}</span>
               </div>
               <div class="cht-msg-text">${esc(m.text)}</div>
             </div>
@@ -652,13 +571,13 @@ function createHubChatManager() {
       }).join("");
     }
 
-    if (nearBottom || isOpen) {
-      listEl.scrollTop = listEl.scrollHeight;
-    }
+    if (nearBottom || visibleNow) listEl.scrollTop = listEl.scrollHeight;
   }
 
-  drawer.querySelector("#cht-close").addEventListener("click", closeDrawer);
-  toastEl.addEventListener("click", openDrawer);
+  toastEl.addEventListener("click", () => {
+    toastEl.classList.remove("show");
+    onToastClick?.();
+  });
 
   soundBtn.addEventListener("click", () => {
     soundMuted = !soundMuted;
@@ -673,11 +592,11 @@ function createHubChatManager() {
     }
   });
 
-  drawer.querySelectorAll("[data-em]").forEach((b) => {
+  rootEl.querySelectorAll("[data-em]").forEach((b) => {
     b.addEventListener("click", () => sendMessage(b.dataset.em));
   });
 
-  drawer.querySelector("#cht-form").addEventListener("submit", (e) => {
+  rootEl.querySelector("#cht-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const val = inputEl.value;
     inputEl.value = "";
@@ -685,24 +604,12 @@ function createHubChatManager() {
   });
 
   return {
-    attachButton(parentEl, insertFirst = true) {
-      if (!parentEl) return null;
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "btn-ghost cht-nav-btn";
-      btn.innerHTML = `💬 Chat <span class="cht-badge hidden">0</span>`;
-      btn.addEventListener("click", toggleDrawer);
-      if (insertFirst && parentEl.firstChild) parentEl.insertBefore(btn, parentEl.firstChild);
-      else parentEl.appendChild(btn);
-      navButtons.push(btn);
-      updateNavBadges();
-      return btn;
-    },
+    el: rootEl,
     connectRoom(code) {
       this.disconnectRoom();
       chatRoomCode = code;
       if (!code) return;
-      refreshPermissions();
+      this.refreshPermissions();
       chatUnsub = onValue(ref(db, `rooms/${code}/chat`), (snap) => {
         renderMessages(snap.val() || {});
       });
@@ -713,17 +620,33 @@ function createHubChatManager() {
       unread = 0;
       seenIds.clear();
       initialLoaded = false;
-      closeDrawer();
       toastEl.classList.remove("show");
+      onUnreadChange?.(0);
     },
-    closeDrawer,
-    refreshPermissions
+    onPanelShown() {
+      unread = 0;
+      toastEl.classList.remove("show");
+      onUnreadChange?.(0);
+      listEl.scrollTop = listEl.scrollHeight;
+    },
+    refreshPermissions() {
+      clearBtn.style.display = (hostId === myId && chatRoomCode) ? "" : "none";
+    }
   };
 }
 
 // ==========================================
-// MOTEURS GLOBAUX : SCORES, MUSIQUE & CHAT
+// ASSEMBLAGE DU WORKSPACE PREMIERE PRO
 // ==========================================
+const workspace = createWorkspace({
+  onBackLobby: () => {
+    if (hostId === myId) {
+      update(ref(db, `rooms/${roomCode}`), { activeGame: null, gameData: null });
+    }
+  },
+  onLeave: () => leaveRoom()
+});
+
 const scoreManager = createScoreManager({
   db,
   esc,
@@ -740,58 +663,136 @@ const musicManager = createMusicManager({
   now: () => Date.now() + serverTimeOffset
 });
 
-const chatManager = createHubChatManager();
-
-// Boutons de la barre du Lobby & de la barre En Jeu
-const lobbyTopRight = document.querySelector("#screen-lobby .topbar-right");
-const gameTopRight =
-  document.querySelector("#screen-game .topbar-right") ||
-  btnBackLobby?.parentElement ||
-  document.querySelector("#screen-game .topbar");
-
-if (lobbyTopRight && !document.getElementById("btn-hof")) {
-  const btn = document.createElement("button");
-  btn.id = "btn-hof";
-  btn.type = "button";
-  btn.className = "btn-ghost";
-  btn.style.cssText = "border-color:rgba(255,183,3,0.55);color:#ffb703;font-weight:800;";
-  btn.textContent = "🏆 Records";
-  lobbyTopRight.insertBefore(btn, lobbyTopRight.firstChild);
-  btn.addEventListener("click", () => scoreManager.openModal("session"));
-}
-
-// Branche 🎵 Musique & 💬 Chat dans le Lobby ET en Jeu
-const musBtnLobby = musicManager.attachButton(lobbyTopRight, true);
-const musBtnGame = musicManager.attachButton(gameTopRight, true);
-[musBtnLobby, musBtnGame].forEach((b) => b?.addEventListener("click", () => chatManager.closeDrawer()));
-
-chatManager.attachButton(lobbyTopRight, true);
-chatManager.attachButton(gameTopRight, true);
-
-// Empêche aussi l'input URL de music.js de déclencher les touches de jeu
-document.querySelectorAll(".mus-drawer input").forEach((inp) => {
-  ["keydown", "keyup", "keypress"].forEach((ev) => inp.addEventListener(ev, (e) => e.stopPropagation()));
+const voiceManager = createVoiceManager({
+  db,
+  esc,
+  safeAvatar,
+  getMyInfo: () => ({ id: myId, name: myPseudo, color: myColor, avatar: myAvatar }),
+  isHost: () => hostId === myId
 });
 
-// Bandeau permanent Records All-Time & Soirée sur le Lobby
-let elLobbyScoresStrip = document.getElementById("lobby-scores-strip");
-if (!elLobbyScoresStrip && screens.lobby) {
-  elLobbyScoresStrip = document.createElement("div");
-  elLobbyScoresStrip.id = "lobby-scores-strip";
-  const lobbyTopbar = screens.lobby.querySelector(".topbar");
-  if (lobbyTopbar) lobbyTopbar.insertAdjacentElement("afterend", elLobbyScoresStrip);
-  else screens.lobby.prepend(elLobbyScoresStrip);
-}
-if (elLobbyScoresStrip) {
-  scoreManager.mountLobbyDashboard(elLobbyScoresStrip);
+const chatManager = createHubChatManager({
+  onUnreadChange: (count) => {
+    workspace.setPanelBadge("chat", count > 0 ? (count > 9 ? "9+" : String(count)) : "", false);
+  },
+  onToastClick: () => workspace.setPanelOpen("chat", true)
+});
+
+// 1. Zone centrale Lobby (Bibliothèque de jeux en pleine largeur)
+const wsLobbyStage = workspace.getLobbyStage();
+const elWsLobbyInst = document.createElement("div");
+elWsLobbyInst.style.cssText = "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;";
+elWsLobbyInst.innerHTML = `
+  <h2 style="margin:0;color:#ffb703;font-size:1.15rem;">🎮 Bibliothèque de jeux</h2>
+  <span id="ws-lobby-inst" style="font-size:0.82rem;color:#94a3b8;font-weight:700;"></span>
+`;
+wsLobbyStage.appendChild(elWsLobbyInst);
+const elLobbyInst = elWsLobbyInst.querySelector("#ws-lobby-inst");
+if (elGamesGrid) wsLobbyStage.appendChild(elGamesGrid);
+
+// 2. Zone centrale Jeu (Encart scores du jeu + #game-stage)
+const wsGameStageHost = workspace.getGameStageHost();
+const elGameScoresPanel = document.createElement("div");
+elGameScoresPanel.id = "game-scores-panel";
+wsGameStageHost.appendChild(elGameScoresPanel);
+if (elGameStage) wsGameStageHost.appendChild(elGameStage);
+
+// 3. Panneau 👥 Joueurs connectés
+const playersPanelWrap = document.createElement("div");
+playersPanelWrap.className = "ws-players-inner";
+playersPanelWrap.innerHTML = `<div class="ws-players-hint" style="font-size:0.74rem;color:#94a3b8;">Le joueur avec la 👑 contrôle la console et lance les jeux.</div>`;
+if (elPlayersList) playersPanelWrap.insertBefore(elPlayersList, playersPanelWrap.firstChild);
+
+workspace.registerPanel({
+  id: "players",
+  title: "Joueurs connectés",
+  shortTitle: "Joueurs",
+  icon: "👥",
+  color: "#00d4ff",
+  contentEl: playersPanelWrap
+});
+
+// 4. Panneau 🏆 Records & Trophées
+const scoresPanelWrap = document.createElement("div");
+scoreManager.mountLobbyDashboard(scoresPanelWrap);
+workspace.registerPanel({
+  id: "scores",
+  title: "Records & Trophées",
+  shortTitle: "Records",
+  icon: "🏆",
+  color: "#ffb703",
+  contentEl: scoresPanelWrap
+});
+
+// 5. Panneau 🎵 Musique YouTube
+const musDrawerEl = document.querySelector(".mus-drawer");
+if (musDrawerEl) {
+  musDrawerEl.classList.remove("closed");
+  musDrawerEl.querySelectorAll("input").forEach((inp) => {
+    ["keydown", "keyup", "keypress"].forEach((ev) => inp.addEventListener(ev, (e) => e.stopPropagation()));
+  });
+  workspace.registerPanel({
+    id: "music",
+    title: "Musique YouTube",
+    shortTitle: "Musique",
+    icon: "🎵",
+    color: "#a855f7",
+    contentEl: musDrawerEl
+  });
 }
 
-// Encart permanent des scores au-dessus de la zone de jeu
-let elGameScoresPanel = document.getElementById("game-scores-panel");
-if (!elGameScoresPanel && elGameStage) {
-  elGameScoresPanel = document.createElement("div");
-  elGameScoresPanel.id = "game-scores-panel";
-  elGameStage.insertAdjacentElement("beforebegin", elGameScoresPanel);
+// 6. Panneau 🎙️ Vocal natif + Proximité 3D
+const vocDrawerEl = document.querySelector(".voc-drawer");
+if (vocDrawerEl) {
+  vocDrawerEl.classList.remove("closed");
+  workspace.registerPanel({
+    id: "voice",
+    title: "Vocal & Proximité 3D",
+    shortTitle: "Vocal",
+    icon: "🎙️",
+    color: "#22c55e",
+    contentEl: vocDrawerEl,
+    onOpenChange: (open) => { if (open) voiceManager.refreshPermissions(); }
+  });
+}
+
+// 7. Panneau 💬 Chat du Salon
+workspace.registerPanel({
+  id: "chat",
+  title: "Chat du Salon",
+  shortTitle: "Chat",
+  icon: "💬",
+  color: "#38bdf8",
+  contentEl: chatManager.el,
+  onOpenChange: (open) => { if (open) chatManager.onPanelShown(); }
+});
+
+// Sondes invisibles pour synchroniser automatiquement les pastilles Musique & Vocal sur les onglets du Workspace
+const hiddenProbeBox = document.createElement("div");
+hiddenProbeBox.style.display = "none";
+document.body.appendChild(hiddenProbeBox);
+
+const musProbeBtn = musicManager.attachButton(hiddenProbeBox, false);
+if (musProbeBtn) {
+  const syncMusBadge = () => {
+    if (musProbeBtn.classList.contains("blocked")) workspace.setPanelBadge("music", "🔊", false);
+    else if (musProbeBtn.classList.contains("playing")) workspace.setPanelBadge("music", "▶", true);
+    else workspace.setPanelBadge("music", "", false);
+  };
+  new MutationObserver(syncMusBadge).observe(musProbeBtn, { attributes: true, childList: true, subtree: true });
+}
+
+const vocProbeBtn = voiceManager.attachButton(hiddenProbeBox, false);
+if (vocProbeBtn) {
+  const syncVocBadge = () => {
+    const m = (vocProbeBtn.textContent || "").match(/\((\d+)\)/);
+    const cnt = m ? m[1] : "";
+    if (vocProbeBtn.classList.contains("muted")) workspace.setPanelBadge("voice", "🔇", false);
+    else if (vocProbeBtn.classList.contains("connected")) workspace.setPanelBadge("voice", cnt || "ON", true);
+    else if (cnt && Number(cnt) > 0) workspace.setPanelBadge("voice", cnt, true);
+    else workspace.setPanelBadge("voice", "", false);
+  };
+  new MutationObserver(syncVocBadge).observe(vocProbeBtn, { attributes: true, childList: true, subtree: true });
 }
 
 // ==========================================
@@ -1197,13 +1198,6 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
   await joinRoom();
 });
 
-document.getElementById("btn-leave").addEventListener("click", leaveRoom);
-btnBackLobby.addEventListener("click", () => {
-  if (hostId === myId) {
-    update(ref(db, `rooms/${roomCode}`), { activeGame: null, gameData: null });
-  }
-});
-
 async function joinRoom() {
   if (connectedUnsub) { connectedUnsub(); connectedUnsub = null; }
   roomUnsubs.forEach((u) => u());
@@ -1224,7 +1218,6 @@ async function joinRoom() {
   await onDisconnect(playerRef).remove();
   await set(playerRef, myPlayerPayload);
 
-  // Auto-réinscription immédiate après micro-coupure Wi-Fi / veille mobile
   connectedUnsub = onValue(ref(db, ".info/connected"), async (snap) => {
     if (!isInRoom || snap.val() !== true) return;
     const pRef = ref(db, `rooms/${roomCode}/players/${myId}`);
@@ -1236,15 +1229,18 @@ async function joinRoom() {
 
   scoreManager.connectRoom(roomCode);
   musicManager.connectRoom(roomCode);
+  voiceManager.connectRoom(roomCode);
   chatManager.connectRoom(roomCode);
-  elRoom.textContent = roomCode;
-  showScreen("lobby");
+
+  workspace.setRoomInfo({ roomCode, isHost: hostId === myId });
+  workspace.setMode("lobby", { isHost: hostId === myId });
+  workspace.show();
 
   const notifyRoomUpdate = () => {
     ensureValidHost();
     renderLobby();
-    renderRoomBar();
     musicManager.refreshPermissions();
+    voiceManager.refreshPermissions();
     chatManager.refreshPermissions();
     playerListeners.forEach((cb) => cb(players, hostId));
   };
@@ -1270,6 +1266,7 @@ async function leaveRoom() {
   unmountCurrentGame();
   scoreManager.disconnectRoom();
   musicManager.disconnectRoom();
+  voiceManager.disconnectRoom();
   chatManager.disconnectRoom();
   currentGameId = null;
   if (connectedUnsub) { connectedUnsub(); connectedUnsub = null; }
@@ -1280,6 +1277,7 @@ async function leaveRoom() {
     try { await onDisconnect(playerRef).cancel(); } catch {}
     await remove(playerRef);
   }
+  workspace.hide();
   showScreen("login");
 }
 
@@ -1295,79 +1293,68 @@ function ensureValidHost() {
   }
 }
 
-function renderRoomBar() {
-  const list = Object.values(players).sort((a, b) => a.joinedAt - b.joinedAt);
-  elGamePlayerCount.textContent = list.length;
-
-  elGameRoomPlayers.innerHTML = list.map((p) => {
-    const crown = p.id === hostId ? "👑 " : "";
-    const meTag = p.id === myId ? " <small style='color:#94a3b8'>(toi)</small>" : "";
-    const av = safeAvatar(p.avatar);
-    const avHTML = av ? `<img class="room-chip-avatar" src="${av}" alt="" />` : "";
-    return `
-      <span class="room-chip" style="--p-color:${p.color}">
-        ${avHTML}
-        <span>${crown}${esc(p.name)}${meTag}</span>
-      </span>`;
-  }).join("");
-}
-
 function renderLobby() {
   const isHost = hostId === myId;
   const list = Object.values(players).sort((a, b) => a.joinedAt - b.joinedAt);
 
-  elPlayerCount.textContent = list.length;
-  elHostBadge.textContent = isHost ? "👑 HÔTE" : "JOUEUR";
-  elLobbyInst.textContent = isHost
-    ? "Clique sur un jeu pour lancer la partie !"
-    : "En attente que l'hôte choisisse un jeu...";
-  btnBackLobby.classList.toggle("hidden", !isHost);
+  workspace.setRoomInfo({ roomCode, isHost });
+  workspace.setPanelBadge("players", list.length > 0 ? String(list.length) : "", true);
 
-  elPlayersList.innerHTML = list.map((p) => {
-    const crown = p.id === hostId ? "👑 " : "";
-    const meTag = p.id === myId ? " <small style='color:#94a3b8'>(toi)</small>" : "";
-    const passBtn = (isHost && p.id !== myId)
-      ? `<button class="btn-crown" data-pass="${p.id}">Passer 👑</button>`
-      : "";
-    const av = safeAvatar(p.avatar);
-    const avHTML = av ? `<img class="player-avatar" src="${av}" alt="" />` : "";
-    return `
-      <li class="player-item" style="--p-color:${p.color}">
-        <span class="player-left">${avHTML}<span>${crown}${esc(p.name)}${meTag}</span></span>
-        ${passBtn}
-      </li>`;
-  }).join("");
+  if (elLobbyInst) {
+    elLobbyInst.textContent = isHost
+      ? "Clique sur un jeu pour lancer la partie !"
+      : "En attente que l'hôte choisisse un jeu...";
+  }
 
-  elPlayersList.querySelectorAll(".btn-crown").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      update(ref(db, `rooms/${roomCode}`), { hostId: btn.dataset.pass });
-    });
-  });
+  if (elPlayersList) {
+    elPlayersList.innerHTML = list.map((p) => {
+      const crown = p.id === hostId ? "👑 " : "";
+      const meTag = p.id === myId ? " <small style='color:#94a3b8'>(toi)</small>" : "";
+      const passBtn = (isHost && p.id !== myId)
+        ? `<button class="btn-crown" data-pass="${p.id}">Passer 👑</button>`
+        : "";
+      const av = safeAvatar(p.avatar);
+      const avHTML = av ? `<img class="player-avatar" src="${av}" alt="" />` : "";
+      return `
+        <li class="player-item" style="--p-color:${p.color}">
+          <span class="player-left">${avHTML}<span>${crown}${esc(p.name)}${meTag}</span></span>
+          ${passBtn}
+        </li>`;
+    }).join("");
 
-  elGamesGrid.innerHTML = GAMES_CATALOG.map((g) => {
-    const cls = g.ready ? `playable ${isHost ? "host-can-click" : ""}` : "locked";
-    const label = g.badge || (g.ready ? "JOUABLE" : "BIENTÔT");
-    const tag = g.ready
-      ? `<span class="game-tag tag-ready">${esc(label)}</span>`
-      : `<span class="game-tag tag-soon">${esc(label)}</span>`;
-    return `
-      <div class="game-card ${cls}" data-game="${g.id}">
-        <div class="game-icon">${g.icon}</div>
-        <div class="game-title">${g.title}</div>
-        <div class="game-desc">${g.desc}</div>
-        ${tag}
-      </div>`;
-  }).join("");
-
-  if (isHost) {
-    elGamesGrid.querySelectorAll(".game-card.playable").forEach((card) => {
-      card.addEventListener("click", () => {
-        update(ref(db, `rooms/${roomCode}`), {
-          activeGame: card.dataset.game,
-          gameData: null
-        });
+    elPlayersList.querySelectorAll(".btn-crown").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        update(ref(db, `rooms/${roomCode}`), { hostId: btn.dataset.pass });
       });
     });
+  }
+
+  if (elGamesGrid) {
+    elGamesGrid.innerHTML = GAMES_CATALOG.map((g) => {
+      const cls = g.ready ? `playable ${isHost ? "host-can-click" : ""}` : "locked";
+      const label = g.badge || (g.ready ? "JOUABLE" : "BIENTÔT");
+      const tag = g.ready
+        ? `<span class="game-tag tag-ready">${esc(label)}</span>`
+        : `<span class="game-tag tag-soon">${esc(label)}</span>`;
+      return `
+        <div class="game-card ${cls}" data-game="${g.id}">
+          <div class="game-icon">${g.icon}</div>
+          <div class="game-title">${g.title}</div>
+          <div class="game-desc">${g.desc}</div>
+          ${tag}
+        </div>`;
+    }).join("");
+
+    if (isHost) {
+      elGamesGrid.querySelectorAll(".game-card.playable").forEach((card) => {
+        card.addEventListener("click", () => {
+          update(ref(db, `rooms/${roomCode}`), {
+            activeGame: card.dataset.game,
+            gameData: null
+          });
+        });
+      });
+    }
   }
 }
 
@@ -1379,12 +1366,12 @@ async function syncActiveGame(targetGameId) {
   currentGameId = targetGameId;
 
   if (!targetGameId) {
-    showScreen("lobby");
+    workspace.setMode("lobby", { isHost: hostId === myId });
     return;
   }
 
   const meta = GAMES_CATALOG.find((g) => g.id === targetGameId);
-  elGameTitle.textContent = meta ? `${meta.icon} ${meta.title}` : targetGameId;
+  const titleStr = meta ? `${meta.icon} ${meta.title}` : targetGameId;
   elGameStage.innerHTML = `<div class="card" style="text-align:center">Chargement de la cartouche...</div>`;
 
   if (elGameScoresPanel) {
@@ -1394,7 +1381,7 @@ async function syncActiveGame(targetGameId) {
       scoreManager.mountGamePanel(elGameScoresPanel, targetGameId);
     }
   }
-  showScreen("game");
+  workspace.setMode("game", { gameTitle: titleStr, isHost: hostId === myId });
 
   try {
     const cartridge = await import(`./games/${targetGameId}.js?v=${Date.now()}`);
@@ -1408,6 +1395,7 @@ async function syncActiveGame(targetGameId) {
       roomCode,
       firebaseConfig,
       gamesCatalog: GAMES_CATALOG,
+      voice: voiceManager.getGameApi(),
       esc,
       safeAvatar,
       now: () => Date.now() + serverTimeOffset,
@@ -1439,7 +1427,9 @@ async function syncActiveGame(targetGameId) {
         return scoreManager.recordMatch(gameId, payload);
       },
       openScoresModal: (tab) => scoreManager.openModal(tab),
-      openMusic: () => musicManager.toggleDrawer(),
+      openMusic: () => workspace.setPanelOpen("music", true),
+      openVoice: () => workspace.setPanelOpen("voice", true),
+      openChat: () => workspace.setPanelOpen("chat", true),
       publishScore: (roundId, playersPayload, record = null) => {
         if (hostId !== myId || !roundId) return;
         const payload = {
@@ -1471,6 +1461,7 @@ function unmountCurrentGame() {
   gameUnsubs.forEach((u) => u());
   gameUnsubs = [];
   playerListeners = [];
+  voiceManager.getGameApi().disableProximity();
   scoreManager.unmountGamePanel();
   if (elGameScoresPanel) elGameScoresPanel.style.display = "";
   if (activeCartridge && typeof activeCartridge.unmount === "function") {
