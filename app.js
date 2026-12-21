@@ -239,7 +239,7 @@ const GAMES_CATALOG = [
     title: "UNO",
     icon: "🎴",
     desc: "Le classique briseur d'amitiés : +2, +4 empilables, Inversion, changement de couleur & bouton UNO !",
-    ready: false,
+    ready: true,
     scoreMeta: { unit: "victoires", mode: "high" }
   },
   {
