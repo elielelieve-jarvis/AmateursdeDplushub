@@ -167,7 +167,7 @@ const GAMES_CATALOG = [
     title: "Mode Tournoi",
     icon: "🏆",
     desc: "Arbre 1v1 automatique (Échecs, Bow Royale, Smash, Géo, QI, Réflexe, Trail...) jusqu'à la Grande Finale.",
-    ready: false,
+    ready: true,
     scoreMeta: { unit: "trophées", mode: "high" }
   },
   {
