@@ -11,7 +11,7 @@ import {
 import { createScoreManager } from "./scores.js";
 import { createMusicManager } from "./music.js";
 import { createVoiceManager } from "./voice.js";
-import { createWorkspace } from "./workspace.js";
+import { createWindowManager } from "./workspace.js";
 
 // Configuration Firebase
 const firebaseConfig = {
@@ -110,7 +110,7 @@ const GAMES_CATALOG = [
     id: "monopoly",
     title: "Monopoly D+",
     icon: "🎩",
-    desc: "Plateau custom 40 cases, dés 3D Pokéball, 1 à 4 maisons + 3 hôtels, cagnotte au centre & billets volants.",
+    desc: "Plateau Parc d'Été sur table en bois, dés 3D Pokéball, 1 à 4 maisons + 3 hôtels, cagnotte & billets volants.",
     ready: true,
     scoreMeta: { unit: "victoires", mode: "high" }
   },
@@ -371,7 +371,7 @@ onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
   serverTimeOffset = snap.val() || 0;
 });
 
-// --- RÉFÉRENCES DOM ---
+// --- RÉFÉRENCES DOM ORIGINALES ---
 const screens = {
   login: document.getElementById("screen-login"),
   lobby: document.getElementById("screen-lobby"),
@@ -379,9 +379,17 @@ const screens = {
 };
 const inputPseudo = document.getElementById("input-pseudo");
 const inputRoom = document.getElementById("input-room");
+const elRoom = document.getElementById("display-room");
 const elPlayersList = document.getElementById("players-list");
+const elPlayerCount = document.getElementById("player-count");
+const elGamePlayerCount = document.getElementById("game-player-count");
+const elGameRoomPlayers = document.getElementById("game-room-players");
+const elHostBadge = document.getElementById("host-status-badge");
+const elLobbyInst = document.getElementById("lobby-instruction");
 const elGamesGrid = document.getElementById("games-grid");
+const elGameTitle = document.getElementById("active-game-title");
 const elGameStage = document.getElementById("game-stage");
+const btnBackLobby = document.getElementById("btn-back-lobby");
 
 if (myPseudo) inputPseudo.value = myPseudo;
 if (roomCode) inputRoom.value = roomCode;
@@ -398,9 +406,9 @@ function showScreen(name) {
 }
 
 // ==========================================
-// 💬 CHAT DU SALON (INTÉGRÉ AU WORKSPACE)
+// 💬 CHAT DU SALON (DANS SA FENÊTRE NÉON)
 // ==========================================
-function createHubChatManager({ onUnreadChange, onToastClick }) {
+function createHubChatManager({ isVisible, onUnreadChange, onToastClick }) {
   if (!document.getElementById("dplus-chat-css")) {
     const st = document.createElement("style");
     st.id = "dplus-chat-css";
@@ -419,11 +427,11 @@ function createHubChatManager({ onUnreadChange, onToastClick }) {
         background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
       }
       .cht-msg.mine {
-        background: rgba(56, 189, 248, 0.13); border-color: rgba(56, 189, 248, 0.3);
+        background: rgba(0, 212, 255, 0.13); border-color: rgba(0, 212, 255, 0.34);
       }
       .cht-av {
         width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
-        object-fit: cover; border: 1.5px solid var(--cc, #38bdf8); background: #090b14;
+        object-fit: cover; border: 1.5px solid var(--cc, #00d4ff); background: #090b14;
         display: inline-flex; align-items: center; justify-content: center;
         font-size: 0.62rem; font-weight: 900; color: #fff;
       }
@@ -442,18 +450,19 @@ function createHubChatManager({ onUnreadChange, onToastClick }) {
         background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
         cursor: pointer; transition: 0.1s;
       }
-      .cht-react-btn:hover { background: rgba(56, 189, 248, 0.24); transform: scale(1.08); }
+      .cht-react-btn:hover { background: rgba(0, 212, 255, 0.24); transform: scale(1.08); }
       .cht-form { display: flex; gap: 6px; align-items: center; }
       .cht-form input { flex: 1; min-width: 0; font-size: 0.82rem; padding: 7px 9px; border-radius: 9px; }
 
       .cht-toast {
-        position: fixed; bottom: 70px; right: 16px; z-index: 1040;
+        position: fixed; bottom: 72px; right: 16px; z-index: 900;
         max-width: min(320px, calc(100vw - 32px));
         display: flex; align-items: center; gap: 8px;
-        padding: 9px 13px; border-radius: 13px; cursor: pointer;
+        padding: 9px 13px; border-radius: 14px; cursor: pointer;
         background: rgba(9, 13, 26, 0.95); backdrop-filter: blur(8px);
-        border: 1.5px solid #38bdf8; color: #f8fafc;
-        box-shadow: 0 10px 30px rgba(0,0,0,0.65); font-size: 0.82rem;
+        border: 1.5px solid #00d4ff; color: #f8fafc;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.65), 0 0 16px rgba(0, 212, 255, 0.25);
+        font-size: 0.82rem;
         opacity: 0; pointer-events: none; transform: translateY(12px);
         transition: opacity 0.2s, transform 0.2s;
       }
@@ -522,16 +531,11 @@ function createHubChatManager({ onUnreadChange, onToastClick }) {
     inputEl.addEventListener(ev, (e) => e.stopPropagation());
   });
 
-  function isPanelCurrentlyVisible() {
-    const panel = rootEl.closest(".ws-panel");
-    return Boolean(panel && !panel.classList.contains("ws-hidden-keepalive") && isInRoom);
-  }
-
   function showToast(msg) {
     toastEl.innerHTML = `
       <span style="font-size:1.1rem;">💬</span>
       <div style="min-width:0;overflow:hidden;">
-        <div style="font-weight:900;font-size:0.75rem;color:${msg.color || "#38bdf8"};">${esc(msg.name || "Joueur")}</div>
+        <div style="font-weight:900;font-size:0.75rem;color:${msg.color || "#00d4ff"};">${esc(msg.name || "Joueur")}</div>
         <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(msg.text || "")}</div>
       </div>
     `;
@@ -554,7 +558,7 @@ function createHubChatManager({ onUnreadChange, onToastClick }) {
       id: msgId,
       uid: myId,
       name: myPseudo || "Joueur",
-      color: myColor || "#38bdf8",
+      color: myColor || "#00d4ff",
       avatar: myAvatar || "",
       text,
       ts
@@ -580,7 +584,7 @@ function createHubChatManager({ onUnreadChange, onToastClick }) {
       update(ref(db, `rooms/${chatRoomCode}/chat`), patch);
     }
 
-    const visibleNow = isPanelCurrentlyVisible();
+    const visibleNow = Boolean(isVisible?.());
     if (initialLoaded) {
       const fresh = entries.filter((m) => !seenIds.has(m.id || m._k) && m.uid !== myId);
       if (fresh.length > 0) {
@@ -603,14 +607,14 @@ function createHubChatManager({ onUnreadChange, onToastClick }) {
       listEl.innerHTML = entries.map((m) => {
         const av = safeAvatar(m.avatar);
         const avHtml = av
-          ? `<img class="cht-av" style="--cc:${m.color || "#38bdf8"};" src="${av}" alt="" />`
-          : `<span class="cht-av" style="--cc:${m.color || "#38bdf8"};">${esc((m.name || "?").slice(0, 2).toUpperCase())}</span>`;
+          ? `<img class="cht-av" style="--cc:${m.color || "#00d4ff"};" src="${av}" alt="" />`
+          : `<span class="cht-av" style="--cc:${m.color || "#00d4ff"};">${esc((m.name || "?").slice(0, 2).toUpperCase())}</span>`;
         return `
           <div class="cht-msg ${m.uid === myId ? "mine" : ""}">
             ${avHtml}
             <div class="cht-msg-body">
               <div class="cht-msg-meta">
-                <strong style="color:${m.color || "#38bdf8"};">${esc(m.name || "Joueur")}</strong>
+                <strong style="color:${m.color || "#00d4ff"};">${esc(m.name || "Joueur")}</strong>
                 <span style="color:#64748b;font-size:0.66rem;">${formatHHMM(m.ts)}</span>
               </div>
               <div class="cht-msg-text">${esc(m.text)}</div>
@@ -672,7 +676,7 @@ function createHubChatManager({ onUnreadChange, onToastClick }) {
       toastEl.classList.remove("show");
       onUnreadChange?.(0);
     },
-    onPanelShown() {
+    onWindowShown() {
       unread = 0;
       toastEl.classList.remove("show");
       onUnreadChange?.(0);
@@ -685,16 +689,9 @@ function createHubChatManager({ onUnreadChange, onToastClick }) {
 }
 
 // ==========================================
-// ASSEMBLAGE DU WORKSPACE PREMIERE PRO
+// MOTEURS GLOBAUX & FENÊTRES FLOTTANTES NÉON
 // ==========================================
-const workspace = createWorkspace({
-  onBackLobby: () => {
-    if (hostId === myId) {
-      update(ref(db, `rooms/${roomCode}`), { activeGame: null, gameData: null });
-    }
-  },
-  onLeave: () => leaveRoom()
-});
+const windowManager = createWindowManager();
 
 const scoreManager = createScoreManager({
   db,
@@ -721,102 +718,88 @@ const voiceManager = createVoiceManager({
 });
 
 const chatManager = createHubChatManager({
+  isVisible: () => windowManager.isWindowVisible("chat"),
   onUnreadChange: (count) => {
-    workspace.setPanelBadge("chat", count > 0 ? (count > 9 ? "9+" : String(count)) : "", false);
+    windowManager.setBadge("chat", count > 0 ? (count > 9 ? "9+" : String(count)) : "");
   },
-  onToastClick: () => workspace.setPanelOpen("chat", true)
+  onToastClick: () => windowManager.setWindowOpen("chat", true)
 });
 
-// 1. Zone centrale Lobby (Bibliothèque de jeux en pleine largeur)
-const wsLobbyStage = workspace.getLobbyStage();
-const elWsLobbyInst = document.createElement("div");
-elWsLobbyInst.style.cssText = "display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;";
-elWsLobbyInst.innerHTML = `
-  <h2 style="margin:0;color:#ffb703;font-size:1.15rem;">🎮 Bibliothèque de jeux</h2>
-  <span id="ws-lobby-inst" style="font-size:0.82rem;color:#94a3b8;font-weight:700;"></span>
-`;
-wsLobbyStage.appendChild(elWsLobbyInst);
-const elLobbyInst = elWsLobbyInst.querySelector("#ws-lobby-inst");
-if (elGamesGrid) wsLobbyStage.appendChild(elGamesGrid);
-
-// 2. Zone centrale Jeu (Encart scores du jeu + #game-stage)
-const wsGameStageHost = workspace.getGameStageHost();
-const elGameScoresPanel = document.createElement("div");
-elGameScoresPanel.id = "game-scores-panel";
-wsGameStageHost.appendChild(elGameScoresPanel);
-if (elGameStage) wsGameStageHost.appendChild(elGameStage);
-
-// 3. Panneau 👥 Joueurs connectés
-const playersPanelWrap = document.createElement("div");
-playersPanelWrap.className = "ws-players-inner";
-playersPanelWrap.innerHTML = `<div class="ws-players-hint" style="font-size:0.74rem;color:#94a3b8;">Le joueur avec la 👑 contrôle la console et lance les jeux.</div>`;
-if (elPlayersList) playersPanelWrap.insertBefore(elPlayersList, playersPanelWrap.firstChild);
-
-workspace.registerPanel({
-  id: "players",
-  title: "Joueurs connectés",
-  shortTitle: "Joueurs",
-  icon: "👥",
+// 1. Fenêtre 💬 Chat du Salon
+const vwInit = window.innerWidth || 1280;
+windowManager.registerWindow({
+  id: "chat",
+  title: "Chat du Salon",
+  shortTitle: "Chat",
+  icon: "💬",
   color: "#00d4ff",
-  contentEl: playersPanelWrap
+  contentEl: chatManager.el,
+  defaultRect: { x: Math.max(16, vwInit - 365), y: 82, w: 345, h: 420, open: false },
+  miniHeight: 132,
+  onOpenChange: (open) => { if (open) chatManager.onWindowShown(); }
 });
 
-// 4. Panneau 🏆 Records & Trophées
-const scoresPanelWrap = document.createElement("div");
-scoreManager.mountLobbyDashboard(scoresPanelWrap);
-workspace.registerPanel({
-  id: "scores",
-  title: "Records & Trophées",
-  shortTitle: "Records",
-  icon: "🏆",
-  color: "#ffb703",
-  contentEl: scoresPanelWrap
-});
-
-// 5. Panneau 🎵 Musique YouTube
+// 2. Fenêtre 🎵 Musique YouTube
 const musDrawerEl = document.querySelector(".mus-drawer");
 if (musDrawerEl) {
   musDrawerEl.classList.remove("closed");
   musDrawerEl.querySelectorAll("input").forEach((inp) => {
     ["keydown", "keyup", "keypress"].forEach((ev) => inp.addEventListener(ev, (e) => e.stopPropagation()));
   });
-  workspace.registerPanel({
+  windowManager.registerWindow({
     id: "music",
-    title: "Musique YouTube",
+    title: "Jukebox YouTube",
     shortTitle: "Musique",
     icon: "🎵",
-    color: "#a855f7",
-    contentEl: musDrawerEl
+    color: "#ff006e",
+    contentEl: musDrawerEl,
+    defaultRect: { x: Math.max(16, vwInit - 395), y: 92, w: 375, h: 490, open: false },
+    miniHeight: 122
   });
 }
 
-// 6. Panneau 🎙️ Vocal natif + Proximité 3D
+// 3. Fenêtre 🎙️ Vocal & Proximité 3D
 const vocDrawerEl = document.querySelector(".voc-drawer");
 if (vocDrawerEl) {
   vocDrawerEl.classList.remove("closed");
-  workspace.registerPanel({
+  windowManager.registerWindow({
     id: "voice",
     title: "Vocal & Proximité 3D",
     shortTitle: "Vocal",
     icon: "🎙️",
     color: "#22c55e",
     contentEl: vocDrawerEl,
+    defaultRect: { x: 24, y: 92, w: 335, h: 400, open: false },
+    miniHeight: 112,
     onOpenChange: (open) => { if (open) voiceManager.refreshPermissions(); }
   });
 }
 
-// 7. Panneau 💬 Chat du Salon
-workspace.registerPanel({
-  id: "chat",
-  title: "Chat du Salon",
-  shortTitle: "Chat",
-  icon: "💬",
-  color: "#38bdf8",
-  contentEl: chatManager.el,
-  onOpenChange: (open) => { if (open) chatManager.onPanelShown(); }
+// 4. Fenêtre 🏆 Records & Trophées (au lieu du gros bandeau fixe qui mangeait le lobby)
+const scoresWinContent = document.createElement("div");
+scoreManager.mountLobbyDashboard(scoresWinContent);
+windowManager.registerWindow({
+  id: "scores",
+  title: "Records & Trophées",
+  shortTitle: "Records",
+  icon: "🏆",
+  color: "#ffb703",
+  contentEl: scoresWinContent,
+  defaultRect: { x: Math.max(20, Math.round((vwInit - 600) / 2)), y: 82, w: Math.min(620, vwInit - 40), h: 275, open: false },
+  miniHeight: 116
 });
 
-// Sondes invisibles pour synchroniser automatiquement les pastilles Musique & Vocal sur les onglets du Workspace
+// Branche les 4 onglets néon dans la barre du haut originale (Lobby ET En Jeu)
+const lobbyTopRight = document.querySelector("#screen-lobby .topbar-right");
+const gameTopRight =
+  document.querySelector("#screen-game .topbar-right") ||
+  btnBackLobby?.parentElement ||
+  document.querySelector("#screen-game .topbar");
+
+windowManager.attachTopbarButtons(lobbyTopRight, true);
+windowManager.attachTopbarButtons(gameTopRight, true);
+
+// Sondes invisibles pour synchroniser les pastilles Musique & Vocal sur les onglets
 const hiddenProbeBox = document.createElement("div");
 hiddenProbeBox.style.display = "none";
 document.body.appendChild(hiddenProbeBox);
@@ -824,9 +807,9 @@ document.body.appendChild(hiddenProbeBox);
 const musProbeBtn = musicManager.attachButton(hiddenProbeBox, false);
 if (musProbeBtn) {
   const syncMusBadge = () => {
-    if (musProbeBtn.classList.contains("blocked")) workspace.setPanelBadge("music", "🔊", false);
-    else if (musProbeBtn.classList.contains("playing")) workspace.setPanelBadge("music", "▶", true);
-    else workspace.setPanelBadge("music", "", false);
+    if (musProbeBtn.classList.contains("blocked")) windowManager.setBadge("music", "🔊", { alert: true });
+    else if (musProbeBtn.classList.contains("playing")) windowManager.setBadge("music", "▶", { green: true });
+    else windowManager.setBadge("music", "");
   };
   new MutationObserver(syncMusBadge).observe(musProbeBtn, { attributes: true, childList: true, subtree: true });
 }
@@ -836,12 +819,20 @@ if (vocProbeBtn) {
   const syncVocBadge = () => {
     const m = (vocProbeBtn.textContent || "").match(/\((\d+)\)/);
     const cnt = m ? m[1] : "";
-    if (vocProbeBtn.classList.contains("muted")) workspace.setPanelBadge("voice", "🔇", false);
-    else if (vocProbeBtn.classList.contains("connected")) workspace.setPanelBadge("voice", cnt || "ON", true);
-    else if (cnt && Number(cnt) > 0) workspace.setPanelBadge("voice", cnt, true);
-    else workspace.setPanelBadge("voice", "", false);
+    if (vocProbeBtn.classList.contains("muted")) windowManager.setBadge("voice", "🔇");
+    else if (vocProbeBtn.classList.contains("connected")) windowManager.setBadge("voice", cnt || "ON", { green: true });
+    else if (cnt && Number(cnt) > 0) windowManager.setBadge("voice", cnt, { green: true });
+    else windowManager.setBadge("voice", "");
   };
   new MutationObserver(syncVocBadge).observe(vocProbeBtn, { attributes: true, childList: true, subtree: true });
+}
+
+// Encart des scores du jeu en cours (repliable au-dessus de la zone de jeu)
+let elGameScoresPanel = document.getElementById("game-scores-panel");
+if (!elGameScoresPanel && elGameStage) {
+  elGameScoresPanel = document.createElement("div");
+  elGameScoresPanel.id = "game-scores-panel";
+  elGameStage.insertAdjacentElement("beforebegin", elGameScoresPanel);
 }
 
 // ==========================================
@@ -1247,6 +1238,13 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
   await joinRoom();
 });
 
+document.getElementById("btn-leave")?.addEventListener("click", leaveRoom);
+btnBackLobby?.addEventListener("click", () => {
+  if (hostId === myId) {
+    update(ref(db, `rooms/${roomCode}`), { activeGame: null, gameData: null });
+  }
+});
+
 async function joinRoom() {
   if (connectedUnsub) { connectedUnsub(); connectedUnsub = null; }
   roomUnsubs.forEach((u) => u());
@@ -1267,6 +1265,7 @@ async function joinRoom() {
   await onDisconnect(playerRef).remove();
   await set(playerRef, myPlayerPayload);
 
+  // Auto-réinscription immédiate après micro-coupure Wi-Fi / veille mobile
   connectedUnsub = onValue(ref(db, ".info/connected"), async (snap) => {
     if (!isInRoom || snap.val() !== true) return;
     const pRef = ref(db, `rooms/${roomCode}/players/${myId}`);
@@ -1281,13 +1280,14 @@ async function joinRoom() {
   voiceManager.connectRoom(roomCode);
   chatManager.connectRoom(roomCode);
 
-  workspace.setRoomInfo({ roomCode, isHost: hostId === myId });
-  workspace.setMode("lobby", { isHost: hostId === myId });
-  workspace.show();
+  if (elRoom) elRoom.textContent = roomCode;
+  showScreen("lobby");
+  windowManager.setRoomActive(true);
 
   const notifyRoomUpdate = () => {
     ensureValidHost();
     renderLobby();
+    renderRoomBar();
     musicManager.refreshPermissions();
     voiceManager.refreshPermissions();
     chatManager.refreshPermissions();
@@ -1313,6 +1313,7 @@ async function joinRoom() {
 async function leaveRoom() {
   isInRoom = false;
   unmountCurrentGame();
+  windowManager.setRoomActive(false);
   scoreManager.disconnectRoom();
   musicManager.disconnectRoom();
   voiceManager.disconnectRoom();
@@ -1326,7 +1327,6 @@ async function leaveRoom() {
     try { await onDisconnect(playerRef).cancel(); } catch {}
     await remove(playerRef);
   }
-  workspace.hide();
   showScreen("login");
 }
 
@@ -1342,18 +1342,36 @@ function ensureValidHost() {
   }
 }
 
+function renderRoomBar() {
+  const list = Object.values(players).sort((a, b) => a.joinedAt - b.joinedAt);
+  if (elGamePlayerCount) elGamePlayerCount.textContent = list.length;
+  if (!elGameRoomPlayers) return;
+
+  elGameRoomPlayers.innerHTML = list.map((p) => {
+    const crown = p.id === hostId ? "👑 " : "";
+    const meTag = p.id === myId ? " <small style='color:#94a3b8'>(toi)</small>" : "";
+    const av = safeAvatar(p.avatar);
+    const avHTML = av ? `<img class="room-chip-avatar" src="${av}" alt="" />` : "";
+    return `
+      <span class="room-chip" style="--p-color:${p.color}">
+        ${avHTML}
+        <span>${crown}${esc(p.name)}${meTag}</span>
+      </span>`;
+  }).join("");
+}
+
 function renderLobby() {
   const isHost = hostId === myId;
   const list = Object.values(players).sort((a, b) => a.joinedAt - b.joinedAt);
 
-  workspace.setRoomInfo({ roomCode, isHost });
-  workspace.setPanelBadge("players", list.length > 0 ? String(list.length) : "", true);
-
+  if (elPlayerCount) elPlayerCount.textContent = list.length;
+  if (elHostBadge) elHostBadge.textContent = isHost ? "👑 HÔTE" : "JOUEUR";
   if (elLobbyInst) {
     elLobbyInst.textContent = isHost
       ? "Clique sur un jeu pour lancer la partie !"
       : "En attente que l'hôte choisisse un jeu...";
   }
+  if (btnBackLobby) btnBackLobby.classList.toggle("hidden", !isHost);
 
   if (elPlayersList) {
     elPlayersList.innerHTML = list.map((p) => {
@@ -1415,13 +1433,13 @@ async function syncActiveGame(targetGameId) {
   currentGameId = targetGameId;
 
   if (!targetGameId) {
-    workspace.setMode("lobby", { isHost: hostId === myId });
+    showScreen("lobby");
     return;
   }
 
   const meta = GAMES_CATALOG.find((g) => g.id === targetGameId);
-  const titleStr = meta ? `${meta.icon} ${meta.title}` : targetGameId;
-  elGameStage.innerHTML = `<div class="card" style="text-align:center">Chargement de la cartouche...</div>`;
+  if (elGameTitle) elGameTitle.textContent = meta ? `${meta.icon} ${meta.title}` : targetGameId;
+  if (elGameStage) elGameStage.innerHTML = `<div class="card" style="text-align:center">Chargement de la cartouche...</div>`;
 
   if (elGameScoresPanel) {
     const hideScores = Boolean(meta?.noScore || UNRANKED_GAMES.has(targetGameId));
@@ -1430,7 +1448,9 @@ async function syncActiveGame(targetGameId) {
       scoreManager.mountGamePanel(elGameScoresPanel, targetGameId);
     }
   }
-  workspace.setMode("game", { gameTitle: titleStr, isHost: hostId === myId });
+
+  windowManager.setMobileTab("games");
+  showScreen("game");
 
   try {
     const cartridge = await import(`./games/${targetGameId}.js?v=${Date.now()}`);
@@ -1476,9 +1496,9 @@ async function syncActiveGame(targetGameId) {
         return scoreManager.recordMatch(gameId, payload);
       },
       openScoresModal: (tab) => scoreManager.openModal(tab),
-      openMusic: () => workspace.setPanelOpen("music", true),
-      openVoice: () => workspace.setPanelOpen("voice", true),
-      openChat: () => workspace.setPanelOpen("chat", true),
+      openMusic: () => windowManager.setWindowOpen("music", true),
+      openVoice: () => windowManager.setWindowOpen("voice", true),
+      openChat: () => windowManager.setWindowOpen("chat", true),
       publishScore: (roundId, playersPayload, record = null) => {
         if (hostId !== myId || !roundId) return;
         const payload = {
@@ -1517,5 +1537,5 @@ function unmountCurrentGame() {
     activeCartridge.unmount();
   }
   activeCartridge = null;
-  elGameStage.innerHTML = "";
+  if (elGameStage) elGameStage.innerHTML = "";
 }
