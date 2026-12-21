@@ -183,7 +183,7 @@ const GAMES_CATALOG = [
     title: "Les Petits Chevaux",
     icon: "🐴",
     desc: "Le classique Ludo en multi : sors tes pions, croque tes potes et rentre à l'écurie en premier.",
-    ready: false,
+    ready: true,
     scoreMeta: { unit: "victoires", mode: "high" }
   },
   {
@@ -191,7 +191,7 @@ const GAMES_CATALOG = [
     title: "Jeu de Dames",
     icon: "⚫",
     desc: "Duels de dames en ligne : prises obligatoires, rafles en chaîne et dames volantes.",
-    ready: false,
+    ready: true,
     scoreMeta: { unit: "victoires", mode: "high" }
   },
   {
@@ -199,7 +199,7 @@ const GAMES_CATALOG = [
     title: "Solitaire",
     icon: "🃏",
     desc: "Klondike classique en solo ou en duel chrono sur exactement la même donne contre les autres.",
-    ready: false,
+    ready: true,
     scoreMeta: { unit: "pts", mode: "high" }
   },
   {
