@@ -1,7 +1,8 @@
 // =========================================================
-// MONOPOLY D+ — PLATEAU 40 CASES, 1-4 MAISONS & 1-3 HÔTELS
-// Pions rigolos • Cagnotte au milieu • Transferts animés • Échanges • Bots IA
+// MONOPOLY D+ V2 — DÉS 3D SUR LE PLATEAU, PLEIN ÉCRAN,
+// JOUEURS AUTOUR DE LA TABLE, SAUTILLEMENT CASE PAR CASE & BILLETS VOLANTS
 // =========================================================
+import { createDice3DOverlay, makeRandomDiceThrow } from "./dice3d.js";
 
 const TOKENS = [
   { id: "biscotte", icon: "🥐", name: "Biscotte" },
@@ -86,7 +87,7 @@ BOARD.forEach((sq) => {
 
 const CHANCE_CARDS = [
   { text: "Tu fonces jusqu'au Sommet du Pic de Nore !", kind: "move_to", pos: 39 },
-  { text: "Retour à la case DÉPART ! Empoche 200 € de prime de fraîcheur.", kind: "move_to", pos: 0, bonusGo: true },
+  { text: "Retour à la case DÉPART ! Empoche 200 € de prime de fraîcheur.", kind: "move_to", pos: 0 },
   { text: "Contrôle antidopage positif à la raclette : file direct en Prison sans passer par Départ !", kind: "jail" },
   { text: "Tu recules de 3 cases parce que tu as oublié tes bâtons au ravito.", kind: "move_rel", delta: -3 },
   { text: "Sprint vers le Ravito le plus proche !", kind: "nearest_rail" },
@@ -144,12 +145,12 @@ function posToGrid(idx) {
   return { r: 1 + (idx - 30), c: 11, side: "right" };
 }
 
-function diceSVG(val, rolling = false) {
+function miniDiceSVG(val) {
   const pts = DICE_PIPS[val] || DICE_PIPS[1];
   return `
-    <svg viewBox="0 0 100 100" class="mp-die ${rolling ? "rolling" : ""}">
+    <svg viewBox="0 0 100 100" class="mp-mini-die">
       <rect x="6" y="6" width="88" height="88" rx="18" fill="#f8fafc" stroke="#cbd5e1" stroke-width="5"/>
-      ${pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="10" fill="${val === 6 ? "#ef4444" : "#0f172a"}"/>`).join("")}
+      ${pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="10.5" fill="${val === 6 ? "#ef4444" : "#0f172a"}"/>`).join("")}
     </svg>
   `;
 }
@@ -170,6 +171,24 @@ function levelLabel(lvl) {
 function nextBuildCost(sq, curLvl) {
   if (!sq || sq.type !== "prop") return 0;
   return curLvl >= 5 ? (sq.hotelBuild || sq.build) : sq.build;
+}
+
+// Répartit les joueurs dans le sens horaire autour de la table (toi toujours en bas !)
+function computeTableSeats(order, myId) {
+  const list = [...(order || [])];
+  if (list.length === 0) return { top: [], right: [], bottom: [], left: [] };
+  const myIdx = list.indexOf(myId);
+  const rot = myIdx > 0 ? [...list.slice(myIdx), ...list.slice(0, myIdx)] : list;
+  const n = rot.length;
+
+  if (n === 1) return { bottom: [rot[0]], left: [], top: [], right: [] };
+  if (n === 2) return { bottom: [rot[0]], left: [], top: [rot[1]], right: [] };
+  if (n === 3) return { bottom: [rot[0]], left: [rot[1]], top: [], right: [rot[2]] };
+  if (n === 4) return { bottom: [rot[0]], left: [rot[1]], top: [rot[2]], right: [rot[3]] };
+  if (n === 5) return { bottom: [rot[0]], left: [rot[1]], top: [rot[2], rot[3]], right: [rot[4]] };
+  if (n === 6) return { bottom: [rot[0]], left: [rot[2], rot[1]], top: [rot[3]], right: [rot[4], rot[5]] };
+  if (n === 7) return { bottom: [rot[0]], left: [rot[2], rot[1]], top: [rot[3], rot[4]], right: [rot[5], rot[6]] };
+  return { bottom: [rot[1], rot[0]], left: [rot[3], rot[2]], top: [rot[4], rot[5]], right: [rot[6], rot[7]] };
 }
 
 // --- BRUITAGES WEB AUDIO ---
@@ -193,11 +212,10 @@ function createMonoAudio() {
     o.start(now); o.stop(now + dur + 0.02);
   };
   return {
-    roll: () => [0, 0.06, 0.12, 0.18].forEach((d, i) => beep(220 + i * 65, 160, 0.05, "square", 0.08, d)),
+    hop: (stepIdx = 0) => beep(280 + (stepIdx % 6) * 28, 390 + (stepIdx % 6) * 28, 0.065, "sine", 0.12),
     buy: () => { beep(523, 659, 0.1, "triangle", 0.16, 0); beep(784, 1046, 0.15, "triangle", 0.16, 0.08); },
     cash: () => { beep(880, 1175, 0.09, "sine", 0.15, 0); beep(1175, 1318, 0.12, "sine", 0.15, 0.08); },
     heist: () => {
-      // Son dramatique pour loyer astronomique (>= 800 €) !
       beep(660, 440, 0.18, "sawtooth", 0.2, 0);
       beep(440, 220, 0.26, "sawtooth", 0.22, 0.18);
       beep(196, 110, 0.36, "sawtooth", 0.22, 0.42);
@@ -205,7 +223,6 @@ function createMonoAudio() {
     jackpot: () => [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => beep(f, f, 0.18, "triangle", 0.17, i * 0.07)),
     jail: () => { beep(240, 120, 0.2, "sawtooth", 0.2, 0); beep(180, 90, 0.3, "square", 0.18, 0.18); },
     build: () => { beep(340, 520, 0.08, "triangle", 0.15, 0); beep(520, 740, 0.12, "triangle", 0.15, 0.08); },
-    card: () => beep(480, 720, 0.12, "sine", 0.14),
     bankrupt: () => [330, 311, 293, 277].forEach((f, i) => beep(f, f * 0.9, i === 3 ? 0.5 : 0.22, "sawtooth", 0.17, i * 0.22)),
     win: () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) => beep(f, f, 0.25, "triangle", 0.18, i * 0.1))
   };
@@ -216,6 +233,7 @@ let activeCleanup = null;
 export function mount(container, ctx) {
   const serverNow = () => (typeof ctx.now === "function" ? ctx.now() : Date.now());
   const fx = createMonoAudio();
+  const dice3d = createDice3DOverlay();
 
   let latestState = null;
   let publishedMatchId = null;
@@ -225,45 +243,63 @@ export function mount(container, ctx) {
   let cfgStartPot = 200;
   let cfgBots = 0;
 
-  // État UI local
+  // UI & Animations locales
   let inspectSqIdx = null;
   let manageOpen = false;
   let tradeOpen = false;
   let tradeDraft = { toId: "", giveProps: [], askProps: [], giveCash: 0, askCash: 0 };
-  let lastRollPlayedId = null;
-  let lastTransferPlayedId = null;
-  let rollAnimUntil = 0;
+
+  let lastMoveAnimId = null;
+  let lastTransferBatchId = null;
+  let visualPosOverrides = {}; // { [pid]: sqIdx } pendant le sautillement case par case
+  let hopAnimRunning = false;
+  let hopTimer = null;
+  let queuedTransfers = null;
   let transferFlashUntil = 0;
   let botTimer = null;
+  let staleThrowTimer = null;
 
   function avatarHTML(p, size = 26) {
     if (!p) return "";
     const src = ctx.safeAvatar ? ctx.safeAvatar(p.avatar) : "";
     const col = p.color || "#38bdf8";
     if (!src) {
-      return `<span style="width:${size}px;height:${size}px;border-radius:50%;border:2px solid ${col};background:${col}33;display:inline-flex;align-items:center;justify-content:center;font-size:0.64rem;font-weight:900;flex-shrink:0;">${ctx.esc((p.name || "?").slice(0, 2).toUpperCase())}</span>`;
+      return `<span style="width:${size}px;height:${size}px;border-radius:50%;border:2px solid ${col};background:${col}33;display:inline-flex;align-items:center;justify-content:center;font-size:0.62rem;font-weight:900;flex-shrink:0;">${ctx.esc((p.name || "?").slice(0, 2).toUpperCase())}</span>`;
     }
     return `<img src="${src}" alt="" style="width:${size}px;height:${size}px;border-radius:50%;border:2px solid ${col};object-fit:cover;background:#090b14;flex-shrink:0;" />`;
   }
 
   container.innerHTML = `
     <style>
-      #mp-root { display: flex; flex-direction: column; gap: 12px; width: 100%; }
-      .mp-card { display: flex; flex-direction: column; gap: 12px; }
-      .mp-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+      .mp-shell {
+        position: relative; width: 100%; display: flex; flex-direction: column; gap: 10px;
+      }
+      .mp-shell:fullscreen {
+        background: #060913; padding: 8px 12px; height: 100vh; overflow-y: auto;
+      }
+      .mp-shell:fullscreen .mp-board-wrap {
+        max-width: min(69vh, 62vw);
+      }
+      .mp-shell:fullscreen .mp-table-grid.no-sides .mp-board-wrap {
+        max-width: min(71vh, 88vw);
+      }
+
+      #mp-root { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+      .mp-card { display: flex; flex-direction: column; gap: 10px; }
+      .mp-row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
       .mp-topbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 
       .mp-info-btn {
-        width: 34px; height: 34px; border-radius: 50%; padding: 0;
+        width: 32px; height: 32px; border-radius: 50%; padding: 0;
         display: inline-flex; align-items: center; justify-content: center;
-        font-weight: 900; font-size: 1rem; font-family: Georgia, serif;
+        font-weight: 900; font-size: 0.95rem; font-family: Georgia, serif;
         background: rgba(56, 189, 248, 0.16); border: 2px solid #38bdf8; color: #ffffff;
         cursor: pointer; transition: 0.14s;
       }
       .mp-info-btn:hover { background: #38bdf8; color: #090b14; transform: scale(1.06); }
 
-      /* LOBBY PIONS RIGOLOS */
-      .mp-token-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
+      /* LOBBY PIONS */
+      .mp-token-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
       .mp-token-btn {
         padding: 10px 8px; border-radius: 12px; text-align: center; cursor: pointer;
         background: rgba(10, 14, 26, 0.94); border: 2px solid rgba(255,255,255,0.14);
@@ -272,26 +308,85 @@ export function mount(container, ctx) {
       .mp-token-btn:hover:not(:disabled) { border-color: #facc15; transform: translateY(-2px); }
       .mp-token-btn.mine { border-color: #22c55e; background: rgba(34, 197, 94, 0.22); box-shadow: 0 0 16px rgba(34, 197, 94, 0.3); }
       .mp-token-btn.taken { opacity: 0.45; cursor: not-allowed; }
-      .mp-token-icon { font-size: 1.9rem; line-height: 1; }
+      .mp-token-icon { font-size: 1.85rem; line-height: 1; }
 
       .mp-chip {
-        padding: 6px 10px; border-radius: 8px; font-size: 0.78rem; font-weight: 800;
+        padding: 5px 10px; border-radius: 8px; font-size: 0.77rem; font-weight: 800;
         background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16);
         color: #cbd5e1; cursor: pointer;
       }
       .mp-chip.active { border-color: #facc15; background: rgba(250, 204, 21, 0.22); color: #ffffff; }
 
-      /* LAYOUT PRINCIPAL : PLATEAU 11x11 + TABLE DES JOUEURS */
-      .mp-layout {
-        display: grid;
-        grid-template-columns: minmax(0, 740px) minmax(270px, 1fr);
-        gap: 14px;
-        align-items: start;
+      /* BANDEAU ORDRE DE PASSAGE DU TOUR */
+      .mp-order-bar {
+        display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
+        padding: 6px 10px; border-radius: 12px;
+        background: rgba(8, 12, 24, 0.92); border: 1px solid rgba(255,255,255,0.12);
       }
-      @media (max-width: 1060px) { .mp-layout { grid-template-columns: 1fr; } }
+      .mp-order-pill {
+        display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 99px;
+        background: rgba(255,255,255,0.05); border: 1.5px solid rgba(255,255,255,0.14);
+        font-size: 0.76rem; font-weight: 800; color: #cbd5e1; transition: 0.16s;
+      }
+      .mp-order-pill.cur {
+        border-color: #facc15; background: rgba(250, 204, 21, 0.22); color: #ffffff;
+        box-shadow: 0 0 14px rgba(250, 204, 21, 0.45); transform: scale(1.06);
+      }
+      .mp-order-pill.dead { opacity: 0.38; text-decoration: line-through; }
+      .mp-order-arrow { color: #64748b; font-size: 0.75rem; font-weight: 900; }
 
+      /* === TABLE DE JEU : JOUEURS TOUT AUTOUR DU PLATEAU === */
+      .mp-table-grid {
+        display: grid;
+        grid-template-columns: minmax(195px, 235px) minmax(420px, 650px) minmax(195px, 235px);
+        grid-template-rows: auto auto auto;
+        gap: 10px;
+        justify-content: center;
+        align-items: center;
+      }
+      .mp-table-grid.no-sides {
+        grid-template-columns: minmax(0, 680px);
+      }
+      .mp-seat-top {
+        grid-row: 1; grid-column: 1 / -1;
+        display: flex; justify-content: center; align-items: stretch; gap: 10px; flex-wrap: wrap;
+      }
+      .mp-seat-left {
+        grid-row: 2; grid-column: 1;
+        display: flex; flex-direction: column; justify-content: center; gap: 10px;
+      }
+      .mp-board-cell {
+        grid-row: 2; grid-column: 2;
+        display: flex; justify-content: center; align-items: center; width: 100%;
+      }
+      .mp-table-grid.no-sides .mp-board-cell { grid-column: 1; }
+      .mp-seat-right {
+        grid-row: 2; grid-column: 3;
+        display: flex; flex-direction: column; justify-content: center; gap: 10px;
+      }
+      .mp-seat-bottom {
+        grid-row: 3; grid-column: 1 / -1;
+        display: flex; justify-content: center; align-items: stretch; gap: 10px; flex-wrap: wrap;
+      }
+      .mp-seat-top .mp-pcard, .mp-seat-bottom .mp-pcard {
+        flex: 0 1 310px; max-width: 340px; width: 100%;
+      }
+
+      @media (max-width: 980px) {
+        .mp-table-grid {
+          grid-template-columns: 1fr !important;
+        }
+        .mp-seat-top, .mp-seat-left, .mp-seat-right, .mp-seat-bottom, .mp-board-cell {
+          grid-column: 1 !important; grid-row: auto !important;
+        }
+        .mp-seat-left, .mp-seat-right { flex-direction: row; flex-wrap: wrap; }
+        .mp-seat-left .mp-pcard, .mp-seat-right .mp-pcard { flex: 1 1 220px; }
+      }
+
+      /* PLATEAU 11x11 */
       .mp-board-wrap {
-        width: 100%; max-width: 740px; margin: 0 auto; aspect-ratio: 1 / 1;
+        position: relative;
+        width: 100%; max-width: 650px; aspect-ratio: 1 / 1;
         display: grid;
         grid-template-columns: 1.35fr repeat(9, 1fr) 1.35fr;
         grid-template-rows: 1.35fr repeat(9, 1fr) 1.35fr;
@@ -299,9 +394,8 @@ export function mount(container, ctx) {
         border: 3px solid #ffb703;
         border-radius: 14px;
         overflow: hidden;
-        box-shadow: 0 14px 40px rgba(0,0,0,0.6);
+        box-shadow: 0 14px 40px rgba(0,0,0,0.62);
         user-select: none;
-        position: relative;
       }
       .mp-board-wrap.shake { animation: mpShake 0.45s ease; }
       @keyframes mpShake {
@@ -312,32 +406,35 @@ export function mount(container, ctx) {
         80% { transform: translate(4px, 3px); }
       }
 
-      /* CASES DU PLATEAU */
+      /* CASES */
       .mp-sq {
         position: relative;
         background: #172033;
         border: 1px solid rgba(255,255,255,0.13);
         display: flex; flex-direction: column; justify-content: space-between; align-items: center;
         padding: 2px; overflow: hidden; cursor: pointer; text-align: center;
-        transition: background 0.12s;
+        transition: background 0.12s, box-shadow 0.15s;
       }
       .mp-sq:hover { background: #23304b; z-index: 3; }
       .mp-sq.corner { background: #1e293b; justify-content: center; gap: 2px; }
       .mp-sq.mortgaged { filter: grayscale(0.75); opacity: 0.72; }
-      .mp-sq.active-pos { box-shadow: inset 0 0 0 2.5px #facc15; z-index: 4; }
+      .mp-sq.active-pos {
+        box-shadow: inset 0 0 0 2.5px #facc15, inset 0 0 16px rgba(250, 204, 21, 0.35);
+        z-index: 4;
+      }
 
       .mp-band {
         width: 100%; height: 22%; min-height: 9px;
         display: flex; align-items: center; justify-content: center; gap: 1px;
-        font-size: clamp(0.45rem, 0.9vw, 0.72rem); line-height: 1;
+        font-size: clamp(0.42rem, 0.85vw, 0.68rem); line-height: 1;
         border-bottom: 1px solid rgba(0,0,0,0.45);
       }
       .mp-sq-name {
-        font-size: clamp(0.44rem, 0.78vw, 0.66rem); font-weight: 800; color: #f8fafc;
-        line-height: 1.08; padding: 0 1px; word-break: break-word;
+        font-size: clamp(0.42rem, 0.72vw, 0.62rem); font-weight: 800; color: #f8fafc;
+        line-height: 1.06; padding: 0 1px; word-break: break-word;
       }
       .mp-sq-price {
-        font-size: clamp(0.42rem, 0.72vw, 0.62rem); font-weight: 900; color: #cbd5e1;
+        font-size: clamp(0.4rem, 0.68vw, 0.58rem); font-weight: 900; color: #cbd5e1;
       }
       .mp-owner-dot {
         position: absolute; bottom: 2px; right: 2px;
@@ -350,123 +447,190 @@ export function mount(container, ctx) {
         padding: 3px;
       }
       .mp-board-tok {
-        font-size: clamp(0.85rem, 1.8vw, 1.38rem); line-height: 1;
+        font-size: clamp(0.84rem, 1.65vw, 1.32rem); line-height: 1;
         filter: drop-shadow(0 2px 3px rgba(0,0,0,0.95));
-        background: rgba(9, 11, 20, 0.62); border-radius: 50%; padding: 1px;
-        border: 1.5px solid var(--ptc, #fff);
+        background: rgba(9, 11, 20, 0.68); border-radius: 50%; padding: 2px;
+        border: 2px solid var(--ptc, #fff);
+        transition: transform 0.14s ease;
       }
-      .mp-board-tok.cur { animation: mpBounce 0.7s infinite alternate; transform: scale(1.14); }
-      @keyframes mpBounce { from { transform: translateY(0) scale(1.1); } to { transform: translateY(-3px) scale(1.2); } }
+      .mp-board-tok.cur {
+        border-color: #facc15;
+        background: radial-gradient(circle, rgba(250, 204, 21, 0.45), rgba(9, 11, 20, 0.88));
+        box-shadow: 0 0 14px #facc15, 0 0 6px var(--ptc, #fff);
+        animation: mpCurToken 0.72s ease-in-out infinite alternate;
+        z-index: 6;
+      }
+      .mp-board-tok.hopping {
+        animation: mpHop 0.18s cubic-bezier(0.22, 1, 0.36, 1) !important;
+      }
+      @keyframes mpCurToken {
+        from { transform: translateY(0) scale(1.12); }
+        to   { transform: translateY(-4px) scale(1.24); }
+      }
+      @keyframes mpHop {
+        0%   { transform: translateY(0) scale(1.1); }
+        45%  { transform: translateY(-14px) scale(1.38); }
+        100% { transform: translateY(0) scale(1.15); }
+      }
 
-      /* CENTRE DU PLATEAU (CAGNOTTE + DÉS + TRANSFERT D'ARGENT + ACTIONS) */
+      /* CENTRE DU PLATEAU (BANQUE + CAGNOTTE + LAST ROLL + TRANSFER + ACTIONS) */
       .mp-center {
         grid-row: 2 / 11; grid-column: 2 / 11;
         background: radial-gradient(circle at center, #132238 0%, #09101d 100%);
-        padding: clamp(8px, 1.5vw, 16px);
+        padding: clamp(7px, 1.2vw, 14px);
         display: flex; flex-direction: column; justify-content: space-between; align-items: center;
-        gap: 8px; overflow-y: auto; position: relative;
+        gap: 6px; overflow-y: auto; position: relative;
       }
 
+      .mp-center-top {
+        display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; width: 100%;
+      }
+      .mp-bank-anchor {
+        display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 99px;
+        background: rgba(56, 189, 248, 0.14); border: 1.5px solid #38bdf8;
+        font-size: 0.74rem; font-weight: 900; color: #bae6fd;
+      }
       .mp-pot-box {
-        display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center;
-        padding: 7px 14px; border-radius: 99px;
-        background: linear-gradient(135deg, rgba(250, 204, 21, 0.18), rgba(249, 115, 22, 0.16));
+        display: inline-flex; align-items: center; gap: 7px; padding: 5px 13px; border-radius: 99px;
+        background: linear-gradient(135deg, rgba(250, 204, 21, 0.2), rgba(249, 115, 22, 0.18));
         border: 1.5px solid #facc15;
-        box-shadow: 0 0 20px rgba(250, 204, 21, 0.22);
+        box-shadow: 0 0 18px rgba(250, 204, 21, 0.22);
       }
-      .mp-pot-val { font-size: clamp(1rem, 2.2vw, 1.45rem); font-weight: 900; color: #facc15; font-family: ui-monospace, monospace; }
+      .mp-pot-val { font-size: clamp(0.9rem, 1.8vw, 1.25rem); font-weight: 900; color: #facc15; font-family: ui-monospace, monospace; }
 
-      /* ANIMATION DE TRANSFERT D'ARGENT AU CENTRE */
       .mp-transfer-box {
-        width: 100%; padding: 9px 12px; border-radius: 12px; text-align: center;
-        background: rgba(15, 23, 42, 0.92); border: 1.5px solid rgba(56, 189, 248, 0.45);
-        transition: 0.2s;
+        width: 100%; padding: 7px 10px; border-radius: 11px; text-align: center;
+        background: rgba(15, 23, 42, 0.9); border: 1.5px solid rgba(56, 189, 248, 0.42);
       }
-      .mp-transfer-box.heavy {
-        border-color: #f97316; background: rgba(249, 115, 22, 0.18);
-        box-shadow: 0 0 22px rgba(249, 115, 22, 0.35);
-      }
+      .mp-transfer-box.heavy { border-color: #f97316; background: rgba(249, 115, 22, 0.18); }
       .mp-transfer-box.heist {
         border: 2px solid #ef4444;
-        background: linear-gradient(135deg, rgba(220, 38, 38, 0.32), rgba(249, 115, 22, 0.26));
-        box-shadow: 0 0 30px rgba(239, 68, 68, 0.65);
-        animation: mpPop 0.38s ease-out;
+        background: linear-gradient(135deg, rgba(220, 38, 38, 0.34), rgba(249, 115, 22, 0.28));
+        box-shadow: 0 0 26px rgba(239, 68, 68, 0.65);
+        animation: mpPop 0.36s ease-out;
       }
       .mp-transfer-box.jackpot {
         border: 2px solid #22c55e;
         background: linear-gradient(135deg, rgba(34, 197, 94, 0.28), rgba(250, 204, 21, 0.24));
-        box-shadow: 0 0 30px rgba(34, 197, 94, 0.55);
-        animation: mpPop 0.38s ease-out;
+        box-shadow: 0 0 26px rgba(34, 197, 94, 0.55);
       }
-      @keyframes mpPop { from { transform: scale(1.1); } to { transform: scale(1); } }
+      @keyframes mpPop { from { transform: scale(1.08); } to { transform: scale(1); } }
       .mp-transfer-flow {
-        display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;
-        font-weight: 900; font-size: clamp(0.84rem, 1.5vw, 1.05rem);
+        display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap;
+        font-weight: 900; font-size: clamp(0.76rem, 1.25vw, 0.94rem);
       }
       .mp-transfer-amt {
-        font-family: ui-monospace, monospace; font-size: clamp(1rem, 2vw, 1.35rem);
-        padding: 2px 9px; border-radius: 8px; background: rgba(0,0,0,0.48); color: #facc15;
+        font-family: ui-monospace, monospace; font-size: clamp(0.88rem, 1.6vw, 1.16rem);
+        padding: 1px 8px; border-radius: 7px; background: rgba(0,0,0,0.48); color: #facc15;
       }
 
-      /* DÉS AU CENTRE */
-      .mp-dice-zone { display: flex; align-items: center; justify-content: center; gap: 12px; }
-      .mp-die { width: clamp(44px, 6.2vw, 62px); height: clamp(44px, 6.2vw, 62px); filter: drop-shadow(0 5px 10px rgba(0,0,0,0.55)); }
-      .mp-die.rolling { animation: mpSpin 0.24s linear infinite; }
-      @keyframes mpSpin { to { transform: rotate(360deg) scale(1.06); } }
+      .mp-mini-dice-row {
+        display: flex; align-items: center; justify-content: center; gap: 8px;
+      }
+      .mp-mini-die { width: clamp(32px, 4.4vw, 44px); height: clamp(32px, 4.4vw, 44px); }
 
       .mp-turn-banner {
-        width: 100%; padding: 10px 12px; border-radius: 12px; text-align: center;
-        background: rgba(8, 12, 24, 0.92); border: 1.5px solid var(--tc, #38bdf8);
-        display: flex; flex-direction: column; gap: 8px; align-items: center;
+        width: 100%; padding: 9px 11px; border-radius: 12px; text-align: center;
+        background: rgba(8, 12, 24, 0.94); border: 1.5px solid var(--tc, #38bdf8);
+        display: flex; flex-direction: column; gap: 7px; align-items: center;
       }
 
       .mp-card-drawn {
-        width: 100%; padding: 8px 11px; border-radius: 10px; font-size: 0.8rem; font-weight: 800;
+        width: 100%; padding: 7px 10px; border-radius: 10px; font-size: 0.76rem; font-weight: 800;
         background: rgba(250, 204, 21, 0.14); border: 1.5px solid #facc15; color: #fef08a;
         text-align: center;
       }
 
       .mp-mini-log {
-        width: 100%; max-height: 76px; overflow-y: auto;
-        font-size: 0.72rem; color: #94a3b8; text-align: left;
-        background: rgba(4, 7, 15, 0.72); border-radius: 8px; padding: 6px 8px;
+        width: 100%; max-height: 62px; overflow-y: auto;
+        font-size: 0.68rem; color: #94a3b8; text-align: left;
+        background: rgba(4, 7, 15, 0.72); border-radius: 8px; padding: 5px 7px;
         display: flex; flex-direction: column; gap: 2px;
       }
 
-      /* PANNEAU DES JOUEURS AUTOUR DE LA TABLE */
-      .mp-players-panel { display: flex; flex-direction: column; gap: 9px; }
+      /* CARTES JOUEURS AUTOUR DE LA TABLE */
       .mp-pcard {
-        background: rgba(10, 14, 26, 0.94); border: 2px solid rgba(255,255,255,0.12);
-        border-left: 5px solid var(--pc); border-radius: 13px; padding: 10px 11px;
-        display: flex; flex-direction: column; gap: 7px; transition: 0.14s;
+        position: relative;
+        background: rgba(10, 14, 26, 0.95); border: 2px solid rgba(255,255,255,0.12);
+        border-top: 4px solid var(--pc); border-radius: 13px; padding: 9px 10px;
+        display: flex; flex-direction: column; gap: 6px; transition: 0.16s;
       }
-      .mp-pcard.cur { border-color: #facc15; box-shadow: 0 0 18px rgba(250, 204, 21, 0.24); }
-      .mp-pcard.bankrupt { opacity: 0.42; filter: grayscale(0.9); }
+      .mp-pcard.cur {
+        border-color: #facc15;
+        background: linear-gradient(160deg, rgba(250, 204, 21, 0.15), rgba(10, 14, 26, 0.96));
+        box-shadow: 0 0 22px rgba(250, 204, 21, 0.34), inset 0 0 0 1px rgba(250, 204, 21, 0.4);
+      }
+      .mp-pcard.bankrupt { opacity: 0.4; filter: grayscale(0.9); }
+      .mp-pcard.cash-flash-gain { animation: mpGainFlash 0.65s ease; }
+      .mp-pcard.cash-flash-loss { animation: mpLossFlash 0.65s ease; }
+      @keyframes mpGainFlash { 0%,100% {} 35% { box-shadow: 0 0 28px rgba(34, 197, 94, 0.85); border-color: #22c55e; } }
+      @keyframes mpLossFlash { 0%,100% {} 35% { box-shadow: 0 0 28px rgba(239, 68, 68, 0.85); border-color: #ef4444; } }
 
-      .mp-pcard-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+      .mp-pcard-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
       .mp-pcard-cash {
-        font-family: ui-monospace, monospace; font-size: 1.08rem; font-weight: 900; color: #4ade80;
+        font-family: ui-monospace, monospace; font-size: 1rem; font-weight: 900; color: #4ade80;
       }
       .mp-pcard-cash.low { color: #ef4444; }
-      .mp-hand-meta {
-        display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 0.72rem; color: #cbd5e1; font-weight: 800;
+      .mp-turn-tag {
+        font-size: 0.64rem; font-weight: 900; padding: 1px 6px; border-radius: 99px;
+        background: #facc15; color: #090b14; letter-spacing: 0.4px;
       }
-      .mp-mini-cards { display: flex; flex-wrap: wrap; gap: 4px; }
+      .mp-seat-num {
+        font-size: 0.66rem; font-weight: 900; padding: 1px 5px; border-radius: 5px;
+        background: rgba(255,255,255,0.1); color: #cbd5e1;
+      }
+      .mp-hand-meta {
+        display: flex; gap: 5px; flex-wrap: wrap; align-items: center; font-size: 0.7rem; color: #cbd5e1; font-weight: 800;
+      }
+      .mp-mini-cards { display: flex; flex-wrap: wrap; gap: 3px; }
       .mp-prop-pill {
-        display: inline-flex; align-items: center; gap: 3px;
-        padding: 2px 6px; border-radius: 6px; font-size: 0.68rem; font-weight: 800;
+        display: inline-flex; align-items: center; gap: 2px;
+        padding: 2px 5px; border-radius: 5px; font-size: 0.64rem; font-weight: 800;
         background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
         border-top: 3px solid var(--gc); color: #f8fafc; cursor: pointer;
       }
       .mp-prop-pill:hover { border-color: #ffffff; }
       .mp-prop-pill.mort { opacity: 0.48; text-decoration: line-through; }
 
-      /* MODALES (TITRE, CONSTRUIRE, ÉCHANGE, RÈGLES) */
+      /* === COUCHE FX BILLETS VOLANTS & POPUPS +/-€ === */
+      #mp-fx-layer {
+        position: fixed; inset: 0; pointer-events: none; z-index: 1150; overflow: hidden;
+      }
+      .mp-shell:fullscreen #mp-fx-layer { position: absolute; }
+      .mp-fly-bill {
+        position: absolute; font-size: 1.55rem; line-height: 1;
+        filter: drop-shadow(0 4px 8px rgba(0,0,0,0.65));
+        will-change: transform, opacity;
+      }
+      .mp-fly-amt {
+        position: absolute; padding: 4px 12px; border-radius: 99px;
+        background: rgba(8, 12, 24, 0.94); border: 2px solid #facc15;
+        color: #facc15; font-family: ui-monospace, monospace; font-weight: 900; font-size: 1rem;
+        white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,0.7);
+        will-change: transform, opacity;
+      }
+      .mp-fly-amt.heist {
+        border-color: #ef4444; background: linear-gradient(135deg, #b91c1c, #ea580c);
+        color: #ffffff; font-size: 1.2rem; box-shadow: 0 0 28px rgba(239, 68, 68, 0.85);
+      }
+      .mp-delta-pop {
+        position: absolute; font-family: ui-monospace, monospace; font-weight: 900; font-size: 1.1rem;
+        text-shadow: 0 2px 8px #000; white-space: nowrap;
+        animation: mpDeltaFloat 1.25s ease-out forwards;
+      }
+      @keyframes mpDeltaFloat {
+        0%   { opacity: 0; transform: translate(-50%, 6px) scale(0.8); }
+        18%  { opacity: 1; transform: translate(-50%, -6px) scale(1.12); }
+        100% { opacity: 0; transform: translate(-50%, -44px) scale(0.98); }
+      }
+
+      /* MODALES (DANS .mp-shell POUR MARCHER EN PLEIN ÉCRAN !) */
       .mp-modal-bg {
-        position: fixed; inset: 0; z-index: 980;
+        position: fixed; inset: 0; z-index: 1250;
         background: rgba(4, 7, 16, 0.84); backdrop-filter: blur(6px);
         display: flex; align-items: center; justify-content: center; padding: 16px;
       }
+      .mp-shell:fullscreen .mp-modal-bg { position: absolute; }
       .mp-modal-bg.hidden { display: none; }
       .mp-modal-box {
         width: 100%; max-width: 580px; max-height: 88vh; overflow-y: auto;
@@ -489,45 +653,50 @@ export function mount(container, ctx) {
       .mp-rule-item strong { display: block; color: var(--rc, #38bdf8); margin-bottom: 3px; font-size: 0.89rem; }
     </style>
 
-    <div id="mp-root"></div>
+    <div id="mp-shell" class="mp-shell">
+      <div id="mp-root"></div>
+      <div id="mp-fx-layer"></div>
 
-    <!-- MODALE ℹ️ RÈGLES -->
-    <div id="mp-rules-modal" class="mp-modal-bg hidden">
-      <div class="card mp-modal-box">
-        <div class="mp-topbar">
-          <h3 style="margin:0;color:#facc15;">ℹ️ Règles — Monopoly D+</h3>
-          <button type="button" id="mp-rules-close" class="btn-ghost btn-mini">✕ Fermer</button>
-        </div>
-        <div class="mp-rule-item" style="--rc:#22c55e;">
-          <strong>🏁 1. Départ, Dés & Doubles</strong>
-          Lance les 2 dés pour avancer. Passer par <strong>Départ</strong> donne <strong>+200 €</strong> (<strong>+300 €</strong> si tu tombes pile dessus). Un <strong>Double</strong> te fait rejouer — mais <strong>3 doubles d'affilée = Prison</strong> !
-        </div>
-        <div class="mp-rule-item" style="--rc:#f97316;">
-          <strong>🏨 2. Maisons (1 à 4) puis Hôtels (1 à 3 !)</strong>
-          Dès que tu possèdes <strong>toutes les cases d'une couleur</strong>, le loyer terrain nu est <strong>doublé</strong> et tu peux construire uniformément : <strong>1 → 2 → 3 → 4 Maisons (🏠)</strong>, puis <strong>1 → 2 → 3 Hôtels (🏨🏨🏨)</strong> ! À 3 Hôtels, les loyers deviennent complètement astronomiques (jusqu'à <strong>5 000 €</strong> sur le Pic de Nore).
-        </div>
-        <div class="mp-rule-item" style="--rc:#facc15;">
-          <strong>💰 3. La Cagnotte au milieu (Parc Gratuit)</strong>
-          Toutes les taxes (URSSAF, Carbone), cautions de prison et amendes de cartes Chance/Caisse vont dans la <strong>Cagnotte au centre</strong>. Le premier qui tombe sur <strong>🅿️ Parc Gratuit</strong> rafle 100 % du pactole !
-        </div>
-        <div class="mp-rule-item" style="--rc:#ef4444;">
-          <strong>⛓️ 4. Prison</strong>
-          Pour sortir : paie <strong>50 €</strong> (vers la cagnotte), utilise une carte <strong>🔑 Sortie de Prison</strong>, ou tente un <strong>Double</strong> (au 3ᵉ essai raté, tu paies 50 € et tu sors).
-        </div>
-        <div class="mp-rule-item" style="--rc:#c084fc;">
-          <strong>🤝 5. Échanges, Hypothèque & Faillite</strong>
-          Tu peux proposer un <strong>échange</strong> (propriétés + cash) à un autre joueur pendant ton tour. Si tu n'as pas assez de cash pour payer une dette, vends des bâtiments (50 %) ou hypothèque des terrains (50 %) — sinon déclare <strong>💀 Faillite</strong> (ton créancier récupère tes biens).
+      <!-- MODALE ℹ️ RÈGLES -->
+      <div id="mp-rules-modal" class="mp-modal-bg hidden">
+        <div class="card mp-modal-box">
+          <div class="mp-topbar">
+            <h3 style="margin:0;color:#facc15;">ℹ️ Règles — Monopoly D+</h3>
+            <button type="button" id="mp-rules-close" class="btn-ghost btn-mini">✕ Fermer</button>
+          </div>
+          <div class="mp-rule-item" style="--rc:#22c55e;">
+            <strong>🎲 1. Lancer 3D façon Pokéball & Doubles</strong>
+            Attrape les 2 dés directement sur le plateau, fais des cercles pour mettre de l'effet 🌀 et balance-les ! Passer par <strong>Départ</strong> = <strong>+200 €</strong> (<strong>+300 €</strong> pile dessus). Un <strong>Double</strong> fait rejouer — <strong>3 doubles d'affilée = Prison</strong>.
+          </div>
+          <div class="mp-rule-item" style="--rc:#f97316;">
+            <strong>🏨 2. Maisons (1 à 4) puis Hôtels (1 à 3 !)</strong>
+            Possède toute une couleur pour doubler le loyer nu et construire uniformément : <strong>1 → 4 Maisons (🏠)</strong>, puis <strong>1 → 3 Hôtels (🏨🏨🏨)</strong> (jusqu'à <strong>5 000 €</strong> sur le Pic de Nore !).
+          </div>
+          <div class="mp-rule-item" style="--rc:#facc15;">
+            <strong>💰 3. La Cagnotte au milieu (Parc Gratuit)</strong>
+            Toutes les taxes (URSSAF, Carbone), cautions et amendes vont dans la <strong>Cagnotte au centre</strong>. Tomber sur <strong>🅿️ Parc Gratuit</strong> rafle 100 % du pactole !
+          </div>
+          <div class="mp-rule-item" style="--rc:#ef4444;">
+            <strong>⛓️ 4. Prison</strong>
+            Sortie via caution <strong>50 €</strong> (vers la cagnotte), carte <strong>🔑 Sortie de Prison</strong> ou <strong>Double</strong> en 3 essais.
+          </div>
+          <div class="mp-rule-item" style="--rc:#c084fc;">
+            <strong>🤝 5. Échanges, Hypothèque & Faillite</strong>
+            Propose des échanges (terrains + cash) pendant ton tour. En cas de dette, vends des bâtiments (50 %) ou hypothèque des terrains (50 %), sinon <strong>💀 Faillite</strong>.
+          </div>
         </div>
       </div>
-    </div>
 
-    <!-- MODALE DYNAMIQUE (INSPECTEUR DE CASE / CONSTRUIRE / ÉCHANGE) -->
-    <div id="mp-dyn-modal" class="mp-modal-bg hidden">
-      <div id="mp-dyn-box" class="card mp-modal-box"></div>
+      <!-- MODALE DYNAMIQUE (CASE / CONSTRUIRE / ÉCHANGE) -->
+      <div id="mp-dyn-modal" class="mp-modal-bg hidden">
+        <div id="mp-dyn-box" class="card mp-modal-box"></div>
+      </div>
     </div>
   `;
 
+  const shellEl = container.querySelector("#mp-shell");
   const root = container.querySelector("#mp-root");
+  const fxLayer = container.querySelector("#mp-fx-layer");
   const rulesModal = container.querySelector("#mp-rules-modal");
   const dynModal = container.querySelector("#mp-dyn-modal");
   const dynBox = container.querySelector("#mp-dyn-box");
@@ -536,11 +705,222 @@ export function mount(container, ctx) {
   rulesModal.addEventListener("click", (e) => { if (e.target === rulesModal) rulesModal.classList.add("hidden"); });
   dynModal.addEventListener("click", (e) => { if (e.target === dynModal) closeDynModal(); });
 
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) shellEl.requestFullscreen?.().catch(() => {});
+    else document.exitFullscreen?.().catch(() => {});
+  }
+
   function closeDynModal() {
     inspectSqIdx = null;
     manageOpen = false;
     tradeOpen = false;
     dynModal.classList.add("hidden");
+  }
+
+  // =========================================================
+  // ANIMATIONS DE BILLETS VOLANTS ENTRE BANQUE / CAGNOTTE / JOUEURS
+  // =========================================================
+  function getAnchorRect(anchorKey) {
+    let el = null;
+    if (anchorKey === "bank") el = root.querySelector("#mp-bank-anchor");
+    else if (anchorKey === "pot") el = root.querySelector("#mp-pot-anchor");
+    else if (anchorKey) el = root.querySelector(`[data-seat-id="${anchorKey}"]`);
+    if (!el) el = root.querySelector("#mp-board-wrap");
+    if (!el) return null;
+
+    const r = el.getBoundingClientRect();
+    const isFs = document.fullscreenElement === shellEl;
+    const base = isFs ? shellEl.getBoundingClientRect() : { left: 0, top: 0 };
+    return {
+      cx: r.left - base.left + r.width / 2,
+      cy: r.top - base.top + r.height / 2,
+      el
+    };
+  }
+
+  function spawnDeltaPop(anchorKey, text, color) {
+    const pt = getAnchorRect(anchorKey);
+    if (!pt) return;
+    const el = document.createElement("div");
+    el.className = "mp-delta-pop";
+    el.style.left = `${pt.cx}px`;
+    el.style.top = `${pt.cy - 10}px`;
+    el.style.color = color;
+    el.textContent = text;
+    fxLayer.appendChild(el);
+    setTimeout(() => el.remove(), 1300);
+
+    if (pt.el && pt.el.classList.contains("mp-pcard")) {
+      const cls = text.startsWith("+") ? "cash-flash-gain" : "cash-flash-loss";
+      pt.el.classList.remove("cash-flash-gain", "cash-flash-loss");
+      void pt.el.offsetWidth;
+      pt.el.classList.add(cls);
+    }
+  }
+
+  function animateSingleTransfer(tr) {
+    if (!tr || !tr.amount) return;
+    const fromPt = getAnchorRect(tr.fromAnchor);
+    const toPt = getAnchorRect(tr.toAnchor);
+    if (!fromPt || !toPt) return;
+
+    const isHeist = tr.tier === "heist";
+    const isJackpot = tr.tier === "jackpot";
+    const count = isHeist || isJackpot ? 11 : (tr.amount >= 300 ? 7 : 5);
+    const glyph = isJackpot ? "💰" : (isHeist ? "💸" : "💵");
+
+    // Pop immédiat sur le payeur
+    if (tr.fromAnchor && tr.fromAnchor !== "bank" && tr.fromAnchor !== "pot") {
+      spawnDeltaPop(tr.fromAnchor, `-${fmtEur(tr.amount)}`, "#ef4444");
+    }
+
+    // Billets qui volent en courbe vers le destinataire
+    for (let i = 0; i < count; i++) {
+      const delay = i * 52;
+      const dur = 680 + Math.random() * 180;
+      const spreadX = (Math.random() - 0.5) * 40;
+      const spreadY = (Math.random() - 0.5) * 32;
+      const arcLift = -55 - Math.random() * 55;
+
+      setTimeout(() => {
+        const bill = document.createElement("div");
+        bill.className = "mp-fly-bill";
+        bill.textContent = glyph;
+        fxLayer.appendChild(bill);
+
+        const startT = performance.now();
+        const midX = (fromPt.cx + toPt.cx) / 2 + spreadX;
+        const midY = Math.min(fromPt.cy, toPt.cy) + arcLift + spreadY;
+
+        const step = (now) => {
+          const u = Math.min(1, (now - startT) / dur);
+          const inv = 1 - u;
+          const x = inv * inv * fromPt.cx + 2 * inv * u * midX + u * u * toPt.cx;
+          const y = inv * inv * fromPt.cy + 2 * inv * u * midY + u * u * toPt.cy;
+          const rot = (u - 0.5) * 260 * (i % 2 === 0 ? 1 : -1);
+          const alpha = u < 0.12 ? u / 0.12 : (u > 0.85 ? (1 - u) / 0.15 : 1);
+          bill.style.transform = `translate(${x - 14}px, ${y - 14}px) rotate(${rot.toFixed(0)}deg) scale(${0.85 + Math.sin(u * Math.PI) * 0.35})`;
+          bill.style.opacity = String(alpha);
+          if (u < 1) requestAnimationFrame(step);
+          else bill.remove();
+        };
+        requestAnimationFrame(step);
+      }, delay);
+    }
+
+    // Badge du montant volant au milieu du flux
+    const badge = document.createElement("div");
+    badge.className = `mp-fly-amt ${isHeist ? "heist" : ""}`;
+    badge.textContent = `${glyph} ${fmtEur(tr.amount)}`;
+    fxLayer.appendChild(badge);
+    const bStart = performance.now();
+    const bDur = 920;
+    const bMidX = (fromPt.cx + toPt.cx) / 2;
+    const bMidY = Math.min(fromPt.cy, toPt.cy) - 52;
+    const stepBadge = (now) => {
+      const u = Math.min(1, (now - bStart) / bDur);
+      const ease = 1 - Math.pow(1 - u, 2.2);
+      const inv = 1 - ease;
+      const x = inv * inv * fromPt.cx + 2 * inv * ease * bMidX + ease * ease * toPt.cx;
+      const y = inv * inv * fromPt.cy + 2 * inv * ease * bMidY + ease * ease * toPt.cy;
+      badge.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+      badge.style.opacity = String(u > 0.8 ? (1 - u) / 0.2 : 1);
+      if (u < 1) requestAnimationFrame(stepBadge);
+      else badge.remove();
+    };
+    requestAnimationFrame(stepBadge);
+
+    // Pop vert à l'arrivée chez le destinataire
+    setTimeout(() => {
+      if (tr.toAnchor && tr.toAnchor !== "bank") {
+        spawnDeltaPop(tr.toAnchor, `+${fmtEur(tr.amount)}`, isJackpot ? "#facc15" : "#4ade80");
+      }
+    }, 640);
+  }
+
+  function playTransferBatch(batch) {
+    if (!batch || !Array.isArray(batch.items) || batch.items.length === 0) return;
+    transferFlashUntil = performance.now() + 3200;
+
+    let highestTier = "normal";
+    batch.items.forEach((tr, idx) => {
+      if (tr.tier === "jackpot") highestTier = "jackpot";
+      else if (tr.tier === "heist" && highestTier !== "jackpot") highestTier = "heist";
+      setTimeout(() => animateSingleTransfer(tr), idx * 420);
+    });
+
+    if (highestTier === "jackpot") fx.jackpot();
+    else if (highestTier === "heist") {
+      fx.heist();
+      const bw = root.querySelector("#mp-board-wrap");
+      if (bw) { bw.classList.remove("shake"); void bw.offsetWidth; bw.classList.add("shake"); }
+    } else if (batch.items[0]?.reason?.startsWith("Achat")) {
+      fx.buy();
+    } else {
+      fx.cash();
+    }
+  }
+
+  // =========================================================
+  // ANIMATION SAUTILLEMENT DU PION CASE PAR CASE
+  // =========================================================
+  function stopHopAnimation() {
+    clearTimeout(hopTimer);
+    hopTimer = null;
+    hopAnimRunning = false;
+    visualPosOverrides = {};
+  }
+
+  function runPawnHopSequence(moveInfo, onDone) {
+    stopHopAnimation();
+    if (!moveInfo || !moveInfo.playerId || !Array.isArray(moveInfo.path) || moveInfo.path.length === 0) {
+      if (onDone) onDone();
+      return;
+    }
+
+    const pid = moveInfo.playerId;
+    const path = moveInfo.path;
+    const startSq = typeof moveInfo.fromPos === "number" ? moveInfo.fromPos : path[0];
+    const stepMs = Math.max(85, Math.min(195, Math.round(1350 / Math.max(1, path.length))));
+
+    hopAnimRunning = true;
+    visualPosOverrides[pid] = startSq;
+    let stepIdx = 0;
+
+    function placeTokenAt(sqIdx, doHopAnim) {
+      visualPosOverrides[pid] = sqIdx;
+      const tokEl = root.querySelector(`[data-token-pid="${pid}"]`);
+      const destContainer = root.querySelector(`[data-sq-tokens="${sqIdx}"]`);
+      if (tokEl && destContainer) {
+        destContainer.appendChild(tokEl);
+        if (doHopAnim) {
+          tokEl.classList.remove("hopping");
+          void tokEl.offsetWidth;
+          tokEl.classList.add("hopping");
+        }
+      }
+      root.querySelectorAll(".mp-sq.active-pos").forEach((s) => s.classList.remove("active-pos"));
+      root.querySelector(`[data-inspect="${sqIdx}"]`)?.classList.add("active-pos");
+    }
+
+    placeTokenAt(startSq, false);
+
+    function nextStep() {
+      if (stepIdx >= path.length) {
+        hopAnimRunning = false;
+        delete visualPosOverrides[pid];
+        if (moveInfo.toJail) fx.jail();
+        if (onDone) onDone();
+        return;
+      }
+      const nextSq = path[stepIdx];
+      placeTokenAt(nextSq, true);
+      fx.hop(stepIdx);
+      stepIdx++;
+      hopTimer = setTimeout(nextStep, stepMs);
+    }
+
+    hopTimer = setTimeout(nextStep, 120);
   }
 
   // --- HELPERS MÉTIER MONOPOLY ---
@@ -555,12 +935,6 @@ export function mount(container, ctx) {
       const pr = st.properties?.[String(idx)];
       return pr && pr.owner === pid && !pr.mortgaged;
     });
-  }
-
-  function ownsFullGroupEvenMortgaged(st, pid, group) {
-    const members = GROUP_MEMBERS[group];
-    if (!members || !pid) return false;
-    return members.every((idx) => st.properties?.[String(idx)]?.owner === pid);
   }
 
   function countOwnedInGroup(st, pid, group) {
@@ -585,19 +959,11 @@ export function mount(container, ctx) {
 
     if (sq.type === "prop") {
       const lvl = pr.level || 0;
-      if (lvl === 0) {
-        return sq.rents[0] * (hasMonopoly(st, pr.owner, sq.group) ? 2 : 1);
-      }
+      if (lvl === 0) return sq.rents[0] * (hasMonopoly(st, pr.owner, sq.group) ? 2 : 1);
       return sq.rents[Math.min(7, lvl)] || sq.rents[0];
     }
-    if (sq.type === "rail") {
-      const n = countOwnedInGroup(st, pr.owner, "rail");
-      return [0, 25, 50, 100, 200][n] || 25;
-    }
-    if (sq.type === "util") {
-      const n = countOwnedInGroup(st, pr.owner, "util");
-      return (diceSum || 7) * (n >= 2 ? 10 : 4);
-    }
+    if (sq.type === "rail") return [0, 25, 50, 100, 200][countOwnedInGroup(st, pr.owner, "rail")] || 25;
+    if (sq.type === "util") return (diceSum || 7) * (countOwnedInGroup(st, pr.owner, "util") >= 2 ? 10 : 4);
     return 0;
   }
 
@@ -643,22 +1009,40 @@ export function mount(container, ctx) {
     st.logs = arr.slice(0, 14);
   }
 
-  function recordTransfer(st, { fromId, toId, fromLabel, toLabel, amount, reason, forceTier = null }) {
+  function beginTransferBatch(st) {
+    st._pendingTransfers = [];
+  }
+
+  function pushTransfer(st, { fromId = null, toId = null, fromAnchor = "bank", toAnchor = "bank", fromLabel = "🏦 Banque", toLabel = "💰 Cagnotte", amount, reason, forceTier = null }) {
     if (!amount || amount <= 0) return;
     const fP = fromId ? st.players?.[fromId] : null;
     const tP = toId ? st.players?.[toId] : null;
     const tier = forceTier || (amount >= 800 ? "heist" : (amount >= 300 ? "heavy" : "normal"));
-    st.lastTransfer = {
-      id: `tr_${serverNow()}_${Math.random().toString(36).slice(2, 6)}`,
-      fromName: fP ? `${TOKEN_BY_ID[fP.token]?.icon || ""} ${fP.name}` : (fromLabel || "Banque"),
+    const item = {
+      fromAnchor: fromId || fromAnchor,
+      toAnchor: toId || toAnchor,
+      fromName: fP ? `${TOKEN_BY_ID[fP.token]?.icon || ""} ${fP.name}` : fromLabel,
       fromColor: fP?.color || "#94a3b8",
-      toName: tP ? `${TOKEN_BY_ID[tP.token]?.icon || ""} ${tP.name}` : (toLabel || "Cagnotte"),
+      toName: tP ? `${TOKEN_BY_ID[tP.token]?.icon || ""} ${tP.name}` : toLabel,
       toColor: tP?.color || "#facc15",
       amount: Math.round(amount),
       reason: reason || "",
-      tier,
-      ts: serverNow()
+      tier
     };
+    if (!st._pendingTransfers) st._pendingTransfers = [];
+    st._pendingTransfers.push(item);
+    st.lastTransfer = { ...item, id: `tr_${serverNow()}_${Math.random().toString(36).slice(2, 6)}`, ts: serverNow() };
+  }
+
+  function commitTransferBatch(st) {
+    if (st._pendingTransfers && st._pendingTransfers.length > 0) {
+      st.transferBatch = {
+        id: `tb_${serverNow()}_${Math.random().toString(36).slice(2, 6)}`,
+        items: st._pendingTransfers,
+        ts: serverNow()
+      };
+    }
+    delete st._pendingTransfers;
   }
 
   function aliveOrder(st) {
@@ -684,35 +1068,41 @@ export function mount(container, ctx) {
       p.cash -= amount;
       if (creditorId === "pot") {
         st.pot = (st.pot || 0) + amount;
-        recordTransfer(st, { fromId: pid, toLabel: "💰 Cagnotte", amount, reason });
+        pushTransfer(st, { fromId: pid, toAnchor: "pot", toLabel: "💰 Cagnotte", amount, reason });
       } else if (creditorId && st.players?.[creditorId]) {
         st.players[creditorId].cash += amount;
-        recordTransfer(st, { fromId: pid, toId: creditorId, amount, reason });
+        pushTransfer(st, { fromId: pid, toId: creditorId, amount, reason });
       } else {
-        recordTransfer(st, { fromId: pid, toLabel: "🏦 Banque", amount, reason });
+        pushTransfer(st, { fromId: pid, toAnchor: "bank", toLabel: "🏦 Banque", amount, reason });
       }
       return true;
     }
-    // Pas assez de cash -> ouvre le mode "dette à régler" (vendre/hypothéquer ou faillite)
     st.pendingDebt = { debtorId: pid, creditorId: creditorId || "pot", amount, reason };
     st.turnStep = "debt";
     pushLog(st, `🚨 ${p.name} doit ${fmtEur(amount)} (${reason}) mais n'a que ${fmtEur(p.cash)} !`);
     return false;
   }
 
-  function resolveLanding(st, pid, newPos, diceSum, passedGo = false) {
+  function buildForwardPath(fromPos, steps) {
+    const path = [];
+    for (let k = 1; k <= steps; k++) path.push((fromPos + k) % 40);
+    return path;
+  }
+
+  function resolveLanding(st, pid, newPos, diceSum, passedGo, hopPath) {
     const p = st.players[pid];
     p.pos = newPos;
     const sq = BOARD[newPos];
 
     if (passedGo && newPos !== 0) {
       p.cash += 200;
+      pushTransfer(st, { fromAnchor: "bank", fromLabel: "🏦 Banque", toId: pid, amount: 200, reason: "Passage Départ !" });
       pushLog(st, `🏁 ${p.name} passe par Départ (+200 €) !`);
     }
 
     if (sq.type === "go") {
       p.cash += 300;
-      recordTransfer(st, { fromLabel: "🏁 Départ", toId: pid, amount: 300, reason: "Pile sur Départ !" });
+      pushTransfer(st, { fromAnchor: "bank", fromLabel: "🏦 Départ", toId: pid, amount: 300, reason: "Pile sur Départ !" });
       pushLog(st, `🏁 ${p.name} tombe pile sur DÉPART (+300 €) !`);
       st.turnStep = "end";
       return;
@@ -725,6 +1115,8 @@ export function mount(container, ctx) {
       st.doublesCount = 0;
       st.canRollAgain = false;
       st.turnStep = "end";
+      if (hopPath) hopPath.push(10);
+      st._movedToJail = true;
       st.lastCard = { type: "jail", text: `🚔 ${p.name} file direct en PRISON !` };
       pushLog(st, `🚔 ${p.name} va en Prison sans passer par Départ !`);
       return;
@@ -741,7 +1133,7 @@ export function mount(container, ctx) {
       if (pot > 0) {
         p.cash += pot;
         st.pot = 0;
-        recordTransfer(st, { fromLabel: "💰 CAGNOTTE", toId: pid, amount: pot, reason: "JACKPOT PARC GRATUIT !", forceTier: "jackpot" });
+        pushTransfer(st, { fromAnchor: "pot", fromLabel: "💰 CAGNOTTE", toId: pid, amount: pot, reason: "JACKPOT PARC GRATUIT !", forceTier: "jackpot" });
         pushLog(st, `🎰 JACKPOT ! ${p.name} rafle ${fmtEur(pot)} de la Cagnotte !`);
       } else {
         pushLog(st, `🅿️ ${p.name} se repose au Parc Gratuit (cagnotte vide).`);
@@ -765,7 +1157,7 @@ export function mount(container, ctx) {
 
       if (card.kind === "gain") {
         p.cash += card.amount;
-        recordTransfer(st, { fromLabel: tag, toId: pid, amount: card.amount, reason: "Carte bonus" });
+        pushTransfer(st, { fromAnchor: "bank", fromLabel: tag, toId: pid, amount: card.amount, reason: "Carte bonus" });
         st.turnStep = "end";
       } else if (card.kind === "pay_pot") {
         if (chargePlayer(st, pid, card.amount, "pot", tag)) st.turnStep = "end";
@@ -779,35 +1171,48 @@ export function mount(container, ctx) {
         st.doublesCount = 0;
         st.canRollAgain = false;
         st.turnStep = "end";
+        if (hopPath) hopPath.push(10);
+        st._movedToJail = true;
       } else if (card.kind === "move_to") {
+        const dist = (card.pos - p.pos + 40) % 40;
+        if (hopPath) hopPath.push(...buildForwardPath(p.pos, dist));
         const pass = card.pos < p.pos || card.pos === 0;
-        resolveLanding(st, pid, card.pos, diceSum, pass);
+        resolveLanding(st, pid, card.pos, diceSum, pass, hopPath);
       } else if (card.kind === "move_rel") {
+        const steps = Math.abs(card.delta);
+        const sign = card.delta >= 0 ? 1 : -1;
+        for (let k = 1; k <= steps; k++) {
+          if (hopPath) hopPath.push((p.pos + sign * k + 40) % 40);
+        }
         const target = (p.pos + card.delta + 40) % 40;
-        resolveLanding(st, pid, target, diceSum, false);
+        resolveLanding(st, pid, target, diceSum, false, hopPath);
       } else if (card.kind === "nearest_rail") {
         const rails = [5, 15, 25, 35];
         const nextR = rails.find((r) => r > p.pos) ?? 5;
-        resolveLanding(st, pid, nextR, diceSum, nextR < p.pos);
+        const dist = (nextR - p.pos + 40) % 40;
+        if (hopPath) hopPath.push(...buildForwardPath(p.pos, dist));
+        resolveLanding(st, pid, nextR, diceSum, nextR < p.pos, hopPath);
       } else if (card.kind === "collect_all") {
-        let total = 0;
         aliveOrder(st).forEach((oid) => {
           if (oid === pid) return;
           const op = st.players[oid];
           const take = Math.min(op.cash, card.amount);
-          op.cash -= take;
-          total += take;
+          if (take > 0) {
+            op.cash -= take;
+            p.cash += take;
+            pushTransfer(st, { fromId: oid, toId: pid, amount: take, reason: "Tournée au sommet" });
+          }
         });
-        p.cash += total;
-        if (total > 0) recordTransfer(st, { fromLabel: "Tous les joueurs", toId: pid, amount: total, reason: "Tournée générale" });
         st.turnStep = "end";
       } else if (card.kind === "pay_all") {
         const others = aliveOrder(st).filter((oid) => oid !== pid);
         const total = others.length * card.amount;
         if (p.cash >= total) {
-          p.cash -= total;
-          others.forEach((oid) => { st.players[oid].cash += card.amount; });
-          if (total > 0) recordTransfer(st, { fromId: pid, toLabel: "Tous les joueurs", amount: total, reason: "Tournée Biscotte" });
+          others.forEach((oid) => {
+            p.cash -= card.amount;
+            st.players[oid].cash += card.amount;
+            pushTransfer(st, { fromId: pid, toId: oid, amount: card.amount, reason: "Tournée Biscotte" });
+          });
           st.turnStep = "end";
         } else {
           if (chargePlayer(st, pid, total, "pot", "Tournée générale")) st.turnStep = "end";
@@ -829,7 +1234,7 @@ export function mount(container, ctx) {
       return;
     }
 
-    // Propriété achetable (prop / rail / util)
+    // Propriété achetable
     const pr = st.properties?.[String(newPos)];
     if (!pr || !pr.owner) {
       if (p.cash >= sq.price) {
@@ -864,50 +1269,40 @@ export function mount(container, ctx) {
     }
   }
 
-  // --- ACTIONS JOUEURS / BOTS ---
-  function myTurnAllowed(st) {
-    if (!st || st.phase !== "playing") return false;
-    const curId = st.turnPlayerId;
-    if (curId === ctx.myId) return true;
-    // Sécurité si un humain quitte le salon en pleine partie : l'hôte peut débloquer
-    const curP = st.players?.[curId];
-    if (curP && !curP.isBot && !ctx.getPlayers()[curId] && ctx.isHost()) return true;
-    return false;
-  }
-
-  async function actionRoll(byBot = false) {
+  // --- APPLIQUE LE RÉSULTAT UNE FOIS QUE LES DÉS 3D SONT RETOMBÉS ---
+  async function applyRollOutcome(throwPayload, byBot = false) {
     const st0 = latestState;
     if (!st0 || st0.phase !== "playing" || st0.turnStep !== "roll") return;
     if (!byBot && !myTurnAllowed(st0)) return;
-    if (byBot && !ctx.isHost()) return;
 
     const st = cloneState(st0);
     const pid = st.turnPlayerId;
     const p = st.players[pid];
     if (!p || p.bankrupt) return;
 
-    const d1 = 1 + Math.floor(Math.random() * 6);
-    const d2 = 1 + Math.floor(Math.random() * 6);
+    const d1 = throwPayload?.values?.[0] || (1 + Math.floor(Math.random() * 6));
+    const d2 = throwPayload?.values?.[1] || (1 + Math.floor(Math.random() * 6));
     const sum = d1 + d2;
     const isDouble = d1 === d2;
+    const now = serverNow();
 
+    beginTransferBatch(st);
+    st.activeThrow = null;
     st.lastCard = null;
-    st.lastRoll = {
-      id: `rl_${serverNow()}_${Math.random().toString(36).slice(2, 5)}`,
-      d1, d2, sum, isDouble,
-      rollerId: pid,
-      rollerName: p.name,
-      ts: serverNow()
-    };
+    st._movedToJail = false;
+    st.lastRoll = { id: throwPayload?.id || `rl_${now}`, d1, d2, sum, isDouble, rollerId: pid, rollerName: p.name, ts: now };
 
-    // En Prison
+    const fromPos = p.pos;
+    const hopPath = [];
+
     if (p.inJail) {
       if (isDouble) {
         p.inJail = false;
         p.jailTurns = 0;
         st.canRollAgain = false;
         pushLog(st, `🔓 DOUBLE (${d1}+${d2}) ! ${p.name} s'évade de Prison !`);
-        resolveLanding(st, pid, (p.pos + sum) % 40, sum, false);
+        hopPath.push(...buildForwardPath(fromPos, sum));
+        resolveLanding(st, pid, (fromPos + sum) % 40, sum, false, hopPath);
       } else {
         p.jailTurns = (p.jailTurns || 0) + 1;
         if (p.jailTurns >= 3) {
@@ -915,44 +1310,90 @@ export function mount(container, ctx) {
           p.jailTurns = 0;
           pushLog(st, `⛓️ 3ᵉ essai raté (${d1}+${d2}) : ${p.name} paie 50 € et sort !`);
           if (chargePlayer(st, pid, 50, "pot", "Caution obligatoire")) {
-            resolveLanding(st, pid, (p.pos + sum) % 40, sum, false);
+            hopPath.push(...buildForwardPath(fromPos, sum));
+            resolveLanding(st, pid, (fromPos + sum) % 40, sum, false, hopPath);
           }
         } else {
           pushLog(st, `⛓️ ${p.name} fait ${d1}+${d2} — reste en Prison (essai ${p.jailTurns}/3).`);
           st.turnStep = "end";
         }
       }
-      await ctx.setData("", st);
-      return;
-    }
-
-    // 3 doubles d'affilée -> Prison !
-    if (isDouble) {
-      st.doublesCount = (st.doublesCount || 0) + 1;
-      if (st.doublesCount >= 3) {
-        p.pos = 10;
-        p.inJail = true;
-        p.jailTurns = 0;
-        st.doublesCount = 0;
-        st.canRollAgain = false;
-        st.turnStep = "end";
-        st.lastCard = { type: "jail", text: `🚔 3 DOUBLES D'AFFILÉE ! ${p.name} part direct en Prison !` };
-        pushLog(st, `🚔 3 doubles d'affilée pour ${p.name} → Prison !`);
-        await ctx.setData("", st);
-        return;
-      }
-      st.canRollAgain = true;
-    } else {
+    } else if (isDouble && (st.doublesCount || 0) >= 2) {
+      p.pos = 10;
+      p.inJail = true;
+      p.jailTurns = 0;
       st.doublesCount = 0;
       st.canRollAgain = false;
+      st.turnStep = "end";
+      hopPath.push(10);
+      st._movedToJail = true;
+      st.lastCard = { type: "jail", text: `🚔 3 DOUBLES D'AFFILÉE ! ${p.name} part direct en Prison !` };
+      pushLog(st, `🚔 3 doubles d'affilée pour ${p.name} → Prison !`);
+    } else {
+      if (isDouble) {
+        st.doublesCount = (st.doublesCount || 0) + 1;
+        st.canRollAgain = true;
+      } else {
+        st.doublesCount = 0;
+        st.canRollAgain = false;
+      }
+      hopPath.push(...buildForwardPath(fromPos, sum));
+      const newPos = (fromPos + sum) % 40;
+      const passedGo = fromPos + sum >= 40;
+      pushLog(st, `🎲 ${p.name} lance ${d1} + ${d2} = ${sum}${isDouble ? " (DOUBLE !)" : ""}.`);
+      resolveLanding(st, pid, newPos, sum, passedGo, hopPath);
     }
 
-    const oldPos = p.pos;
-    const newPos = (oldPos + sum) % 40;
-    const passedGo = oldPos + sum >= 40;
-    pushLog(st, `🎲 ${p.name} lance ${d1} + ${d2} = ${sum}${isDouble ? " (DOUBLE !)" : ""}.`);
-    resolveLanding(st, pid, newPos, sum, passedGo);
+    if (hopPath.length > 0) {
+      st.lastMove = {
+        id: `mv_${now}_${Math.random().toString(36).slice(2, 5)}`,
+        playerId: pid,
+        fromPos,
+        path: hopPath,
+        toJail: Boolean(st._movedToJail),
+        ts: now
+      };
+    }
+    delete st._movedToJail;
+    commitTransferBatch(st);
     await ctx.setData("", st);
+  }
+
+  function myTurnAllowed(st) {
+    if (!st || st.phase !== "playing") return false;
+    const curId = st.turnPlayerId;
+    if (curId === ctx.myId) return true;
+    const curP = st.players?.[curId];
+    if (curP && !curP.isBot && !ctx.getPlayers()[curId] && ctx.isHost()) return true;
+    return false;
+  }
+
+  // Ouvre le lancer Pokéball 3D directement sur le plateau !
+  function openInteractive3DRoll() {
+    const st = latestState;
+    if (!st || st.phase !== "playing" || st.turnStep !== "roll" || st.activeThrow || hopAnimRunning) return;
+    if (!myTurnAllowed(st)) return;
+    const curP = st.players?.[st.turnPlayerId];
+    if (!curP) return;
+
+    const boardEl = root.querySelector("#mp-board-wrap");
+    if (boardEl) dice3d.attach(boardEl);
+
+    dice3d.promptThrow({
+      count: 2,
+      title: `👆 ${curP.name} : attrape les 2 dés et lance sur le plateau !`,
+      accentColor: curP.color || "#facc15",
+      rollerName: curP.name,
+      rollerColor: curP.color || "#facc15",
+      onRelease: (throwPayload) => {
+        ctx.updateData("", {
+          activeThrow: { ...throwPayload, playerId: curP.id, ts: serverNow() }
+        });
+      },
+      onComplete: (throwPayload) => {
+        applyRollOutcome(throwPayload, false);
+      }
+    });
   }
 
   async function actionPayJail(useCard = false, byBot = false) {
@@ -964,6 +1405,7 @@ export function mount(container, ctx) {
     const p = st.players[pid];
     if (!p || !p.inJail) return;
 
+    beginTransferBatch(st);
     if (useCard) {
       if ((p.jailCards || 0) <= 0) return;
       p.jailCards -= 1;
@@ -976,9 +1418,10 @@ export function mount(container, ctx) {
       st.pot = (st.pot || 0) + 50;
       p.inJail = false;
       p.jailTurns = 0;
-      recordTransfer(st, { fromId: pid, toLabel: "💰 Cagnotte", amount: 50, reason: "Caution de Prison" });
+      pushTransfer(st, { fromId: pid, toAnchor: "pot", toLabel: "💰 Cagnotte", amount: 50, reason: "Caution de Prison" });
       pushLog(st, `🔓 ${p.name} paie 50 € de caution et sort de Prison !`);
     }
+    commitTransferBatch(st);
     await ctx.setData("", st);
   }
 
@@ -991,17 +1434,19 @@ export function mount(container, ctx) {
     const pid = st.turnPlayerId;
     const p = st.players[pid];
     const sq = BOARD[p.pos];
+    beginTransferBatch(st);
 
     if (buy && p.cash >= sq.price) {
       p.cash -= sq.price;
       if (!st.properties) st.properties = {};
       st.properties[String(sq.i)] = { owner: pid, level: 0, mortgaged: false };
-      recordTransfer(st, { fromId: pid, toLabel: "🏦 Banque", amount: sq.price, reason: `Achat ${sq.short}` });
+      pushTransfer(st, { fromId: pid, toAnchor: "bank", toLabel: "🏦 Banque", amount: sq.price, reason: `Achat ${sq.short}` });
       pushLog(st, `🏠 ${p.name} achète ${sq.name} pour ${fmtEur(sq.price)} !`);
     } else {
       pushLog(st, `⏭️ ${p.name} n'achète pas ${sq.name}.`);
     }
     st.turnStep = "end";
+    commitTransferBatch(st);
     await ctx.setData("", st);
   }
 
@@ -1018,10 +1463,12 @@ export function mount(container, ctx) {
     const sq = BOARD[sqIdx];
     const pr = st.properties[String(sqIdx)];
 
+    beginTransferBatch(st);
     p.cash -= chk.cost;
     pr.level = (pr.level || 0) + 1;
-    recordTransfer(st, { fromId: pid, toLabel: "🏗️ Travaux", amount: chk.cost, reason: `${levelLabel(pr.level)} sur ${sq.short}` });
+    pushTransfer(st, { fromId: pid, toAnchor: "bank", toLabel: "🏦 Travaux", amount: chk.cost, reason: `${levelLabel(pr.level)} sur ${sq.short}` });
     pushLog(st, `🏗️ ${p.name} construit ${levelLabel(pr.level)} ${levelBadge(pr.level)} sur ${sq.name} (${fmtEur(chk.cost)}) !`);
+    commitTransferBatch(st);
     fx.build();
     await ctx.setData("", st);
   }
@@ -1039,9 +1486,12 @@ export function mount(container, ctx) {
     const sq = BOARD[sqIdx];
     const pr = st.properties[String(sqIdx)];
 
+    beginTransferBatch(st);
     pr.level -= 1;
     p.cash += chk.refund;
+    pushTransfer(st, { fromAnchor: "bank", fromLabel: "🏦 Banque", toId: pid, amount: chk.refund, reason: `Revente sur ${sq.short}` });
     pushLog(st, `🔨 ${p.name} revend un bâtiment sur ${sq.name} (+${fmtEur(chk.refund)}).`);
+    commitTransferBatch(st);
     await ctx.setData("", st);
   }
 
@@ -1057,20 +1507,23 @@ export function mount(container, ctx) {
     const p = st.players[pid];
     if (!sq || !pr || pr.owner !== pid) return;
 
+    beginTransferBatch(st);
     if (!pr.mortgaged) {
-      // Ne peut pas hypothéquer s'il y a des constructions sur le groupe
       if (sq.group && (GROUP_MEMBERS[sq.group] || []).some((i) => (st.properties?.[String(i)]?.level || 0) > 0)) return;
       const gain = Math.round(sq.price / 2);
       pr.mortgaged = true;
       p.cash += gain;
+      pushTransfer(st, { fromAnchor: "bank", fromLabel: "🏦 Banque", toId: pid, amount: gain, reason: `Hypothèque ${sq.short}` });
       pushLog(st, `🏦 ${p.name} hypothèque ${sq.name} (+${fmtEur(gain)}).`);
     } else {
       const cost = Math.round(sq.price * 0.55);
       if (p.cash < cost) return;
       pr.mortgaged = false;
       p.cash -= cost;
+      pushTransfer(st, { fromId: pid, toAnchor: "bank", toLabel: "🏦 Banque", amount: cost, reason: `Levée hypothèque ${sq.short}` });
       pushLog(st, `🔓 ${p.name} lève l'hypothèque de ${sq.name} (-${fmtEur(cost)}).`);
     }
+    commitTransferBatch(st);
     await ctx.setData("", st);
   }
 
@@ -1084,16 +1537,18 @@ export function mount(container, ctx) {
     const p = st.players[d.debtorId];
     if (!p || p.cash < d.amount) return;
 
+    beginTransferBatch(st);
     p.cash -= d.amount;
     if (d.creditorId === "pot") {
       st.pot = (st.pot || 0) + d.amount;
-      recordTransfer(st, { fromId: d.debtorId, toLabel: "💰 Cagnotte", amount: d.amount, reason: d.reason });
+      pushTransfer(st, { fromId: d.debtorId, toAnchor: "pot", toLabel: "💰 Cagnotte", amount: d.amount, reason: d.reason });
     } else if (d.creditorId && st.players?.[d.creditorId]) {
       st.players[d.creditorId].cash += d.amount;
-      recordTransfer(st, { fromId: d.debtorId, toId: d.creditorId, amount: d.amount, reason: d.reason });
+      pushTransfer(st, { fromId: d.debtorId, toId: d.creditorId, amount: d.amount, reason: d.reason });
     }
     st.pendingDebt = null;
     st.turnStep = "end";
+    commitTransferBatch(st);
     pushLog(st, `✅ ${p.name} a réuni les fonds et payé ${fmtEur(d.amount)} !`);
     await ctx.setData("", st);
   }
@@ -1179,7 +1634,7 @@ export function mount(container, ctx) {
     await ctx.setData("", st);
   }
 
-  // --- ÉCHANGES ENTRE JOUEURS ---
+  // --- ÉCHANGES ---
   async function sendTradeOffer() {
     const st0 = latestState;
     if (!st0 || st0.phase !== "playing" || st0.turnPlayerId !== ctx.myId) return;
@@ -1210,6 +1665,7 @@ export function mount(container, ctx) {
     const st = cloneState(st0);
     const pFrom = st.players[tr.fromId];
     const pTo = st.players[tr.toId];
+    beginTransferBatch(st);
 
     if (accept && pFrom && pTo && pFrom.cash >= tr.giveCash && pTo.cash >= tr.askCash) {
       pFrom.cash = pFrom.cash - tr.giveCash + tr.askCash;
@@ -1227,19 +1683,20 @@ export function mount(container, ctx) {
         }
       });
       if (tr.giveCash > tr.askCash) {
-        recordTransfer(st, { fromId: tr.fromId, toId: tr.toId, amount: tr.giveCash - tr.askCash, reason: "Échange conclu 🤝" });
+        pushTransfer(st, { fromId: tr.fromId, toId: tr.toId, amount: tr.giveCash - tr.askCash, reason: "Échange conclu 🤝" });
       } else if (tr.askCash > tr.giveCash) {
-        recordTransfer(st, { fromId: tr.toId, toId: tr.fromId, amount: tr.askCash - tr.giveCash, reason: "Échange conclu 🤝" });
+        pushTransfer(st, { fromId: tr.toId, toId: tr.fromId, amount: tr.askCash - tr.giveCash, reason: "Échange conclu 🤝" });
       }
       pushLog(st, `🤝 Échange conclu entre ${pFrom.name} et ${pTo.name} !`);
     } else {
       pushLog(st, `❌ Échange annulé / refusé.`);
     }
     st.pendingTrade = null;
+    commitTransferBatch(st);
     await ctx.setData("", st);
   }
 
-  // --- DÉMARRAGE DE LA PARTIE (ROSTER VERROUILLÉ) ---
+  // --- DÉMARRAGE ---
   async function startGame() {
     if (!ctx.isHost()) return;
     const humans = Object.values(ctx.getPlayers());
@@ -1287,7 +1744,6 @@ export function mount(container, ctx) {
       return;
     }
 
-    // Mélange l'ordre de passage
     for (let i = order.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [order[i], order[j]] = [order[j], order[i]];
@@ -1295,6 +1751,10 @@ export function mount(container, ctx) {
 
     const now = serverNow();
     publishedMatchId = null;
+    lastMoveAnimId = null;
+    lastTransferBatchId = null;
+    stopHopAnimation();
+    dice3d.hide();
 
     await ctx.setData("", {
       matchId: now,
@@ -1307,8 +1767,11 @@ export function mount(container, ctx) {
       turnStep: "roll",
       doublesCount: 0,
       canRollAgain: false,
+      activeThrow: null,
       lastRoll: { id: `init_${now}`, d1: 6, d2: 6, sum: 12, isDouble: false, rollerName: "", ts: now },
+      lastMove: null,
       lastTransfer: null,
+      transferBatch: null,
       lastCard: null,
       pendingDebt: null,
       pendingTrade: null,
@@ -1345,7 +1808,7 @@ export function mount(container, ctx) {
     });
   }
 
-  // --- MODALES DYNAMIQUES (INSPECTEUR DE CASE / CONSTRUIRE / ÉCHANGE) ---
+  // --- MODALES DYNAMIQUES (INSPECTEUR / CONSTRUIRE / ÉCHANGE) ---
   function renderDynModal() {
     const st = latestState;
     if (!st || st.phase !== "playing") { closeDynModal(); return; }
@@ -1560,12 +2023,12 @@ export function mount(container, ctx) {
     dynModal.classList.add("hidden");
   }
 
-  // --- PILOTAGE AUTOMATIQUE DES BOTS IA CÔTÉ HÔTE ---
+  // --- PILOTAGE DES BOTS IA (LANCENT EUX AUSSI LES VRAIS DÉS 3D SUR LE PLATEAU !) ---
   function scheduleBotTurnIfNeeded(st) {
     clearTimeout(botTimer);
     if (!ctx.isHost() || !st || st.phase !== "playing") return;
+    if (st.activeThrow || dice3d.isOpen() || hopAnimRunning) return;
 
-    // Si un échange vise un Bot, le Bot répond automatiquement !
     if (st.pendingTrade && st.players?.[st.pendingTrade.toId]?.isBot) {
       botTimer = setTimeout(() => {
         const tr = latestState?.pendingTrade;
@@ -1582,20 +2045,31 @@ export function mount(container, ctx) {
 
     botTimer = setTimeout(() => {
       const s = latestState;
-      if (!s || s.phase !== "playing" || s.turnPlayerId !== curP.id) return;
+      if (!s || s.phase !== "playing" || s.turnPlayerId !== curP.id || s.activeThrow || hopAnimRunning || dice3d.isOpen()) return;
       const bp = s.players[curP.id];
 
       if (s.turnStep === "roll") {
         if (bp.inJail && (bp.jailCards || 0) > 0) { actionPayJail(true, true); return; }
         if (bp.inJail && bp.cash >= 350) { actionPayJail(false, true); return; }
-        actionRoll(true);
+
+        const botThrow = {
+          ...makeRandomDiceThrow(2, bp.name, bp.color),
+          playerId: bp.id,
+          ts: serverNow()
+        };
+        const boardEl = root.querySelector("#mp-board-wrap");
+        if (boardEl) dice3d.attach(boardEl);
+        ctx.updateData("", { activeThrow: botThrow });
+        dice3d.playThrow(botThrow, {
+          title: `🎲 🤖 ${bp.name} lance les dés...`,
+          onComplete: () => applyRollOutcome(botThrow, true)
+        });
       } else if (s.turnStep === "buy") {
         const sq = BOARD[bp.pos];
         actionBuyCurrent(bp.cash >= sq.price + 120, true);
       } else if (s.turnStep === "debt") {
         const d = s.pendingDebt;
         if (bp.cash >= d.amount) { actionPayDebt(true); return; }
-        // Essaie de vendre un bâtiment ou d'hypothéquer un terrain
         const owned = getOwnedPropsOf(s, bp.id);
         const sellable = owned.find((it) => canSellBuildOn(s, bp.id, it.idx).ok);
         if (sellable) { actionSellBuild(sellable.idx, true); return; }
@@ -1603,7 +2077,6 @@ export function mount(container, ctx) {
         if (mort) { actionToggleMortgage(mort.idx, true); return; }
         actionBankrupt(true);
       } else if (s.turnStep === "end") {
-        // Construit si monopole et gros matelas de cash
         const buildable = getOwnedPropsOf(s, bp.id).find((it) => {
           const chk = canBuildOn(s, bp.id, it.idx);
           return chk.ok && bp.cash >= chk.cost + 220;
@@ -1614,34 +2087,74 @@ export function mount(container, ctx) {
     }, 950);
   }
 
+  // --- CARTE D'UN JOUEUR AUTOUR DE LA TABLE ---
+  function renderPlayerSeatCard(st, pid, isEnded) {
+    const p = st.players?.[pid];
+    if (!p) return "";
+    const tok = TOKEN_BY_ID[p.token]?.icon || "🎩";
+    const owned = getOwnedPropsOf(st, pid);
+    const handCount = owned.length + (p.jailCards || 0);
+    const isCur = pid === st.turnPlayerId && !isEnded;
+    const seatOrderNum = (st.order || []).indexOf(pid) + 1;
+    const sqHere = BOARD[p.pos];
+
+    return `
+      <div class="mp-pcard ${isCur ? "cur" : ""} ${p.bankrupt ? "bankrupt" : ""}" style="--pc:${p.color};" data-seat-id="${pid}">
+        <div class="mp-pcard-top">
+          <div class="mp-row" style="gap:6px;min-width:0;">
+            <span class="mp-seat-num">#${seatOrderNum}</span>
+            ${avatarHTML(p, 26)}
+            <span style="font-size:1.18rem;line-height:1;">${tok}</span>
+            <div style="min-width:0;">
+              <div style="font-weight:900;font-size:0.84rem;color:${p.color};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:115px;">
+                ${ctx.esc(p.name)} ${p.isBot ? "🤖" : ""}
+              </div>
+              <div style="font-size:0.66rem;color:#94a3b8;">
+                ${p.bankrupt ? "💀 Faillite" : `${p.inJail ? "⛓️ Prison" : `📍 ${ctx.esc(sqHere?.short || "")}`}`}
+              </div>
+            </div>
+          </div>
+          <div style="text-align:right;">
+            <div class="mp-pcard-cash ${p.cash < 150 ? "low" : ""}">${fmtEur(p.cash)}</div>
+            ${isCur ? `<span class="mp-turn-tag">SON TOUR</span>` : ""}
+          </div>
+        </div>
+
+        <div class="mp-hand-meta">
+          <span>🃏 ${handCount} carte${handCount > 1 ? "s" : ""}</span>
+          <span>• 🏠 ${owned.length}</span>
+          ${(p.jailCards || 0) > 0 ? `<span style="color:#4ade80;">• 🔑×${p.jailCards}</span>` : ""}
+        </div>
+
+        ${owned.length > 0 ? `
+          <div class="mp-mini-cards">
+            ${owned.map((item) => `
+              <button type="button" class="mp-prop-pill ${item.mortgaged ? "mort" : ""}"
+                      style="--gc:${GROUP_COLORS[item.sq.group]?.hex || "#fff"};"
+                      data-inspect="${item.idx}" title="Cliquer pour voir le loyer">
+                <span>${ctx.esc(item.sq.short)}</span>
+                ${item.level > 0 ? `<span>${levelBadge(item.level)}</span>` : ""}
+              </button>
+            `).join("")}
+          </div>
+        ` : `<small style="font-size:0.66rem;color:#64748b;">Aucune carte encore</small>`}
+      </div>
+    `;
+  }
+
   // --- RENDU PRINCIPAL ---
   function render() {
     const st = latestState;
     const isHost = ctx.isHost();
-
-    // Déclenche les effets sonores & animations sur nouveaux dés / transferts
-    if (st?.lastRoll?.id && st.lastRoll.id !== lastRollPlayedId) {
-      lastRollPlayedId = st.lastRoll.id;
-      if (st.phase === "playing" && st.lastRoll.rollerName) {
-        rollAnimUntil = performance.now() + 340;
-        fx.roll();
-      }
-    }
-    if (st?.lastTransfer?.id && st.lastTransfer.id !== lastTransferPlayedId) {
-      lastTransferPlayedId = st.lastTransfer.id;
-      transferFlashUntil = performance.now() + 3200;
-      const t = st.lastTransfer.tier;
-      if (t === "jackpot") fx.jackpot();
-      else if (t === "heist") fx.heist();
-      else if (st.lastTransfer.reason?.startsWith("Achat")) fx.buy();
-      else fx.cash();
-    }
 
     // =========================================================
     // PHASE 1 : LOBBY FERMÉ + CHOIX DES PIONS RIGOLOS
     // =========================================================
     if (!st || !st.phase || st.phase === "setup") {
       clearTimeout(botTimer);
+      clearTimeout(staleThrowTimer);
+      stopHopAnimation();
+      dice3d.hide();
       closeDynModal();
 
       const humans = Object.values(ctx.getPlayers());
@@ -1657,13 +2170,16 @@ export function mount(container, ctx) {
         <div class="card mp-card">
           <div class="mp-topbar">
             <div>
-              <strong style="color:#ffb703;font-size:1.12rem;">🎩 MONOPOLY D+ — PLATEAU CUSTOM & 3 HÔTELS</strong>
-              <div style="font-size:0.78rem;color:#94a3b8;">Tout le monde doit être là au départ ! Choisis ton pion avant que l'hôte lance la table.</div>
+              <strong style="color:#ffb703;font-size:1.12rem;">🎩 MONOPOLY D+ — DÉS 3D & 3 HÔTELS</strong>
+              <div style="font-size:0.78rem;color:#94a3b8;">Tout le monde doit être prêt au départ ! Choisis ton pion avant que l'hôte lance la table.</div>
             </div>
-            <button type="button" id="mp-btn-rules" class="mp-info-btn" title="Règles exactes">i</button>
+            <div class="mp-row">
+              <button type="button" id="mp-fs-btn" class="btn-ghost btn-mini">⛶ Plein écran</button>
+              <button type="button" id="mp-btn-rules" class="mp-info-btn" title="Règles exactes">i</button>
+            </div>
           </div>
 
-          <h3 style="margin:0;color:#38bdf8;font-size:0.95rem;">1. Choisis ton pion rigolo (${humans.length} joueur${humans.length > 1 ? "s" : ""} autour de la table)</h3>
+          <h3 style="margin:0;color:#38bdf8;font-size:0.94rem;">1. Choisis ton pion rigolo (${humans.length} joueur${humans.length > 1 ? "s" : ""} autour de la table)</h3>
 
           <div class="mp-token-grid">
             ${TOKENS.map((t) => {
@@ -1709,12 +2225,13 @@ export function mount(container, ctx) {
             </div>
 
             <button type="button" id="mp-launch" class="btn-primary" style="background:linear-gradient(135deg,#22c55e,#eab308,#ef4444);">
-              🎩 LANCER LE MONOPOLY D+ (${totalWithBots} JOUEURS • TABLE VERROUILLÉE)
+              🎩 LANCER LE MONOPOLY D+ (${totalWithBots} JOUEURS • DÉS 3D SUR PLATEAU)
             </button>
-          ` : `<p class="hint" style="text-align:center;">Choisis ton pion ci-dessus ! En attente de l'hôte (👑) pour distribuer les billets...</p>`}
+          ` : `<p class="hint" style="text-align:center;">Choisis ton pion ci-dessus ! En attente de l'hôte (👑)...</p>`}
         </div>
       `;
 
+      root.querySelector("#mp-fs-btn")?.addEventListener("click", toggleFullscreen);
       root.querySelector("#mp-btn-rules")?.addEventListener("click", () => rulesModal.classList.remove("hidden"));
       root.querySelectorAll("[data-tok]").forEach((btn) => {
         btn.addEventListener("click", () => ctx.setData(`picks/${ctx.myId}`, btn.dataset.tok));
@@ -1729,58 +2246,106 @@ export function mount(container, ctx) {
     }
 
     // =========================================================
-    // PHASE 2 & 3 : PLATEAU EN DIRECT / FIN DE PARTIE
+    // PHASE 2 & 3 : TABLE EN DIRECT (JOUEURS AUTOUR DU PLATEAU)
     // =========================================================
     const isEnded = st.phase === "ended";
     if (isEnded) publishWinScore(st);
+
+    // Détection d'un nouveau déplacement à animer case par case !
+    let newMoveToAnimate = null;
+    if (st.lastMove?.id && st.lastMove.id !== lastMoveAnimId) {
+      lastMoveAnimId = st.lastMove.id;
+      if (serverNow() - (st.lastMove.ts || 0) < 9000) {
+        newMoveToAnimate = st.lastMove;
+        visualPosOverrides[st.lastMove.playerId] = st.lastMove.fromPos;
+      }
+    }
+
+    // Détection d'un nouveau lot de transferts d'argent à faire voler !
+    let newTransferBatch = null;
+    if (st.transferBatch?.id && st.transferBatch.id !== lastTransferBatchId) {
+      lastTransferBatchId = st.transferBatch.id;
+      if (serverNow() - (st.transferBatch.ts || 0) < 9000) {
+        newTransferBatch = st.transferBatch;
+      }
+    }
 
     const curPid = st.turnPlayerId;
     const curP = st.players?.[curPid];
     const amTurn = !isEnded && myTurnAllowed(st);
     const curSq = curP ? BOARD[curP.pos] : BOARD[0];
-    const isHeistNow = st.lastTransfer?.tier === "heist" && performance.now() < transferFlashUntil;
+    const isRollingNow = Boolean(st.activeThrow);
 
-    scheduleBotTurnIfNeeded(st);
+    // Ordre de passage visuel en haut
+    const orderBarHtml = (st.order || []).map((pid, idx) => {
+      const p = st.players?.[pid];
+      if (!p) return "";
+      const isCur = pid === curPid && !isEnded;
+      const arrow = idx < st.order.length - 1 ? `<span class="mp-order-arrow">➔</span>` : "";
+      return `
+        <span class="mp-order-pill ${isCur ? "cur" : ""} ${p.bankrupt ? "dead" : ""}">
+          <span>${idx + 1}.</span>
+          <span>${TOKEN_BY_ID[p.token]?.icon || "🎩"}</span>
+          <span style="color:${p.color};">${ctx.esc(p.name)}</span>
+          ${isCur ? "<span>🎯</span>" : ""}
+        </span>${arrow}
+      `;
+    }).join("");
 
-    // Génération des 40 cases du plateau 11x11
+    // Répartition des joueurs tout autour de la table
+    const seats = computeTableSeats(st.order || [], ctx.myId);
+    const hasSideSeats = seats.left.length > 0 || seats.right.length > 0;
+
+    // 40 cases du plateau (avec position visuelle override si un pion s'apprête à sautiller)
+    const activeDisplayPos = curP && !curP.bankrupt
+      ? (visualPosOverrides[curPid] !== undefined ? visualPosOverrides[curPid] : curP.pos)
+      : -1;
+
     const squaresHtml = BOARD.map((sq) => {
       const { r, c, side } = posToGrid(sq.i);
       const pr = st.properties?.[String(sq.i)];
       const ownerP = pr?.owner ? st.players?.[pr.owner] : null;
       const gCol = sq.group ? GROUP_COLORS[sq.group]?.hex : null;
-      const playersHere = aliveOrder(st).filter((pid) => st.players[pid].pos === sq.i).map((pid) => st.players[pid]);
-      const isCurPos = curP && !curP.bankrupt && curP.pos === sq.i;
+      const playersHere = aliveOrder(st)
+        .filter((pid) => {
+          const dispPos = visualPosOverrides[pid] !== undefined ? visualPosOverrides[pid] : st.players[pid].pos;
+          return dispPos === sq.i;
+        })
+        .map((pid) => st.players[pid]);
 
       let inner = "";
       if (side === "corner") {
         inner = `
-          <div style="font-size:clamp(1.1rem,2.3vw,1.7rem);line-height:1;">${sq.icon}</div>
+          <div style="font-size:clamp(1.05rem,2.1vw,1.6rem);line-height:1;">${sq.icon}</div>
           <div class="mp-sq-name" style="color:#ffb703;">${sq.short}</div>
         `;
       } else {
         inner = `
-          ${sq.type === "prop" ? `<div class="mp-band" style="background:${gCol};">${levelBadge(pr?.level)}</div>` : `<div style="font-size:clamp(0.85rem,1.5vw,1.15rem);margin-top:2px;">${sq.icon || ""}</div>`}
+          ${sq.type === "prop" ? `<div class="mp-band" style="background:${gCol};">${levelBadge(pr?.level)}</div>` : `<div style="font-size:clamp(0.82rem,1.4vw,1.1rem);margin-top:2px;">${sq.icon || ""}</div>`}
           <div class="mp-sq-name">${sq.short}</div>
           <div class="mp-sq-price">${sq.price ? `${sq.price}€` : (sq.amount ? `-${sq.amount}€` : "")}</div>
         `;
       }
 
-      const tokHtml = playersHere.length > 0 ? `
-        <div class="mp-sq-tokens">
+      const tokHtml = `
+        <div class="mp-sq-tokens" data-sq-tokens="${sq.i}">
           ${playersHere.map((pl) => `
-            <span class="mp-board-tok ${pl.id === curPid ? "cur" : ""}" style="--ptc:${pl.color};" title="${ctx.esc(pl.name)}${pl.inJail ? " (En Prison)" : ""}">
+            <span class="mp-board-tok ${pl.id === curPid && !isEnded ? "cur" : ""}"
+                  data-token-pid="${pl.id}"
+                  style="--ptc:${pl.color};"
+                  title="${ctx.esc(pl.name)}${pl.inJail ? " (En Prison)" : ""}">
               ${TOKEN_BY_ID[pl.token]?.icon || "🎩"}
             </span>
           `).join("")}
         </div>
-      ` : "";
+      `;
 
       const ownerMark = ownerP
         ? `<span class="mp-owner-dot" style="background:${ownerP.color};" title="Propriété de ${ctx.esc(ownerP.name)}"></span>`
         : "";
 
       return `
-        <div class="mp-sq ${side === "corner" ? "corner" : ""} ${pr?.mortgaged ? "mortgaged" : ""} ${isCurPos ? "active-pos" : ""}"
+        <div class="mp-sq ${side === "corner" ? "corner" : ""} ${pr?.mortgaged ? "mortgaged" : ""} ${activeDisplayPos === sq.i ? "active-pos" : ""}"
              style="grid-row:${r};grid-column:${c};${ownerP ? `box-shadow:inset 0 0 0 2px ${ownerP.color}88;` : ""}"
              data-inspect="${sq.i}">
           ${inner}
@@ -1790,15 +2355,15 @@ export function mount(container, ctx) {
       `;
     }).join("");
 
-    // Bloc d'action au centre du plateau
+    // Bloc d'action central
     let centerActionHtml = "";
     if (isEnded) {
       const winP = st.winnerId ? st.players?.[st.winnerId] : null;
       centerActionHtml = `
         <div class="mp-turn-banner" style="--tc:#ffb703;">
-          <div style="font-size:2.3rem;">🏆</div>
-          <strong style="color:#ffb703;font-size:1.1rem;">VICTOIRE DE ${ctx.esc(winP?.name?.toUpperCase() || "?")} !</strong>
-          <small style="color:#cbd5e1;">Patrimoine final : ${fmtEur(computeNetWorth(st, st.winnerId))}</small>
+          <div style="font-size:2rem;">🏆</div>
+          <strong style="color:#ffb703;font-size:1.05rem;">VICTOIRE DE ${ctx.esc(winP?.name?.toUpperCase() || "?")} !</strong>
+          <small style="color:#cbd5e1;">Patrimoine : ${fmtEur(computeNetWorth(st, st.winnerId))}</small>
           ${isHost ? `
             <div class="mp-row" style="justify-content:center;">
               <button type="button" id="mp-replay" class="btn-primary btn-mini">🔄 Rejouer</button>
@@ -1811,22 +2376,30 @@ export function mount(container, ctx) {
       const curTok = TOKEN_BY_ID[curP.token]?.icon || "🎩";
       let btns = "";
 
-      if (amTurn) {
+      if (isRollingNow) {
+        btns = `<div style="font-size:0.82rem;color:#facc15;font-weight:900;">🎲 ${ctx.esc(curP.name)} lance les dés 3D sur le plateau...</div>`;
+      } else if (amTurn) {
         if (st.turnStep === "roll") {
           if (curP.inJail) {
             btns = `
               <div class="mp-row" style="justify-content:center;">
-                <button type="button" id="mp-act-roll" class="btn-primary btn-mini">🎲 Tenter un Double (${(curP.jailTurns || 0) + 1}/3)</button>
+                <button type="button" id="mp-act-roll" class="btn-primary btn-mini">🎲 Lancer 3D — Double (${(curP.jailTurns || 0) + 1}/3)</button>
                 <button type="button" id="mp-act-jailpay" class="btn-ghost btn-mini" ${curP.cash >= 50 ? "" : "disabled"}>💸 Caution 50 €</button>
-                ${(curP.jailCards || 0) > 0 ? `<button type="button" id="mp-act-jailcard" class="btn-ghost btn-mini" style="border-color:#22c55e;color:#86efac;">🔑 Utiliser Carte</button>` : ""}
+                ${(curP.jailCards || 0) > 0 ? `<button type="button" id="mp-act-jailcard" class="btn-ghost btn-mini" style="border-color:#22c55e;color:#86efac;">🔑 Carte</button>` : ""}
               </div>
             `;
           } else {
-            btns = `<button type="button" id="mp-act-roll" class="btn-primary" style="background:linear-gradient(135deg,#facc15,#fb5607);color:#090b14;">🎲 LANCER LES DÉS</button>`;
+            btns = `
+              <div class="mp-row" style="justify-content:center;">
+                <button type="button" id="mp-act-roll" class="btn-primary" style="background:linear-gradient(135deg,#facc15,#fb5607);color:#090b14;">🎲 LANCER LES 2 DÉS (3D)</button>
+                <button type="button" id="mp-act-manage" class="btn-ghost btn-mini">🏗️ Gérer</button>
+                <button type="button" id="mp-act-trade" class="btn-ghost btn-mini" style="border-color:#c084fc;color:#e9d5ff;">🤝 Échanger</button>
+              </div>
+            `;
           }
         } else if (st.turnStep === "buy") {
           btns = `
-            <div style="font-size:0.82rem;color:#e2e8f0;font-weight:800;">${ctx.esc(curSq.name)} est libre (${fmtEur(curSq.price)}) !</div>
+            <div style="font-size:0.8rem;color:#e2e8f0;font-weight:800;">${ctx.esc(curSq.name)} est libre (${fmtEur(curSq.price)}) !</div>
             <div class="mp-row" style="justify-content:center;">
               <button type="button" id="mp-act-buy" class="btn-primary btn-mini" style="background:linear-gradient(135deg,#16a34a,#22c55e);">💰 Acheter (${fmtEur(curSq.price)})</button>
               <button type="button" id="mp-act-skipbuy" class="btn-ghost btn-mini">⏭️ Passer</button>
@@ -1835,7 +2408,7 @@ export function mount(container, ctx) {
         } else if (st.turnStep === "debt" && st.pendingDebt) {
           const canPay = curP.cash >= st.pendingDebt.amount;
           btns = `
-            <div style="font-size:0.82rem;color:#fca5a5;font-weight:900;">🚨 DETTE : ${fmtEur(st.pendingDebt.amount)} (${ctx.esc(st.pendingDebt.reason)}) — Cash : ${fmtEur(curP.cash)}</div>
+            <div style="font-size:0.78rem;color:#fca5a5;font-weight:900;">🚨 DETTE : ${fmtEur(st.pendingDebt.amount)} (${ctx.esc(st.pendingDebt.reason)})</div>
             <div class="mp-row" style="justify-content:center;">
               <button type="button" id="mp-act-paydebt" class="btn-primary btn-mini" ${canPay ? "" : "disabled"}>💸 Payer ${fmtEur(st.pendingDebt.amount)}</button>
               <button type="button" id="mp-act-manage" class="btn-ghost btn-mini">🏗️ Vendre / Hypothéquer</button>
@@ -1848,16 +2421,15 @@ export function mount(container, ctx) {
               <button type="button" id="mp-act-end" class="btn-primary btn-mini" style="background:linear-gradient(135deg,#0ea5e9,#22c55e);">
                 ${st.canRollAgain && !curP.inJail ? "⚡ DOUBLE — RELANCER !" : "▶ FIN DE TOUR"}
               </button>
-              <button type="button" id="mp-act-manage" class="btn-ghost btn-mini">🏗️ Construire / Gérer</button>
+              <button type="button" id="mp-act-manage" class="btn-ghost btn-mini">🏗️ Construire</button>
               <button type="button" id="mp-act-trade" class="btn-ghost btn-mini" style="border-color:#c084fc;color:#e9d5ff;">🤝 Échanger</button>
             </div>
           `;
         }
       } else {
-        btns = `<div style="font-size:0.8rem;color:#94a3b8;font-weight:700;">${curP.isBot ? "🤖 Le Bot réfléchit..." : `⏳ En attente de ${ctx.esc(curP.name)}...`}</div>`;
+        btns = `<div style="font-size:0.78rem;color:#94a3b8;font-weight:700;">${curP.isBot ? "🤖 Le Bot réfléchit..." : `⏳ En attente de ${ctx.esc(curP.name)}...`}</div>`;
       }
 
-      // Proposition d'échange en cours
       const tr = st.pendingTrade;
       let tradeBanner = "";
       if (tr) {
@@ -1865,11 +2437,11 @@ export function mount(container, ctx) {
         const gNames = (tr.giveProps || []).map((i) => BOARD[i]?.short).join(", ");
         const aNames = (tr.askProps || []).map((i) => BOARD[i]?.short).join(", ");
         tradeBanner = `
-          <div style="width:100%;padding:8px;border-radius:10px;background:rgba(168,85,247,0.2);border:1.5px solid #c084fc;font-size:0.78rem;">
-            <strong>🤝 Échange : ${ctx.esc(pf?.name || "")} ⇄ ${ctx.esc(pt?.name || "")}</strong><br/>
+          <div style="width:100%;padding:7px;border-radius:9px;background:rgba(168,85,247,0.2);border:1.5px solid #c084fc;font-size:0.75rem;">
+            <strong>🤝 ${ctx.esc(pf?.name || "")} ⇄ ${ctx.esc(pt?.name || "")}</strong><br/>
             <span>Donne : ${gNames || "—"} ${tr.giveCash ? `+ ${fmtEur(tr.giveCash)}` : ""} • Demande : ${aNames || "—"} ${tr.askCash ? `+ ${fmtEur(tr.askCash)}` : ""}</span>
             ${tr.toId === ctx.myId ? `
-              <div class="mp-row" style="justify-content:center;margin-top:6px;">
+              <div class="mp-row" style="justify-content:center;margin-top:5px;">
                 <button type="button" id="mp-tr-yes" class="btn-primary btn-mini">✅ Accepter</button>
                 <button type="button" id="mp-tr-no" class="btn-ghost btn-mini">❌ Refuser</button>
               </div>
@@ -1880,7 +2452,7 @@ export function mount(container, ctx) {
 
       centerActionHtml = `
         <div class="mp-turn-banner" style="--tc:${curP.color};">
-          <div style="font-size:0.84rem;font-weight:900;color:${curP.color};">
+          <div style="font-size:0.82rem;font-weight:900;color:${curP.color};">
             ${curTok} TOUR DE ${ctx.esc(curP.name.toUpperCase())} ${curP.inJail ? "⛓️ (PRISON)" : ""}
           </div>
           ${btns}
@@ -1889,11 +2461,10 @@ export function mount(container, ctx) {
       `;
     }
 
-    // Bandeau de transfert d'argent au centre
     const lt = st.lastTransfer;
     const transferHtml = lt ? `
       <div class="mp-transfer-box ${lt.tier}">
-        ${lt.tier === "heist" ? `<div style="font-size:0.72rem;font-weight:900;color:#fca5a5;letter-spacing:1px;">🚨 SOMME ASTRONOMIQUE ! 🚨</div>` : ""}
+        ${lt.tier === "heist" ? `<div style="font-size:0.68rem;font-weight:900;color:#fca5a5;letter-spacing:1px;">🚨 SOMME ASTRONOMIQUE ! 🚨</div>` : ""}
         <div class="mp-transfer-flow">
           <span style="color:${lt.fromColor};">${ctx.esc(lt.fromName)}</span>
           <span style="color:#94a3b8;">──►</span>
@@ -1901,123 +2472,123 @@ export function mount(container, ctx) {
           <span style="color:#94a3b8;">──►</span>
           <span style="color:${lt.toColor};">${ctx.esc(lt.toName)}</span>
         </div>
-        <div style="font-size:0.72rem;color:#cbd5e1;margin-top:2px;">${ctx.esc(lt.reason)}</div>
+        <div style="font-size:0.68rem;color:#cbd5e1;margin-top:1px;">${ctx.esc(lt.reason)}</div>
       </div>
-    ` : `<div class="mp-transfer-box"><small style="color:#94a3b8;">Les loyers & gros transferts d'argent apparaîtront ici en direct 💸</small></div>`;
-
-    // Panneau de tous les joueurs autour de la table (avec cartes en main & propriétés possédées)
-    const playersPanelHtml = (st.order || []).map((pid) => {
-      const p = st.players?.[pid];
-      if (!p) return "";
-      const tok = TOKEN_BY_ID[p.token]?.icon || "🎩";
-      const owned = getOwnedPropsOf(st, pid);
-      const handCount = owned.length + (p.jailCards || 0);
-      const isCur = pid === curPid && !isEnded;
-      const sqHere = BOARD[p.pos];
-
-      return `
-        <div class="mp-pcard ${isCur ? "cur" : ""} ${p.bankrupt ? "bankrupt" : ""}" style="--pc:${p.color};">
-          <div class="mp-pcard-top">
-            <div class="mp-row" style="gap:7px;">
-              ${avatarHTML(p, 28)}
-              <span style="font-size:1.25rem;line-height:1;">${tok}</span>
-              <div>
-                <div style="font-weight:900;font-size:0.88rem;color:${p.color};">
-                  ${ctx.esc(p.name)} ${p.id === ctx.myId ? "<small style='color:#94a3b8'>(toi)</small>" : ""} ${p.isBot ? "🤖" : ""}
-                </div>
-                <div style="font-size:0.7rem;color:#94a3b8;">
-                  ${p.bankrupt ? "💀 En faillite" : `${p.inJail ? "⛓️ En Prison" : `📍 ${ctx.esc(sqHere?.short || "")}`}`}
-                </div>
-              </div>
-            </div>
-            <span class="mp-pcard-cash ${p.cash < 150 ? "low" : ""}">${fmtEur(p.cash)}</span>
-          </div>
-
-          <div class="mp-hand-meta">
-            <span>🃏 ${handCount} carte${handCount > 1 ? "s" : ""} en main</span>
-            <span>•</span>
-            <span>🏠 ${owned.length} terrain${owned.length > 1 ? "s" : ""}</span>
-            ${(p.jailCards || 0) > 0 ? `<span style="color:#4ade80;">• 🔑 ×${p.jailCards} Prison</span>` : ""}
-          </div>
-
-          ${owned.length > 0 ? `
-            <div class="mp-mini-cards">
-              ${owned.map((item) => `
-                <button type="button" class="mp-prop-pill ${item.mortgaged ? "mort" : ""}"
-                        style="--gc:${GROUP_COLORS[item.sq.group]?.hex || "#fff"};"
-                        data-inspect="${item.idx}" title="Cliquer pour voir le loyer">
-                  <span>${ctx.esc(item.sq.short)}</span>
-                  ${item.level > 0 ? `<span>${levelBadge(item.level)}</span>` : ""}
-                </button>
-              `).join("")}
-            </div>
-          ` : `<small style="font-size:0.7rem;color:#64748b;">Aucune carte possédée encore.</small>`}
-        </div>
-      `;
-    }).join("");
+    ` : `<div class="mp-transfer-box"><small style="color:#94a3b8;">Les billets & gros loyers voleront ici en direct 💸</small></div>`;
 
     root.innerHTML = `
-      <div class="card mp-card">
+      <div class="card mp-card" style="padding:10px 12px;">
         <div class="mp-topbar">
           <div class="mp-row">
-            <strong style="color:#ffb703;font-size:1.05rem;">🎩 Monopoly D+</strong>
+            <strong style="color:#ffb703;font-size:1rem;">🎩 Monopoly D+</strong>
             ${!st.players?.[ctx.myId] ? `<span class="role-badge" style="color:#7dd3fc;">👀 SPECTATEUR</span>` : ""}
           </div>
           <div class="mp-row">
-            ${st.players?.[ctx.myId] && !st.players[ctx.myId].bankrupt && st.turnPlayerId === ctx.myId && !isEnded ? `
-              <button type="button" id="mp-top-manage" class="btn-ghost btn-mini">🏗️ Mes Biens</button>
-            ` : ""}
+            <button type="button" id="mp-fs-btn" class="btn-ghost btn-mini">⛶ ${document.fullscreenElement === shellEl ? "Quitter plein écran" : "Plein écran"}</button>
             <button type="button" id="mp-btn-rules" class="mp-info-btn" title="Règles exactes">i</button>
-            ${isHost && !isEnded ? `<button type="button" id="mp-close-worth" class="btn-ghost btn-mini" title="Arrêter et désigner le plus riche">🏆 Clôturer</button>` : ""}
+            ${isHost && !isEnded ? `<button type="button" id="mp-close-worth" class="btn-ghost btn-mini">🏆 Clôturer</button>` : ""}
             ${isHost ? `<button type="button" id="mp-top-setup" class="btn-ghost btn-mini">⚙️ Lobby</button>` : ""}
           </div>
         </div>
 
-        <div class="mp-layout">
-          <div class="mp-board-wrap ${isHeistNow ? "shake" : ""}">
-            ${squaresHtml}
+        <div class="mp-order-bar">
+          <span style="font-size:0.72rem;font-weight:900;color:#94a3b8;">ORDRE :</span>
+          ${orderBarHtml}
+        </div>
 
-            <div class="mp-center">
-              <div class="mp-pot-box">
-                <span style="font-size:1.25rem;">💰</span>
-                <span style="font-size:0.76rem;font-weight:900;color:#e2e8f0;letter-spacing:0.6px;">CAGNOTTE AU MILIEU</span>
-                <span class="mp-pot-val">${fmtEur(st.pot || 0)}</span>
-              </div>
+        <div class="mp-table-grid ${hasSideSeats ? "" : "no-sides"}">
+          ${seats.top.length > 0 ? `<div class="mp-seat-top">${seats.top.map((pid) => renderPlayerSeatCard(st, pid, isEnded)).join("")}</div>` : ""}
+          ${seats.left.length > 0 ? `<div class="mp-seat-left">${seats.left.map((pid) => renderPlayerSeatCard(st, pid, isEnded)).join("")}</div>` : ""}
 
-              ${transferHtml}
+          <div class="mp-board-cell">
+            <div id="mp-board-wrap" class="mp-board-wrap">
+              ${squaresHtml}
 
-              <div class="mp-dice-zone">
-                ${diceSVG(st.lastRoll?.d1 || 1, performance.now() < rollAnimUntil)}
-                ${diceSVG(st.lastRoll?.d2 || 1, performance.now() < rollAnimUntil)}
-                ${st.lastRoll?.rollerName ? `
-                  <div style="text-align:left;font-size:0.76rem;line-height:1.25;">
-                    <div style="font-weight:900;color:#ffffff;">${ctx.esc(st.lastRoll.rollerName)}</div>
-                    <div style="color:${st.lastRoll.isDouble ? "#facc15" : "#94a3b8"};font-weight:800;">
-                      Total : ${st.lastRoll.sum}${st.lastRoll.isDouble ? " ⚡ DOUBLE !" : ""}
-                    </div>
+              <div class="mp-center">
+                <div class="mp-center-top">
+                  <div id="mp-bank-anchor" class="mp-bank-anchor">🏦 BANQUE</div>
+                  <div id="mp-pot-anchor" class="mp-pot-box">
+                    <span>💰</span>
+                    <span style="font-size:0.68rem;font-weight:900;color:#e2e8f0;">CAGNOTTE</span>
+                    <span class="mp-pot-val">${fmtEur(st.pot || 0)}</span>
                   </div>
-                ` : ""}
-              </div>
+                </div>
 
-              ${st.lastCard ? `<div class="mp-card-drawn">${ctx.esc(st.lastCard.text)}</div>` : ""}
+                ${transferHtml}
 
-              ${centerActionHtml}
+                <div class="mp-mini-dice-row">
+                  ${miniDiceSVG(st.lastRoll?.d1 || 1)}
+                  ${miniDiceSVG(st.lastRoll?.d2 || 1)}
+                  ${st.lastRoll?.rollerName ? `
+                    <div style="text-align:left;font-size:0.72rem;line-height:1.2;">
+                      <div style="font-weight:900;color:#fff;">${ctx.esc(st.lastRoll.rollerName)}</div>
+                      <div style="color:${st.lastRoll.isDouble ? "#facc15" : "#94a3b8"};font-weight:800;">
+                        ${st.lastRoll.sum}${st.lastRoll.isDouble ? " ⚡ DOUBLE" : ""}
+                      </div>
+                    </div>
+                  ` : ""}
+                </div>
 
-              <div class="mp-mini-log">
-                ${(st.logs || []).slice(0, 6).map((l) => `<div>${ctx.esc(l.text)}</div>`).join("")}
+                ${st.lastCard ? `<div class="mp-card-drawn">${ctx.esc(st.lastCard.text)}</div>` : ""}
+
+                ${centerActionHtml}
+
+                <div class="mp-mini-log">
+                  ${(st.logs || []).slice(0, 5).map((l) => `<div>${ctx.esc(l.text)}</div>`).join("")}
+                </div>
               </div>
             </div>
           </div>
 
-          <div class="mp-players-panel">
-            <strong style="font-size:0.84rem;color:#ffb703;">👥 Joueurs autour de la table (${aliveOrder(st).length}/${(st.order || []).length})</strong>
-            ${playersPanelHtml}
-          </div>
+          ${seats.right.length > 0 ? `<div class="mp-seat-right">${seats.right.map((pid) => renderPlayerSeatCard(st, pid, isEnded)).join("")}</div>` : ""}
+          ${seats.bottom.length > 0 ? `<div class="mp-seat-bottom">${seats.bottom.map((pid) => renderPlayerSeatCard(st, pid, isEnded)).join("")}</div>` : ""}
         </div>
       </div>
     `;
 
-    // Branches d'événements
+    // Attache (ou ré-attache sans coupure) la couche de dés 3D transparents sur le plateau
+    const boardEl = root.querySelector("#mp-board-wrap");
+    if (boardEl) dice3d.attach(boardEl);
+
+    // Si un autre joueur (ou un Bot) vient de lancer les dés 3D, rejoue le même lancer en direct !
+    clearTimeout(staleThrowTimer);
+    if (st.activeThrow && st.activeThrow.id && !dice3d.hasSeen(st.activeThrow.id)) {
+      const age = serverNow() - (st.activeThrow.ts || 0);
+      if (age < 8000) {
+        dice3d.playThrow(st.activeThrow, {
+          title: `🎲 ${st.activeThrow.rollerName || "Joueur"} lance les dés...`
+        });
+      }
+    }
+    // Sécurité anti-blocage hôte si un joueur coupe son onglet en plein lancer 3D
+    if (ctx.isHost() && st.activeThrow && st.turnStep === "roll") {
+      staleThrowTimer = setTimeout(() => {
+        if (latestState?.activeThrow?.id === st.activeThrow.id) {
+          applyRollOutcome(latestState.activeThrow, true);
+        }
+      }, 6500);
+    }
+
+    // Lance la séquence visuelle : Sautillement case par case -> puis Billets volants -> puis suite Bot !
+    if (newMoveToAnimate) {
+      queuedTransfers = newTransferBatch;
+      runPawnHopSequence(newMoveToAnimate, () => {
+        if (queuedTransfers) {
+          const b = queuedTransfers;
+          queuedTransfers = null;
+          playTransferBatch(b);
+        }
+        scheduleBotTurnIfNeeded(latestState);
+      });
+    } else if (newTransferBatch) {
+      playTransferBatch(newTransferBatch);
+      scheduleBotTurnIfNeeded(st);
+    } else {
+      scheduleBotTurnIfNeeded(st);
+    }
+
+    // Événements
+    root.querySelector("#mp-fs-btn")?.addEventListener("click", toggleFullscreen);
     root.querySelector("#mp-btn-rules")?.addEventListener("click", () => rulesModal.classList.remove("hidden"));
     root.querySelector("#mp-top-setup")?.addEventListener("click", () => {
       if (confirm("Retourner au lobby Monopoly ? La partie en cours sera réinitialisée.")) {
@@ -2032,25 +2603,22 @@ export function mount(container, ctx) {
       ctx.updateData("", { phase: "ended", winnerId: alive[0] || null });
     });
 
-    root.querySelector("#mp-act-roll")?.addEventListener("click", () => actionRoll(false));
+    root.querySelector("#mp-act-roll")?.addEventListener("click", openInteractive3DRoll);
     root.querySelector("#mp-act-jailpay")?.addEventListener("click", () => actionPayJail(false, false));
     root.querySelector("#mp-act-jailcard")?.addEventListener("click", () => actionPayJail(true, false));
     root.querySelector("#mp-act-buy")?.addEventListener("click", () => actionBuyCurrent(true, false));
     root.querySelector("#mp-act-skipbuy")?.addEventListener("click", () => actionBuyCurrent(false, false));
     root.querySelector("#mp-act-paydebt")?.addEventListener("click", () => actionPayDebt(false));
     root.querySelector("#mp-act-bankrupt")?.addEventListener("click", () => {
-      if (confirm("Déclarer faillite définitivement ? Tous tes biens seront transférés !")) actionBankrupt(false);
+      if (confirm("Déclarer faillite définitivement ?")) actionBankrupt(false);
     });
     root.querySelector("#mp-act-end")?.addEventListener("click", () => actionEndTurn(false));
 
-    const openManage = () => { inspectSqIdx = null; tradeOpen = false; manageOpen = true; renderDynModal(); };
-    root.querySelector("#mp-act-manage")?.addEventListener("click", openManage);
-    root.querySelector("#mp-top-manage")?.addEventListener("click", openManage);
-
+    root.querySelector("#mp-act-manage")?.addEventListener("click", () => {
+      inspectSqIdx = null; tradeOpen = false; manageOpen = true; renderDynModal();
+    });
     root.querySelector("#mp-act-trade")?.addEventListener("click", () => {
-      inspectSqIdx = null;
-      manageOpen = false;
-      tradeOpen = true;
+      inspectSqIdx = null; manageOpen = false; tradeOpen = true;
       tradeDraft = { toId: "", giveProps: [], askProps: [], giveCash: 0, askCash: 0 };
       renderDynModal();
     });
@@ -2059,31 +2627,35 @@ export function mount(container, ctx) {
 
     root.querySelectorAll("[data-inspect]").forEach((el) => {
       el.addEventListener("click", () => {
-        manageOpen = false;
-        tradeOpen = false;
-        inspectSqIdx = Number(el.dataset.inspect);
+        manageOpen = false; tradeOpen = false; inspectSqIdx = Number(el.dataset.inspect);
         renderDynModal();
       });
     });
 
-    if (inspectSqIdx !== null || manageOpen || tradeOpen) {
-      renderDynModal();
-    }
+    if (inspectSqIdx !== null || manageOpen || tradeOpen) renderDynModal();
   }
 
-  // --- ÉCOUTES FIREBASE ---
+  const onFsChange = () => render();
+  document.addEventListener("fullscreenchange", onFsChange);
   const unsubPlayers = ctx.onPlayersChange?.(() => render());
 
   ctx.listenData("", (data) => {
     latestState = data;
     if (!data || !data.phase || data.phase === "setup") {
       publishedMatchId = null;
+      lastMoveAnimId = null;
+      lastTransferBatchId = null;
     }
     render();
   });
 
   activeCleanup = () => {
     clearTimeout(botTimer);
+    clearTimeout(staleThrowTimer);
+    stopHopAnimation();
+    dice3d.destroy();
+    document.removeEventListener("fullscreenchange", onFsChange);
+    if (document.fullscreenElement === shellEl) { try { document.exitFullscreen(); } catch {} }
     if (typeof unsubPlayers === "function") unsubPlayers();
   };
 
