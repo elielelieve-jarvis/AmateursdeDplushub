@@ -207,7 +207,7 @@ const GAMES_CATALOG = [
     title: "Monopoly D+",
     icon: "🎩",
     desc: "Le Monopoly revisité avec vos lieux, vos taxes absurdes, vos gares et vos cartes Chance maison.",
-    ready: false,
+    ready: true,
     scoreMeta: { unit: "victoires", mode: "high" }
   },
   {
