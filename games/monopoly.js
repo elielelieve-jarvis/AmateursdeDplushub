@@ -1,6 +1,6 @@
 // =========================================================
-// MONOPOLY D+ V3 — AMBIANCE PARC D'ÉTÉ, TABLE EN BOIS & PLATEAU CLASSIQUE
-// Dés 3D Pokéball • 1-4 Maisons & 1-3 Hôtels • Sautillement • Billets volants
+// MONOPOLY D+ V4 — TABLE EN CHÊNE DÉTAILLÉE, PARC D'ÉTÉ,
+// JETON « À TON TOUR » VOLANT & SURBRILLANCE CONTRASTÉE
 // =========================================================
 import { createDice3DOverlay, makeRandomDiceThrow } from "./dice3d.js";
 
@@ -130,6 +130,224 @@ const DICE_PIPS = {
   6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]]
 };
 
+// =========================================================
+// TEXTURES PROCÉDURALES HD (BOIS DE CHÊNE & PELOUSE D'ÉTÉ)
+// =========================================================
+let cachedTextures = null;
+
+function getParkTextures() {
+  if (cachedTextures) return cachedTextures;
+
+  // 1. Planches de chêne massif détaillées (veines, nœuds, rainures 3D, clous)
+  const wc = document.createElement("canvas");
+  wc.width = 512;
+  wc.height = 512;
+  const g = wc.getContext("2d");
+
+  const plankCount = 5;
+  const plankH = wc.height / plankCount;
+  const plankTones = [
+    ["#b87c45", "#a36835", "#c48b53"],
+    ["#a96e3a", "#955b2b", "#b67c46"],
+    ["#c0864f", "#aa703a", "#ca935c"],
+    ["#a56b36", "#8f5727", "#b47942"],
+    ["#b57943", "#9d6330", "#c28850"]
+  ];
+
+  // PRNG déterministe pour un bois toujours cohérent et joli
+  let seed = 4219;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  for (let p = 0; p < plankCount; p++) {
+    const y0 = p * plankH;
+    const [cMid, cDark, cLight] = plankTones[p % plankTones.length];
+
+    // Base dégradée de la planche
+    const bg = g.createLinearGradient(0, y0, 0, y0 + plankH);
+    bg.addColorStop(0, cLight);
+    bg.addColorStop(0.12, cMid);
+    bg.addColorStop(0.84, cDark);
+    bg.addColorStop(1, "#6b3e1b");
+    g.fillStyle = bg;
+    g.fillRect(0, y0, wc.width, plankH);
+
+    // Fibres longitudinales ondulées (veinage chêne)
+    const knotX = 80 + rand() * 360;
+    const knotY = y0 + 24 + rand() * (plankH - 48);
+    const knotR = 9 + rand() * 8;
+
+    for (let i = 0; i < 48; i++) {
+      const baseY = y0 + 3 + (i / 48) * (plankH - 6);
+      const amp = 1.4 + rand() * 2.4;
+      const freq = 0.012 + rand() * 0.016;
+      const phase = rand() * Math.PI * 2;
+      g.strokeStyle = i % 3 === 0
+        ? `rgba(68, 36, 14, ${0.12 + rand() * 0.14})`
+        : `rgba(255, 226, 178, ${0.06 + rand() * 0.09})`;
+      g.lineWidth = 0.7 + rand() * 1.3;
+      g.beginPath();
+      for (let x = 0; x <= wc.width; x += 12) {
+        let yy = baseY + Math.sin(x * freq + phase) * amp;
+        const dx = x - knotX;
+        const dy = yy - knotY;
+        const dist = Math.hypot(dx, dy);
+        if (dist < knotR * 3.4) {
+          const push = Math.exp(-(dist * dist) / (knotR * knotR * 4.2)) * knotR * 0.85;
+          yy += (dy >= 0 ? 1 : -1) * push;
+        }
+        yy = Math.max(y0 + 2, Math.min(y0 + plankH - 3, yy));
+        if (x === 0) g.moveTo(x, yy);
+        else g.lineTo(x, yy);
+      }
+      g.stroke();
+    }
+
+    // Nœud de bois organique
+    const kGrad = g.createRadialGradient(knotX, knotY, 1, knotX, knotY, knotR * 1.4);
+    kGrad.addColorStop(0, "rgba(48, 24, 9, 0.78)");
+    kGrad.addColorStop(0.55, "rgba(78, 42, 16, 0.45)");
+    kGrad.addColorStop(1, "rgba(78, 42, 16, 0)");
+    g.fillStyle = kGrad;
+    g.beginPath();
+    g.ellipse(knotX, knotY, knotR * 1.55, knotR * 0.72, (rand() - 0.5) * 0.25, 0, Math.PI * 2);
+    g.fill();
+
+    // Pores & micro-grain du bois
+    for (let s = 0; s < 140; s++) {
+      g.fillStyle = s % 2 === 0 ? "rgba(52, 27, 10, 0.16)" : "rgba(255, 236, 200, 0.09)";
+      g.fillRect(rand() * wc.width, y0 + 3 + rand() * (plankH - 6), 5 + rand() * 12, 1);
+    }
+
+    // Jointure verticale discrète de planche + 2 chevilles/têtes de clous
+    const jointX = Math.floor(((p * 173 + 110) % 410) + 50);
+    g.fillStyle = "rgba(44, 22, 8, 0.52)";
+    g.fillRect(jointX, y0, 2, plankH);
+    g.fillStyle = "rgba(255, 232, 195, 0.16)";
+    g.fillRect(jointX + 2, y0, 1.5, plankH);
+
+    [y0 + 18, y0 + plankH - 18].forEach((ny) => {
+      [jointX - 11, jointX + 12].forEach((nx) => {
+        g.fillStyle = "rgba(40, 20, 8, 0.65)";
+        g.beginPath(); g.arc(nx, ny, 3.2, 0, Math.PI * 2); g.fill();
+        g.fillStyle = "rgba(180, 130, 85, 0.55)";
+        g.beginPath(); g.arc(nx - 0.8, ny - 0.8, 1.4, 0, Math.PI * 2); g.fill();
+      });
+    });
+
+    // Rainure profonde entre 2 planches + chanfrein lumineux
+    g.fillStyle = "rgba(38, 18, 6, 0.78)";
+    g.fillRect(0, y0 + plankH - 3, wc.width, 3);
+    g.fillStyle = "rgba(255, 235, 198, 0.28)";
+    g.fillRect(0, y0, wc.width, 2);
+  }
+
+  // 2. Pelouse de parc d'été texturée (brins d'herbe + quelques pâquerettes)
+  const gc = document.createElement("canvas");
+  gc.width = 256;
+  gc.height = 256;
+  const gg = gc.getContext("2d");
+
+  gg.fillStyle = "#2d6a36";
+  gg.fillRect(0, 0, 256, 256);
+
+  // Taches de lumière douce dans l'herbe
+  for (let i = 0; i < 18; i++) {
+    const x = rand() * 256, y = rand() * 256, r = 18 + rand() * 34;
+    const lg = gg.createRadialGradient(x, y, 2, x, y, r);
+    lg.addColorStop(0, i % 2 === 0 ? "rgba(134, 239, 172, 0.14)" : "rgba(20, 62, 28, 0.18)");
+    lg.addColorStop(1, "rgba(0,0,0,0)");
+    gg.fillStyle = lg;
+    gg.fillRect(0, 0, 256, 256);
+  }
+
+  // Brins d'herbe
+  const grassCols = ["#3b8241", "#4b994c", "#24572c", "#62ad55", "#7ec462"];
+  for (let i = 0; i < 650; i++) {
+    const x = rand() * 256;
+    const y = rand() * 256;
+    const h = 5 + rand() * 9;
+    const lean = (rand() - 0.5) * 5;
+    gg.strokeStyle = grassCols[Math.floor(rand() * grassCols.length)];
+    gg.lineWidth = 1 + rand() * 0.9;
+    gg.beginPath();
+    gg.moveTo(x, y);
+    gg.quadraticCurveTo(x + lean * 0.5, y - h * 0.6, x + lean, y - h);
+    gg.stroke();
+  }
+
+  // Petites pâquerettes d'été
+  for (let f = 0; f < 5; f++) {
+    const fx = 16 + rand() * 224, fy = 16 + rand() * 224;
+    gg.fillStyle = "rgba(255, 255, 245, 0.85)";
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2;
+      gg.beginPath(); gg.arc(fx + Math.cos(a) * 2.5, fy + Math.sin(a) * 2.5, 1.7, 0, Math.PI * 2); gg.fill();
+    }
+    gg.fillStyle = "#facc15";
+    gg.beginPath(); gg.arc(fx, fy, 1.5, 0, Math.PI * 2); gg.fill();
+  }
+
+  cachedTextures = {
+    wood: wc.toDataURL("image/png"),
+    grass: gc.toDataURL("image/png")
+  };
+  return cachedTextures;
+}
+
+// =========================================================
+// COULEUR DE SURBRILLANCE GARANTIE DIFFÉRENTE DE CELLE DU JOUEUR
+// =========================================================
+function hexToHue(hex) {
+  const clean = String(hex || "").replace("#", "");
+  if (clean.length !== 6) return 210;
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const d = max - min;
+  if (d < 0.05) return -1; // gris/blanc/noir
+  let h = 0;
+  if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+  else if (max === g) h = ((b - r) / d + 2) * 60;
+  else h = ((r - g) / d + 4) * 60;
+  return h;
+}
+
+function getContrastHighlight(playerHex) {
+  const h = hexToHue(playerHex);
+  // Joueur jaune / orange / marron -> Surbrillance Émeraude-Turquoise éclatante
+  if (h >= 22 && h <= 85) {
+    return {
+      border: "#059669",
+      glow: "rgba(16, 185, 129, 0.62)",
+      bg: "linear-gradient(155deg, #ecfdf5 0%, #a7f3d0 100%)",
+      badgeBg: "linear-gradient(135deg, #059669, #0d9488)",
+      badgeText: "#ffffff"
+    };
+  }
+  // Joueur rouge / rose / magenta -> Surbrillance Cyan-Lagon lumineuse
+  if (h >= 305 || (h >= 0 && h < 22)) {
+    return {
+      border: "#0284c7",
+      glow: "rgba(14, 165, 233, 0.62)",
+      bg: "linear-gradient(155deg, #f0f9ff 0%, #bae6fd 100%)",
+      badgeBg: "linear-gradient(135deg, #0284c7, #2563eb)",
+      badgeText: "#ffffff"
+    };
+  }
+  // Joueur vert / cyan / bleu / violet / neutre -> Surbrillance Or Solaire éclatante
+  return {
+    border: "#d97706",
+    glow: "rgba(245, 158, 11, 0.68)",
+    bg: "linear-gradient(155deg, #fffbeb 0%, #fde68a 100%)",
+    badgeBg: "linear-gradient(135deg, #f59e0b, #ea580c)",
+    badgeText: "#ffffff"
+  };
+}
+
 function fmtEur(n) {
   return `${Math.round(n || 0).toLocaleString("fr-FR")} €`;
 }
@@ -212,6 +430,10 @@ function createMonoAudio() {
   };
   return {
     hop: (stepIdx = 0) => beep(280 + (stepIdx % 6) * 28, 390 + (stepIdx % 6) * 28, 0.065, "sine", 0.12),
+    turnPass: () => {
+      beep(360, 520, 0.14, "sine", 0.1, 0);
+      beep(660, 880, 0.14, "triangle", 0.13, 0.42);
+    },
     buy: () => { beep(523, 659, 0.1, "triangle", 0.16, 0); beep(784, 1046, 0.15, "triangle", 0.16, 0.08); },
     cash: () => { beep(880, 1175, 0.09, "sine", 0.15, 0); beep(1175, 1318, 0.12, "sine", 0.15, 0.08); },
     heist: () => {
@@ -233,6 +455,7 @@ export function mount(container, ctx) {
   const serverNow = () => (typeof ctx.now === "function" ? ctx.now() : Date.now());
   const fx = createMonoAudio();
   const dice3d = createDice3DOverlay();
+  const textures = getParkTextures();
 
   let latestState = null;
   let publishedMatchId = null;
@@ -250,6 +473,7 @@ export function mount(container, ctx) {
 
   let lastMoveAnimId = null;
   let lastTransferBatchId = null;
+  let lastRenderedTurnPid = null;
   let visualPosOverrides = {};
   let hopAnimRunning = false;
   let hopTimer = null;
@@ -270,86 +494,78 @@ export function mount(container, ctx) {
   container.innerHTML = `
     <style>
       /* =========================================================
-         THÈME FORÊT D'ÉTÉ ENSOLEILLÉE + TABLE EN BOIS + PLATEAU CLASSIQUE
+         THÈME PARC FORESTIER D'ÉTÉ + TABLE EN CHÊNE MASSIF DÉTAILLÉE
          ========================================================= */
       .mp-shell {
         position: relative; width: 100%; display: flex; flex-direction: column; gap: 10px;
-        border-radius: 18px; overflow: hidden;
-        padding: 16px;
-        /* Pelouse & sous-bois lumineux en plein été avec percées de soleil doré */
-        background:
-          radial-gradient(ellipse at 12% 8%, rgba(254, 240, 138, 0.42) 0%, transparent 42%),
-          radial-gradient(ellipse at 88% 12%, rgba(190, 242, 100, 0.34) 0%, transparent 40%),
-          radial-gradient(circle at 22% 85%, rgba(22, 101, 52, 0.52) 0%, transparent 45%),
-          radial-gradient(circle at 82% 88%, rgba(21, 128, 61, 0.48) 0%, transparent 48%),
-          linear-gradient(155deg, #2e6f3e 0%, #3d8b46 42%, #2b6735 100%);
-        border: 2px solid #855228;
-        box-shadow: inset 0 0 60px rgba(15, 48, 22, 0.45), 0 14px 36px rgba(0, 0, 0, 0.45);
+        border-radius: 20px; overflow: hidden;
+        padding: 18px;
+        background-image:
+          radial-gradient(ellipse at 16% 8%, rgba(254, 249, 195, 0.42) 0%, transparent 44%),
+          radial-gradient(ellipse at 86% 14%, rgba(217, 249, 157, 0.28) 0%, transparent 42%),
+          linear-gradient(125deg, rgba(254, 243, 199, 0.16) 0%, transparent 32%, rgba(254, 243, 199, 0.12) 48%, transparent 66%),
+          radial-gradient(circle at 50% 50%, transparent 52%, rgba(11, 39, 18, 0.52) 100%),
+          var(--grass-tex);
+        background-size: auto, auto, auto, auto, 256px 256px;
+        border: 3px solid #593315;
+        box-shadow: inset 0 0 65px rgba(10, 38, 16, 0.55), 0 16px 42px rgba(0, 0, 0, 0.48);
         color: #1f2937;
       }
-      /* Feuillage d'été décoratif dans les coins */
-      .mp-shell::before, .mp-shell::after {
-        content: ""; position: absolute; pointer-events: none; z-index: 0;
-        width: 240px; height: 240px; border-radius: 50%;
-        filter: blur(18px);
+
+      /* Branches & feuillage d'été décoratifs dans les 4 coins du parc */
+      .mp-foliage {
+        position: absolute; pointer-events: none; z-index: 0; opacity: 0.92;
+        filter: drop-shadow(0 8px 12px rgba(7, 30, 12, 0.45));
       }
-      .mp-shell::before {
-        top: -70px; left: -55px;
-        background: radial-gradient(circle, rgba(254, 249, 195, 0.48), rgba(74, 222, 128, 0.14) 60%, transparent 75%);
-      }
-      .mp-shell::after {
-        bottom: -85px; right: -60px;
-        background: radial-gradient(circle, rgba(20, 83, 45, 0.55), transparent 72%);
-      }
+      .mp-foliage.tl { top: -8px; left: -8px; width: 175px; height: 150px; }
+      .mp-foliage.tr { top: -8px; right: -8px; width: 175px; height: 150px; transform: scaleX(-1); }
+      .mp-foliage.bl { bottom: -10px; left: -10px; width: 165px; height: 140px; transform: scaleY(-1); }
+      .mp-foliage.br { bottom: -10px; right: -10px; width: 165px; height: 140px; transform: scale(-1, -1); }
 
       .mp-shell:fullscreen {
-        border-radius: 0; border: 0; padding: 12px 16px; height: 100vh; overflow-y: auto;
+        border-radius: 0; border: 0; padding: 14px 18px; height: 100vh; overflow-y: auto;
       }
-      .mp-shell:fullscreen .mp-board-wrap {
-        max-width: min(70vh, 62vw);
-      }
-      .mp-shell:fullscreen .mp-table-grid.no-sides .mp-board-wrap {
-        max-width: min(72vh, 88vw);
-      }
+      .mp-shell:fullscreen .mp-board-wrap { max-width: min(70vh, 62vw); }
+      .mp-shell:fullscreen .mp-table-grid.no-sides .mp-board-wrap { max-width: min(72vh, 88vw); }
 
       #mp-root { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 10px; width: 100%; }
       .mp-row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
       .mp-topbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 
-      /* TABLE DE PIQUE-NIQUE EN BOIS DE CHÊNE CHAUD */
+      /* === TABLE DE PIQUE-NIQUE EN CHÊNE MASSIF (TEXTURE HD + RAYONS DE SOLEIL) === */
       .mp-wood-table {
         position: relative;
-        display: flex; flex-direction: column; gap: 11px;
-        padding: 14px 16px; border-radius: 16px;
-        background:
-          repeating-linear-gradient(
-            180deg,
-            rgba(74, 41, 18, 0.24) 0px,
-            rgba(74, 41, 18, 0.24) 2px,
-            rgba(255, 241, 214, 0.08) 2px,
-            rgba(255, 241, 214, 0.04) 36px,
-            rgba(92, 52, 24, 0.14) 74px,
-            rgba(62, 34, 14, 0.26) 76px
-          ),
-          linear-gradient(135deg, #c38c56 0%, #b17843 38%, #c7925b 72%, #a66c38 100%);
-        border: 3px solid #6b3f1d;
+        display: flex; flex-direction: column; gap: 12px;
+        padding: 16px 18px 20px; border-radius: 18px;
+        background-image:
+          /* Rayons de soleil filtrés par les feuilles sur le bois */
+          radial-gradient(ellipse at 18% 12%, rgba(255, 248, 214, 0.28) 0%, transparent 40%),
+          radial-gradient(ellipse at 82% 22%, rgba(255, 244, 198, 0.22) 0%, transparent 36%),
+          radial-gradient(ellipse at 74% 88%, rgba(42, 20, 6, 0.34) 0%, transparent 45%),
+          linear-gradient(180deg, rgba(255, 244, 214, 0.12) 0%, rgba(0, 0, 0, 0) 14%, rgba(0, 0, 0, 0) 86%, rgba(40, 18, 5, 0.32) 100%),
+          var(--wood-tex);
+        background-size: auto, auto, auto, auto, 512px 512px;
+        border: 6px solid #5c3314;
+        outline: 2px solid #d4a36a;
+        outline-offset: -5px;
         box-shadow:
-          inset 0 2px 0 rgba(255, 244, 214, 0.45),
-          inset 0 -4px 10px rgba(59, 32, 12, 0.45),
-          0 16px 38px rgba(10, 32, 16, 0.58);
+          inset 0 2px 3px rgba(255, 244, 214, 0.45),
+          inset 0 -8px 18px rgba(45, 20, 6, 0.55),
+          0 18px 44px rgba(8, 28, 13, 0.65),
+          0 6px 0 #3f210b;
       }
 
       /* BARRE DU HAUT EN BOIS GRAVÉ */
       .mp-wood-header {
         display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
-        padding: 8px 13px; border-radius: 11px;
-        background: linear-gradient(180deg, rgba(68, 39, 18, 0.92), rgba(48, 27, 12, 0.94));
+        padding: 8px 14px; border-radius: 11px;
+        background: linear-gradient(180deg, rgba(64, 35, 14, 0.94), rgba(42, 22, 8, 0.96));
         border: 1.5px solid #d4a36a;
         color: #fef3c7;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 236, 198, 0.25);
       }
 
-      /* BOUTONS ADAPTÉS AU THÈME BOIS & PARCHEMIN (100% LISIBLES) */
+      /* BOUTONS THÈME BOIS & PARCHEMIN */
       .mp-btn {
         padding: 6px 12px; border-radius: 9px; font-size: 0.78rem; font-weight: 800; cursor: pointer;
         background: #fef9ee; border: 1.5px solid #9c6f44; color: #3d2410;
@@ -368,14 +584,7 @@ export function mount(container, ctx) {
         border-color: #14532d; color: #ffffff;
         box-shadow: 0 3px 0 #14532d;
       }
-      .mp-btn.gold {
-        background: linear-gradient(180deg, #f59e0b, #d97706);
-        border-color: #92400e; color: #ffffff;
-        box-shadow: 0 3px 0 #92400e;
-      }
-      .mp-btn.danger {
-        background: #fee2e2; border-color: #dc2626; color: #991b1b;
-      }
+      .mp-btn.danger { background: #fee2e2; border-color: #dc2626; color: #991b1b; }
       .mp-btn.dark-wood {
         background: rgba(254, 243, 199, 0.14); border-color: rgba(254, 243, 199, 0.45); color: #fef3c7;
         box-shadow: none;
@@ -393,9 +602,9 @@ export function mount(container, ctx) {
 
       /* LOBBY PIONS SUR PARCHEMIN */
       .mp-parchment {
-        background: #fbf6e9; border: 2px solid #a87e4f; border-radius: 13px;
+        background: #fbf6e9; border: 2px solid #8c5d33; border-radius: 13px;
         padding: 13px; display: flex; flex-direction: column; gap: 11px;
-        color: #1f2937; box-shadow: 0 5px 16px rgba(45, 25, 10, 0.25);
+        color: #1f2937; box-shadow: 0 6px 18px rgba(45, 25, 10, 0.3);
       }
       .mp-token-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); gap: 8px; }
       .mp-token-btn {
@@ -419,8 +628,8 @@ export function mount(container, ctx) {
       .mp-order-bar {
         display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
         padding: 6px 11px; border-radius: 11px;
-        background: rgba(251, 246, 233, 0.92); border: 1.5px solid #9c6f44;
-        box-shadow: 0 3px 10px rgba(45, 25, 10, 0.22);
+        background: rgba(251, 246, 233, 0.94); border: 1.5px solid #8c5d33;
+        box-shadow: 0 4px 12px rgba(45, 25, 10, 0.28);
       }
       .mp-order-pill {
         display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 99px;
@@ -428,9 +637,9 @@ export function mount(container, ctx) {
         font-size: 0.76rem; font-weight: 800; color: #374151; transition: 0.16s;
       }
       .mp-order-pill.cur {
-        border-color: #d97706; background: #fef3c7; color: #111827;
-        box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45), 0 3px 10px rgba(180, 83, 9, 0.28);
-        transform: scale(1.06);
+        border-color: var(--hl-b, #d97706); background: var(--hl-bg, #fef3c7); color: #111827;
+        box-shadow: 0 0 0 2px var(--hl-g, rgba(245, 158, 11, 0.5)), 0 3px 10px rgba(0, 0, 0, 0.22);
+        transform: scale(1.07);
       }
       .mp-order-pill.dead { opacity: 0.4; text-decoration: line-through; }
       .mp-order-arrow { color: #8b5a2b; font-size: 0.78rem; font-weight: 900; }
@@ -438,20 +647,21 @@ export function mount(container, ctx) {
       /* === TABLE DE JEU : JOUEURS TOUT AUTOUR DU PLATEAU === */
       .mp-table-grid {
         display: grid;
-        grid-template-columns: minmax(195px, 240px) minmax(420px, 660px) minmax(195px, 240px);
+        grid-template-columns: minmax(195px, 242px) minmax(420px, 660px) minmax(195px, 242px);
         grid-template-rows: auto auto auto;
-        gap: 11px;
+        gap: 13px;
         justify-content: center;
         align-items: center;
+        padding-top: 8px;
       }
       .mp-table-grid.no-sides { grid-template-columns: minmax(0, 680px); }
       .mp-seat-top {
         grid-row: 1; grid-column: 1 / -1;
-        display: flex; justify-content: center; align-items: stretch; gap: 10px; flex-wrap: wrap;
+        display: flex; justify-content: center; align-items: stretch; gap: 12px; flex-wrap: wrap;
       }
       .mp-seat-left {
         grid-row: 2; grid-column: 1;
-        display: flex; flex-direction: column; justify-content: center; gap: 10px;
+        display: flex; flex-direction: column; justify-content: center; gap: 14px;
       }
       .mp-board-cell {
         grid-row: 2; grid-column: 2;
@@ -460,14 +670,14 @@ export function mount(container, ctx) {
       .mp-table-grid.no-sides .mp-board-cell { grid-column: 1; }
       .mp-seat-right {
         grid-row: 2; grid-column: 3;
-        display: flex; flex-direction: column; justify-content: center; gap: 10px;
+        display: flex; flex-direction: column; justify-content: center; gap: 14px;
       }
       .mp-seat-bottom {
         grid-row: 3; grid-column: 1 / -1;
-        display: flex; justify-content: center; align-items: stretch; gap: 10px; flex-wrap: wrap;
+        display: flex; justify-content: center; align-items: stretch; gap: 12px; flex-wrap: wrap;
       }
       .mp-seat-top .mp-pcard, .mp-seat-bottom .mp-pcard {
-        flex: 0 1 320px; max-width: 350px; width: 100%;
+        flex: 0 1 325px; max-width: 355px; width: 100%;
       }
 
       @media (max-width: 980px) {
@@ -480,7 +690,7 @@ export function mount(container, ctx) {
       }
 
       /* =========================================================
-         VRAI PLATEAU MONOPOLY CLASSIQUE VERT MENTHE & CRÈME
+         PLATEAU MONOPOLY CLASSIQUE VERT MENTHE & CRÈME
          ========================================================= */
       .mp-board-wrap {
         position: relative;
@@ -490,12 +700,12 @@ export function mount(container, ctx) {
         grid-template-rows: 1.38fr repeat(9, 1fr) 1.38fr;
         background: #1f2937;
         border: 7px solid #1b4332;
-        outline: 2px solid #d4a36a;
+        outline: 2px solid #e5c28d;
         border-radius: 10px;
         overflow: hidden;
         box-shadow:
-          0 16px 38px rgba(34, 19, 7, 0.55),
-          0 4px 10px rgba(0, 0, 0, 0.32);
+          0 20px 44px rgba(24, 12, 4, 0.62),
+          0 6px 14px rgba(0, 0, 0, 0.36);
         user-select: none;
       }
       .mp-board-wrap.shake { animation: mpShake 0.45s ease; }
@@ -507,7 +717,6 @@ export function mount(container, ctx) {
         80% { transform: translate(4px, 3px); }
       }
 
-      /* CASES CLASSIQUES PAPIER MENTHE PÂLE + BORDURE ENCRE NOIRE */
       .mp-sq {
         position: relative;
         background: #e9f3e7;
@@ -528,7 +737,7 @@ export function mount(container, ctx) {
 
       .mp-sq.mortgaged { filter: grayscale(0.8); opacity: 0.72; background: #d6d3d1; }
       .mp-sq.active-pos {
-        box-shadow: inset 0 0 0 3px #d97706, inset 0 0 14px rgba(245, 158, 11, 0.38);
+        box-shadow: inset 0 0 0 3px var(--active-hl, #d97706), inset 0 0 14px rgba(245, 158, 11, 0.35);
         z-index: 4;
       }
 
@@ -543,9 +752,7 @@ export function mount(container, ctx) {
         line-height: 1.05; padding: 0 2px; word-break: break-word;
         font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
       }
-      .mp-sq-price {
-        font-size: clamp(0.4rem, 0.68vw, 0.58rem); font-weight: 800; color: #374151;
-      }
+      .mp-sq-price { font-size: clamp(0.4rem, 0.68vw, 0.58rem); font-weight: 800; color: #374151; }
       .mp-owner-dot {
         position: absolute; bottom: 2px; right: 2px;
         width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #ffffff;
@@ -564,18 +771,16 @@ export function mount(container, ctx) {
         transition: transform 0.14s ease;
       }
       .mp-board-tok.cur {
-        border-color: #d97706;
-        background: radial-gradient(circle, #fef08a, #ffffff);
-        box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.75), 0 0 14px rgba(217, 119, 6, 0.85);
+        border-color: var(--hl-b, #d97706);
+        background: var(--hl-bg, radial-gradient(circle, #fef08a, #ffffff));
+        box-shadow: 0 0 0 2.5px var(--hl-b, #d97706), 0 0 16px var(--hl-g, rgba(217, 119, 6, 0.85));
         animation: mpCurToken 0.72s ease-in-out infinite alternate;
         z-index: 6;
       }
-      .mp-board-tok.hopping {
-        animation: mpHop 0.18s cubic-bezier(0.22, 1, 0.36, 1) !important;
-      }
+      .mp-board-tok.hopping { animation: mpHop 0.18s cubic-bezier(0.22, 1, 0.36, 1) !important; }
       @keyframes mpCurToken {
         from { transform: translateY(0) scale(1.12); }
-        to   { transform: translateY(-4px) scale(1.24); }
+        to   { transform: translateY(-4px) scale(1.25); }
       }
       @keyframes mpHop {
         0%   { transform: translateY(0) scale(1.1); }
@@ -583,23 +788,20 @@ export function mount(container, ctx) {
         100% { transform: translateY(0) scale(1.15); }
       }
 
-      /* CENTRE DU PLATEAU CLASSIQUE VERT MENTHE + FILIGRANE ROUGE MONOPOLY */
+      /* CENTRE DU PLATEAU CLASSIQUE */
       .mp-center {
         grid-row: 2 / 11; grid-column: 2 / 11;
-        background:
-          radial-gradient(circle at 50% 45%, #d9eedb 0%, #c6e3c8 72%, #b7d9b9 100%);
+        background: radial-gradient(circle at 50% 45%, #d9eedb 0%, #c6e3c8 72%, #b7d9b9 100%);
         padding: clamp(7px, 1.25vw, 14px);
         display: flex; flex-direction: column; justify-content: space-between; align-items: center;
         gap: 6px; overflow-y: auto; position: relative;
       }
       .mp-vintage-logo {
-        display: inline-block;
-        padding: 3px 14px; border-radius: 6px;
+        display: inline-block; padding: 3px 14px; border-radius: 6px;
         background: #dc2626; border: 2px solid #ffffff;
         box-shadow: 0 0 0 2px #991b1b, 0 4px 10px rgba(0, 0, 0, 0.22);
         color: #ffffff; font-weight: 900; font-size: clamp(0.76rem, 1.45vw, 1.05rem);
-        letter-spacing: 2px; text-transform: uppercase;
-        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+        letter-spacing: 2px; text-transform: uppercase; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
       }
 
       .mp-center-top {
@@ -613,8 +815,7 @@ export function mount(container, ctx) {
       }
       .mp-pot-box {
         display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 99px;
-        background: linear-gradient(135deg, #fef3c7, #fde68a);
-        border: 2px solid #b45309;
+        background: linear-gradient(135deg, #fef3c7, #fde68a); border: 2px solid #b45309;
         box-shadow: 0 2px 8px rgba(180, 83, 9, 0.24);
       }
       .mp-pot-val { font-size: clamp(0.88rem, 1.75vw, 1.18rem); font-weight: 900; color: #92400e; font-family: ui-monospace, monospace; }
@@ -646,9 +847,7 @@ export function mount(container, ctx) {
         padding: 1px 8px; border-radius: 7px; background: #14532d; color: #fef08a;
       }
 
-      .mp-mini-dice-row {
-        display: flex; align-items: center; justify-content: center; gap: 8px;
-      }
+      .mp-mini-dice-row { display: flex; align-items: center; justify-content: center; gap: 8px; }
       .mp-mini-die {
         width: clamp(32px, 4.3vw, 44px); height: clamp(32px, 4.3vw, 44px);
         filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.25));
@@ -675,41 +874,111 @@ export function mount(container, ctx) {
         display: flex; flex-direction: column; gap: 2px;
       }
 
-      /* CARTES JOUEURS PAPIER CRÈME POSÉES SUR LA TABLE EN BOIS */
+      /* =========================================================
+         CARTES JOUEURS + SURBRILLANCE TOTALE CONTRASTÉE + JETON DE TOUR
+         ========================================================= */
       .mp-pcard {
         position: relative;
-        background: #fdf9ef; border: 2px solid #9c6f44;
-        border-top: 5px solid var(--pc); border-radius: 12px; padding: 9px 10px;
-        display: flex; flex-direction: column; gap: 6px; transition: 0.16s;
+        background: #fdf9ef; border: 2px solid #8c5d33;
+        border-top: 5px solid var(--pc); border-radius: 13px; padding: 10px 10px 9px;
+        display: flex; flex-direction: column; gap: 6px;
+        transition: transform 0.22s ease, box-shadow 0.22s ease, opacity 0.22s ease, border-color 0.22s ease;
         color: #1f2937;
-        box-shadow: 0 6px 16px rgba(45, 24, 9, 0.34);
+        box-shadow: 0 6px 16px rgba(34, 17, 5, 0.36);
+        opacity: 0.86;
       }
       .mp-pcard.cur {
-        border-color: #d97706;
-        background: linear-gradient(160deg, #fffbeb 0%, #fef9c3 100%);
-        box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.55), 0 8px 22px rgba(120, 53, 15, 0.42);
+        opacity: 1;
+        background: var(--hl-bg);
+        border: 3px solid var(--hl-b);
+        border-top: 6px solid var(--pc);
+        transform: translateY(-3px) scale(1.03);
+        box-shadow:
+          0 0 0 4px var(--hl-g),
+          0 0 32px var(--hl-g),
+          0 14px 28px rgba(24, 12, 4, 0.5);
+        animation: mpActiveCardPulse 1.4s ease-in-out infinite alternate;
+        z-index: 8;
       }
-      .mp-pcard.bankrupt { opacity: 0.48; filter: grayscale(0.85); }
+      @keyframes mpActiveCardPulse {
+        from { box-shadow: 0 0 0 3px var(--hl-g), 0 0 22px var(--hl-g), 0 12px 24px rgba(24,12,4,0.45); }
+        to   { box-shadow: 0 0 0 6px var(--hl-g), 0 0 38px var(--hl-g), 0 16px 32px rgba(24,12,4,0.55); }
+      }
+      .mp-pcard.bankrupt { opacity: 0.42; filter: grayscale(0.85); }
       .mp-pcard.cash-flash-gain { animation: mpGainFlash 0.65s ease; }
       .mp-pcard.cash-flash-loss { animation: mpLossFlash 0.65s ease; }
-      @keyframes mpGainFlash { 0%,100% {} 35% { box-shadow: 0 0 26px rgba(22, 163, 74, 0.85); border-color: #16a34a; } }
-      @keyframes mpLossFlash { 0%,100% {} 35% { box-shadow: 0 0 26px rgba(220, 38, 38, 0.85); border-color: #dc2626; } }
+      @keyframes mpGainFlash { 0%,100% {} 35% { box-shadow: 0 0 28px rgba(22, 163, 74, 0.9); border-color: #16a34a; } }
+      @keyframes mpLossFlash { 0%,100% {} 35% { box-shadow: 0 0 28px rgba(220, 38, 38, 0.9); border-color: #dc2626; } }
+
+      /* Emplacement du jeton « À TON TOUR » posé en haut de la carte */
+      .mp-turn-slot {
+        position: absolute; top: -15px; right: 10px;
+        height: 26px; display: flex; align-items: center; justify-content: center;
+        pointer-events: none; z-index: 10;
+      }
+      .mp-turn-medallion {
+        display: inline-flex; align-items: center; gap: 5px;
+        padding: 3px 11px; border-radius: 99px;
+        background: var(--hl-badge-bg, linear-gradient(135deg, #f59e0b, #ea580c));
+        color: var(--hl-badge-txt, #ffffff);
+        border: 2px solid #ffffff;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42), 0 0 14px var(--hl-g, rgba(245, 158, 11, 0.7));
+        font-size: 0.68rem; font-weight: 900; letter-spacing: 0.5px; white-space: nowrap;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+      }
+      .mp-turn-medallion.landed {
+        animation: mpTokenLand 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      @keyframes mpTokenLand {
+        0%   { transform: scale(1.65) rotate(-12deg); }
+        60%  { transform: scale(0.92) rotate(4deg); }
+        100% { transform: scale(1) rotate(0deg); }
+      }
+
+      /* Jeton volant pendant le passage d'un joueur au suivant */
+      .mp-fly-turn-token {
+        position: absolute; pointer-events: none; z-index: 1200;
+        display: inline-flex; align-items: center; gap: 5px;
+        padding: 5px 14px; border-radius: 99px;
+        background: var(--hl-badge-bg, linear-gradient(135deg, #f59e0b, #ea580c));
+        color: #ffffff;
+        border: 2.5px solid #ffffff;
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55), 0 0 24px var(--hl-g, rgba(245, 158, 11, 0.85));
+        font-size: 0.78rem; font-weight: 900; letter-spacing: 0.6px; white-space: nowrap;
+        will-change: transform, opacity;
+      }
+      .mp-spark {
+        position: absolute; pointer-events: none; z-index: 1190;
+        width: 8px; height: 8px; border-radius: 50%;
+        background: #fef08a; box-shadow: 0 0 10px #facc15;
+        animation: mpSparkFade 0.48s ease-out forwards;
+      }
+      @keyframes mpSparkFade {
+        0%   { opacity: 0.95; transform: translate(-50%, -50%) scale(1.1); }
+        100% { opacity: 0; transform: translate(-50%, -50%) scale(0.1); }
+      }
+      .mp-land-ring {
+        position: absolute; pointer-events: none; z-index: 1185;
+        width: 30px; height: 30px; border-radius: 50%;
+        border: 3px solid var(--rc, #facc15);
+        animation: mpRingBoom 0.52s ease-out forwards;
+      }
+      @keyframes mpRingBoom {
+        0%   { opacity: 0.95; transform: translate(-50%, -50%) scale(0.4); }
+        100% { opacity: 0; transform: translate(-50%, -50%) scale(3.4); }
+      }
 
       .mp-pcard-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
       .mp-pcard-cash {
-        font-family: ui-monospace, monospace; font-size: 1.02rem; font-weight: 900; color: #15803d;
+        font-family: ui-monospace, monospace; font-size: 1.04rem; font-weight: 900; color: #15803d;
       }
       .mp-pcard-cash.low { color: #dc2626; }
-      .mp-turn-tag {
-        font-size: 0.62rem; font-weight: 900; padding: 1px 6px; border-radius: 99px;
-        background: #d97706; color: #ffffff; letter-spacing: 0.4px;
-      }
       .mp-seat-num {
         font-size: 0.65rem; font-weight: 900; padding: 1px 5px; border-radius: 5px;
-        background: #ece2cf; color: #5c3a1d;
+        background: rgba(120, 72, 30, 0.14); color: #5c3a1d;
       }
       .mp-hand-meta {
-        display: flex; gap: 5px; flex-wrap: wrap; align-items: center; font-size: 0.7rem; color: #4b5563; font-weight: 800;
+        display: flex; gap: 5px; flex-wrap: wrap; align-items: center; font-size: 0.7rem; color: #374151; font-weight: 800;
       }
       .mp-mini-cards { display: flex; flex-wrap: wrap; gap: 3px; }
       .mp-prop-pill {
@@ -722,7 +991,7 @@ export function mount(container, ctx) {
       .mp-prop-pill:hover { border-color: #111827; transform: translateY(-1px); }
       .mp-prop-pill.mort { opacity: 0.5; text-decoration: line-through; background: #e5e7eb; }
 
-      /* === COUCHE FX BILLETS VOLANTS & POPUPS +/-€ === */
+      /* === COUCHE FX BILLETS VOLANTS & JETON DE TOUR === */
       #mp-fx-layer {
         position: fixed; inset: 0; pointer-events: none; z-index: 1150; overflow: hidden;
       }
@@ -754,7 +1023,7 @@ export function mount(container, ctx) {
         100% { opacity: 0; transform: translate(-50%, -44px) scale(0.98); }
       }
 
-      /* MODALES PARCHEMIN CLASSIQUE (DANS .mp-shell POUR LE PLEIN ÉCRAN) */
+      /* MODALES PARCHEMIN */
       .mp-modal-bg {
         position: fixed; inset: 0; z-index: 1250;
         background: rgba(15, 36, 20, 0.72); backdrop-filter: blur(5px);
@@ -792,6 +1061,23 @@ export function mount(container, ctx) {
     </style>
 
     <div id="mp-shell" class="mp-shell">
+      <!-- Branches d'arbres d'été dans les 4 coins du parc -->
+      ${["tl", "tr", "bl", "br"].map((pos) => `
+        <svg class="mp-foliage ${pos}" viewBox="0 0 180 150" fill="none">
+          <path d="M-10,12 Q45,26 115,10" stroke="#4a2c14" stroke-width="5" stroke-linecap="round"/>
+          <path d="M12,18 Q50,55 78,96" stroke="#4a2c14" stroke-width="3.5" stroke-linecap="round"/>
+          <ellipse cx="44" cy="24" rx="28" ry="15" transform="rotate(-18 44 24)" fill="#166534"/>
+          <ellipse cx="86" cy="18" rx="30" ry="14" transform="rotate(10 86 18)" fill="#15803d"/>
+          <ellipse cx="128" cy="14" rx="24" ry="12" transform="rotate(-12 128 14)" fill="#22c55e" fill-opacity="0.88"/>
+          <ellipse cx="32" cy="54" rx="26" ry="14" transform="rotate(28 32 54)" fill="#15803d"/>
+          <ellipse cx="64" cy="64" rx="24" ry="13" transform="rotate(42 64 64)" fill="#16a34a"/>
+          <ellipse cx="82" cy="96" rx="21" ry="11" transform="rotate(55 82 96)" fill="#4ade80" fill-opacity="0.82"/>
+          <ellipse cx="18" cy="86" rx="22" ry="12" transform="rotate(-24 18 86)" fill="#14532d"/>
+          <circle cx="96" cy="14" r="5" fill="#fef08a" fill-opacity="0.45"/>
+          <circle cx="52" cy="48" r="4" fill="#fef08a" fill-opacity="0.38"/>
+        </svg>
+      `).join("")}
+
       <div id="mp-root"></div>
       <div id="mp-fx-layer"></div>
 
@@ -833,6 +1119,9 @@ export function mount(container, ctx) {
   `;
 
   const shellEl = container.querySelector("#mp-shell");
+  shellEl.style.setProperty("--wood-tex", `url("${textures.wood}")`);
+  shellEl.style.setProperty("--grass-tex", `url("${textures.grass}")`);
+
   const root = container.querySelector("#mp-root");
   const fxLayer = container.querySelector("#mp-fx-layer");
   const rulesModal = container.querySelector("#mp-rules-modal");
@@ -856,17 +1145,12 @@ export function mount(container, ctx) {
   }
 
   // =========================================================
-  // ANIMATIONS DE BILLETS VOLANTS ENTRE BANQUE / CAGNOTTE / JOUEURS
+  // COORDONNÉES & ANIMATIONS (JETON DE TOUR + BILLETS VOLANTS)
   // =========================================================
-  function getAnchorRect(anchorKey) {
-    let el = null;
-    if (anchorKey === "bank") el = root.querySelector("#mp-bank-anchor");
-    else if (anchorKey === "pot") el = root.querySelector("#mp-pot-anchor");
-    else if (anchorKey) el = root.querySelector(`[data-seat-id="${anchorKey}"]`);
-    if (!el) el = root.querySelector("#mp-board-wrap");
+  function rectToFxCenter(el) {
     if (!el) return null;
-
     const r = el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) return null;
     const isFs = document.fullscreenElement === shellEl;
     const base = isFs ? shellEl.getBoundingClientRect() : { left: 0, top: 0 };
     return {
@@ -874,6 +1158,87 @@ export function mount(container, ctx) {
       cy: r.top - base.top + r.height / 2,
       el
     };
+  }
+
+  function getTurnSlotPoint(pid) {
+    if (!pid) return null;
+    const slotEl = root.querySelector(`[data-turn-slot="${pid}"]`) || root.querySelector(`[data-seat-id="${pid}"]`);
+    return rectToFxCenter(slotEl);
+  }
+
+  function animateTurnTokenPass(fromPt, toPid, hl) {
+    const toPt = getTurnSlotPoint(toPid);
+    if (!fromPt || !toPt) return;
+
+    const destMedallion = root.querySelector(`[data-turn-slot="${toPid}"] .mp-turn-medallion`);
+    if (destMedallion) destMedallion.style.visibility = "hidden";
+
+    const flyer = document.createElement("div");
+    flyer.className = "mp-fly-turn-token";
+    flyer.style.setProperty("--hl-badge-bg", hl.badgeBg);
+    flyer.style.setProperty("--hl-g", hl.glow);
+    flyer.textContent = "🎯 À TON TOUR";
+    fxLayer.appendChild(flyer);
+
+    fx.turnPass();
+
+    const startT = performance.now();
+    const dur = 640;
+    const midX = (fromPt.cx + toPt.cx) / 2;
+    const midY = Math.min(fromPt.cy, toPt.cy) - 85;
+    let lastSparkT = 0;
+
+    const step = (now) => {
+      const u = Math.min(1, (now - startT) / dur);
+      const ease = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+      const inv = 1 - ease;
+      const x = inv * inv * fromPt.cx + 2 * inv * ease * midX + ease * ease * toPt.cx;
+      const y = inv * inv * fromPt.cy + 2 * inv * ease * midY + ease * ease * toPt.cy;
+      const sc = 1 + Math.sin(ease * Math.PI) * 0.42;
+      const rot = Math.sin(ease * Math.PI * 2) * 14;
+
+      flyer.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${sc.toFixed(3)}) rotate(${rot.toFixed(1)}deg)`;
+
+      if (now - lastSparkT > 65 && u < 0.92) {
+        lastSparkT = now;
+        const sp = document.createElement("div");
+        sp.className = "mp-spark";
+        sp.style.left = `${x + (Math.random() - 0.5) * 14}px`;
+        sp.style.top = `${y + (Math.random() - 0.5) * 10}px`;
+        fxLayer.appendChild(sp);
+        setTimeout(() => sp.remove(), 500);
+      }
+
+      if (u < 1) {
+        requestAnimationFrame(step);
+      } else {
+        flyer.remove();
+        const curMed = root.querySelector(`[data-turn-slot="${toPid}"] .mp-turn-medallion`);
+        if (curMed) {
+          curMed.style.visibility = "";
+          curMed.classList.remove("landed");
+          void curMed.offsetWidth;
+          curMed.classList.add("landed");
+        }
+        const ring = document.createElement("div");
+        ring.className = "mp-land-ring";
+        ring.style.left = `${toPt.cx}px`;
+        ring.style.top = `${toPt.cy}px`;
+        ring.style.setProperty("--rc", hl.border);
+        fxLayer.appendChild(ring);
+        setTimeout(() => ring.remove(), 550);
+      }
+    };
+    requestAnimationFrame(step);
+  }
+
+  function getAnchorRect(anchorKey) {
+    let el = null;
+    if (anchorKey === "bank") el = root.querySelector("#mp-bank-anchor");
+    else if (anchorKey === "pot") el = root.querySelector("#mp-pot-anchor");
+    else if (anchorKey) el = root.querySelector(`[data-seat-id="${anchorKey}"]`);
+    if (!el) el = root.querySelector("#mp-board-wrap");
+    return rectToFxCenter(el);
   }
 
   function spawnDeltaPop(anchorKey, text, color) {
@@ -1057,9 +1422,7 @@ export function mount(container, ctx) {
   }
 
   // --- HELPERS MÉTIER MONOPOLY ---
-  function cloneState(st) {
-    return JSON.parse(JSON.stringify(st));
-  }
+  function cloneState(st) { return JSON.parse(JSON.stringify(st)); }
 
   function hasMonopoly(st, pid, group) {
     const members = GROUP_MEMBERS[group];
@@ -1510,7 +1873,7 @@ export function mount(container, ctx) {
     dice3d.promptThrow({
       count: 2,
       title: `👆 ${curP.name} : attrape les 2 dés et lance sur le plateau !`,
-      accentColor: curP.color || "#d97706",
+      accentColor: getContrastHighlight(curP.color).border,
       rollerName: curP.name,
       rollerColor: curP.color || "#d97706",
       onRelease: (throwPayload) => {
@@ -1879,6 +2242,7 @@ export function mount(container, ctx) {
     publishedMatchId = null;
     lastMoveAnimId = null;
     lastTransferBatchId = null;
+    lastRenderedTurnPid = null;
     stopHopAnimation();
     dice3d.hide();
 
@@ -1934,7 +2298,7 @@ export function mount(container, ctx) {
     });
   }
 
-  // --- MODALES DYNAMIQUES (TITRE DE PROPRIÉTÉ / CONSTRUIRE / ÉCHANGE) ---
+  // --- MODALES DYNAMIQUES (TITRE / CONSTRUIRE / ÉCHANGE) ---
   function renderDynModal() {
     const st = latestState;
     if (!st || st.phase !== "playing") { closeDynModal(); return; }
@@ -2210,10 +2574,10 @@ export function mount(container, ctx) {
         if (buildable) { actionBuild(buildable.idx, true); return; }
         actionEndTurn(true);
       }
-    }, 950);
+    }, 1050);
   }
 
-  // --- CARTE D'UN JOUEUR AUTOUR DE LA TABLE EN BOIS ---
+  // --- CARTE D'UN JOUEUR AUTOUR DE LA TABLE (AVEC JETON DE TOUR & SURBRILLANCE CONTRASTÉE) ---
   function renderPlayerSeatCard(st, pid, isEnded) {
     const p = st.players?.[pid];
     if (!p) return "";
@@ -2223,26 +2587,39 @@ export function mount(container, ctx) {
     const isCur = pid === st.turnPlayerId && !isEnded;
     const seatOrderNum = (st.order || []).indexOf(pid) + 1;
     const sqHere = BOARD[p.pos];
+    const hl = getContrastHighlight(p.color);
+
+    const cardStyle = [
+      `--pc:${p.color}`,
+      `--hl-b:${hl.border}`,
+      `--hl-g:${hl.glow}`,
+      `--hl-bg:${hl.bg}`,
+      `--hl-badge-bg:${hl.badgeBg}`,
+      `--hl-badge-txt:${hl.badgeText}`
+    ].join(";");
 
     return `
-      <div class="mp-pcard ${isCur ? "cur" : ""} ${p.bankrupt ? "bankrupt" : ""}" style="--pc:${p.color};" data-seat-id="${pid}">
+      <div class="mp-pcard ${isCur ? "cur" : ""} ${p.bankrupt ? "bankrupt" : ""}" style="${cardStyle};" data-seat-id="${pid}">
+        <div class="mp-turn-slot" data-turn-slot="${pid}">
+          ${isCur ? `<div class="mp-turn-medallion">🎯 À TON TOUR</div>` : ""}
+        </div>
+
         <div class="mp-pcard-top">
           <div class="mp-row" style="gap:6px;min-width:0;">
             <span class="mp-seat-num">#${seatOrderNum}</span>
-            ${avatarHTML(p, 26)}
-            <span style="font-size:1.18rem;line-height:1;">${tok}</span>
+            ${avatarHTML(p, 28)}
+            <span style="font-size:1.22rem;line-height:1;">${tok}</span>
             <div style="min-width:0;">
-              <div style="font-weight:900;font-size:0.84rem;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:115px;">
+              <div style="font-weight:900;font-size:0.86rem;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:115px;">
                 ${ctx.esc(p.name)} ${p.isBot ? "🤖" : ""}
               </div>
-              <div style="font-size:0.66rem;color:#6b7280;font-weight:700;">
+              <div style="font-size:0.66rem;color:#4b5563;font-weight:700;">
                 ${p.bankrupt ? "💀 Faillite" : `${p.inJail ? "⛓️ Prison" : `📍 ${ctx.esc(sqHere?.short || "")}`}`}
               </div>
             </div>
           </div>
           <div style="text-align:right;">
             <div class="mp-pcard-cash ${p.cash < 150 ? "low" : ""}">${fmtEur(p.cash)}</div>
-            ${isCur ? `<span class="mp-turn-tag">SON TOUR</span>` : ""}
           </div>
         </div>
 
@@ -2263,7 +2640,7 @@ export function mount(container, ctx) {
               </button>
             `).join("")}
           </div>
-        ` : `<small style="font-size:0.66rem;color:#9ca3af;">Aucune carte encore</small>`}
+        ` : `<small style="font-size:0.66rem;color:#6b7280;">Aucune carte encore</small>`}
       </div>
     `;
   }
@@ -2273,13 +2650,14 @@ export function mount(container, ctx) {
     const st = latestState;
     const isHost = ctx.isHost();
 
-    // PHASE 1 : LOBBY SUR LA TABLE EN BOIS DANS LE PARC
+    // PHASE 1 : LOBBY SUR LA TABLE EN CHÊNE DANS LE PARC
     if (!st || !st.phase || st.phase === "setup") {
       clearTimeout(botTimer);
       clearTimeout(staleThrowTimer);
       stopHopAnimation();
       dice3d.hide();
       closeDynModal();
+      lastRenderedTurnPid = null;
 
       const humans = Object.values(ctx.getPlayers());
       const picks = st?.picks || {};
@@ -2371,9 +2749,20 @@ export function mount(container, ctx) {
       return;
     }
 
-    // PHASE 2 & 3 : TABLE EN BOIS EN DIRECT
+    // PHASE 2 & 3 : TABLE EN CHÊNE EN DIRECT
     const isEnded = st.phase === "ended";
     if (isEnded) publishWinScore(st);
+
+    const curPid = st.turnPlayerId;
+    const curP = st.players?.[curPid];
+    const curHl = getContrastHighlight(curP?.color);
+
+    // Capture la position du jeton « À TON TOUR » AVANT le re-render si le tour vient de changer !
+    let pendingTokenFlight = null;
+    if (!isEnded && lastRenderedTurnPid && curPid && lastRenderedTurnPid !== curPid) {
+      const fromPt = getTurnSlotPoint(lastRenderedTurnPid);
+      if (fromPt) pendingTokenFlight = { fromPt, toPid: curPid, hl: curHl };
+    }
 
     let newMoveToAnimate = null;
     if (st.lastMove?.id && st.lastMove.id !== lastMoveAnimId) {
@@ -2392,8 +2781,6 @@ export function mount(container, ctx) {
       }
     }
 
-    const curPid = st.turnPlayerId;
-    const curP = st.players?.[curPid];
     const amTurn = !isEnded && myTurnAllowed(st);
     const curSq = curP ? BOARD[curP.pos] : BOARD[0];
     const isRollingNow = Boolean(st.activeThrow);
@@ -2402,9 +2789,11 @@ export function mount(container, ctx) {
       const p = st.players?.[pid];
       if (!p) return "";
       const isCur = pid === curPid && !isEnded;
+      const pHl = getContrastHighlight(p.color);
       const arrow = idx < st.order.length - 1 ? `<span class="mp-order-arrow">➔</span>` : "";
       return `
-        <span class="mp-order-pill ${isCur ? "cur" : ""} ${p.bankrupt ? "dead" : ""}">
+        <span class="mp-order-pill ${isCur ? "cur" : ""} ${p.bankrupt ? "dead" : ""}"
+              style="--hl-b:${pHl.border};--hl-g:${pHl.glow};--hl-bg:${pHl.bg};">
           <span>${idx + 1}.</span>
           <span>${TOKEN_BY_ID[p.token]?.icon || "🎩"}</span>
           <span style="color:#111827;">${ctx.esc(p.name)}</span>
@@ -2448,14 +2837,17 @@ export function mount(container, ctx) {
 
       const tokHtml = `
         <div class="mp-sq-tokens" data-sq-tokens="${sq.i}">
-          ${playersHere.map((pl) => `
-            <span class="mp-board-tok ${pl.id === curPid && !isEnded ? "cur" : ""}"
-                  data-token-pid="${pl.id}"
-                  style="--ptc:${pl.color};"
-                  title="${ctx.esc(pl.name)}${pl.inJail ? " (En Prison)" : ""}">
-              ${TOKEN_BY_ID[pl.token]?.icon || "🎩"}
-            </span>
-          `).join("")}
+          ${playersHere.map((pl) => {
+            const pHl = getContrastHighlight(pl.color);
+            return `
+              <span class="mp-board-tok ${pl.id === curPid && !isEnded ? "cur" : ""}"
+                    data-token-pid="${pl.id}"
+                    style="--ptc:${pl.color};--hl-b:${pHl.border};--hl-g:${pHl.glow};--hl-bg:${pHl.bg};"
+                    title="${ctx.esc(pl.name)}${pl.inJail ? " (En Prison)" : ""}">
+                ${TOKEN_BY_ID[pl.token]?.icon || "🎩"}
+              </span>
+            `;
+          }).join("")}
         </div>
       `;
 
@@ -2467,7 +2859,7 @@ export function mount(container, ctx) {
 
       return `
         <div class="mp-sq ${side === "corner" ? `corner ${cornerTypeCls}` : ""} ${pr?.mortgaged ? "mortgaged" : ""} ${activeDisplayPos === sq.i ? "active-pos" : ""}"
-             style="grid-row:${r};grid-column:${c};${ownerP ? `box-shadow:inset 0 0 0 2.5px ${ownerP.color};` : ""}"
+             style="grid-row:${r};grid-column:${c};--active-hl:${curHl.border};${ownerP ? `box-shadow:inset 0 0 0 2.5px ${ownerP.color};` : ""}"
              data-inspect="${sq.i}">
           ${inner}
           ${ownerMark}
@@ -2571,7 +2963,7 @@ export function mount(container, ctx) {
       }
 
       centerActionHtml = `
-        <div class="mp-turn-banner" style="--tc:${curP.color};">
+        <div class="mp-turn-banner" style="--tc:${curHl.border};">
           <div style="font-size:0.82rem;font-weight:900;color:#111827;">
             ${curTok} TOUR DE <span style="color:${curP.color};">${ctx.esc(curP.name.toUpperCase())}</span> ${curP.inJail ? "⛓️ (PRISON)" : ""}
           </div>
@@ -2667,6 +3059,14 @@ export function mount(container, ctx) {
         </div>
       </div>
     `;
+
+    // Mémorise le joueur actif et déclenche le vol du jeton « À TON TOUR » s'il vient de passer !
+    lastRenderedTurnPid = isEnded ? null : curPid;
+    if (pendingTokenFlight) {
+      requestAnimationFrame(() => {
+        animateTurnTokenPass(pendingTokenFlight.fromPt, pendingTokenFlight.toPid, pendingTokenFlight.hl);
+      });
+    }
 
     // Attache la surcouche de dés 3D transparents sur le plateau
     const boardEl = root.querySelector("#mp-board-wrap");
@@ -2764,6 +3164,7 @@ export function mount(container, ctx) {
       publishedMatchId = null;
       lastMoveAnimId = null;
       lastTransferBatchId = null;
+      lastRenderedTurnPid = null;
     }
     render();
   });
