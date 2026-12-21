@@ -1,6 +1,6 @@
 // =========================================================
-// FENÊTRES FLOTTANTES NÉON FAÇON WINDOWS + PRÉ-ZONES + ONGLETS TÉLÉPHONE
-// 8 bordures/coins redimensionnables • Pré-zones d'aimantation • Priorité de calque
+// FENÊTRES FLOTTANTES NÉON FAÇON WINDOWS + PRÉ-ZONES LATÉRALES + ONGLETS TÉLÉPHONE
+// 8 bordures/coins redimensionnables • 6 pré-zones sur les côtés • Priorité de calque
 // =========================================================
 
 const STORAGE_KEY = "dplus_neon_windows_v2";
@@ -147,19 +147,16 @@ function injectWindowStyles() {
       position: absolute; z-index: 30; touch-action: none;
       background: transparent; transition: background 0.12s;
     }
-    /* Bords (12px de zone de prise, centrés sur la bordure extérieure = zéro conflit scrollbar) */
     .nw-rz-n { top: -6px;    left: 14px;  right: 14px; height: 11px; cursor: ns-resize; }
     .nw-rz-s { bottom: -6px; left: 14px;  right: 14px; height: 11px; cursor: ns-resize; }
     .nw-rz-e { right: -6px;  top: 14px;   bottom: 14px; width: 11px; cursor: ew-resize; }
     .nw-rz-w { left: -6px;   top: 14px;   bottom: 14px; width: 11px; cursor: ew-resize; }
 
-    /* Coins (18x18px faciles à attraper) */
     .nw-rz-nw { top: -6px;    left: -6px;  width: 18px; height: 18px; cursor: nwse-resize; z-index: 32; }
     .nw-rz-ne { top: -6px;    right: -6px; width: 18px; height: 18px; cursor: nesw-resize; z-index: 32; }
     .nw-rz-sw { bottom: -6px; left: -6px;  width: 18px; height: 18px; cursor: nesw-resize; z-index: 32; }
     .nw-rz-se { bottom: -6px; right: -6px; width: 18px; height: 18px; cursor: nwse-resize; z-index: 32; }
 
-    /* Liseré néon visible au survol des bordures pour guider le curseur */
     .nw-rz-n:hover::after, .nw-rz-s:hover::after {
       content: ""; position: absolute; left: 12px; right: 12px; top: 4px; height: 3px;
       border-radius: 99px; background: var(--wc, #00d4ff);
@@ -182,7 +179,7 @@ function injectWindowStyles() {
       border-radius: 50%;
     }
 
-    /* === PRÉ-ZONES D'AIMANTATION TRANSPARENTES AU DRAG === */
+    /* === PRÉ-ZONES D'AIMANTATION LATÉRALES AU DRAG === */
     .nw-snap-layer {
       position: fixed; inset: 0; z-index: 680;
       pointer-events: none;
@@ -269,7 +266,6 @@ function injectWindowStyles() {
     .nw-win[data-wid="music"][data-h="compact"] .mus-drawer > div:nth-last-child(3) {
       display: none !important;
     }
-    /* Ultra-compact (mini) : uniquement Titre + ⏮ ▶/⏸ ⏭ + Volume */
     .nw-win[data-wid="music"][data-h="mini"] .mus-drawer {
       padding: 5px 8px !important; gap: 5px !important; overflow: hidden !important;
     }
@@ -393,7 +389,7 @@ const RESIZE_CURSORS = {
   sw: "nesw-resize"
 };
 
-// Calcule les 8 pré-zones transparentes (zone de survol + rectangle final d'aimantation)
+// 6 pré-zones latérales (gauche & droite uniquement : zéro chevauchement avec la bibliothèque)
 function computeSnapZones() {
   const vw = window.innerWidth || 1280;
   const vh = window.innerHeight || 720;
@@ -405,19 +401,10 @@ function computeSnapZones() {
   const halfH = Math.floor((usableH - gap) / 2);
   const sideW = Math.max(245, Math.min(395, Math.round(vw * 0.24)));
 
-  // Largeur des cartes transparentes affichées sur les côtés pendant le drag
   const hitW = Math.max(125, Math.min(185, Math.round(vw * 0.145)));
   const hTop = Math.floor(usableH * 0.28);
   const hBot = Math.floor(usableH * 0.28);
   const hMid = Math.max(90, usableH - hTop - hBot - gap * 2);
-
-  const centerHitX = pad + hitW + 18;
-  const centerHitW = Math.max(180, vw - 2 * centerHitX);
-  const centerSnapX = pad + sideW + gap;
-  const centerSnapW = Math.max(320, vw - 2 * centerSnapX);
-
-  const topBarH = Math.min(210, Math.max(135, Math.round(usableH * 0.27)));
-  const botBarH = Math.min(180, Math.max(120, Math.round(usableH * 0.23)));
 
   return [
     {
@@ -461,20 +448,6 @@ function computeSnapZones() {
       sub: "Demi-colonne",
       hit:  { x: vw - pad - hitW, y: topPad + hTop + hMid + gap * 2, w: hitW, h: hBot },
       snap: { x: vw - pad - sideW, y: topPad + halfH + gap, w: sideW, h: halfH }
-    },
-    {
-      id: "top_bar",
-      label: "⬆️ Bandeau Haut",
-      sub: "Largeur centrale",
-      hit:  { x: centerHitX, y: topPad, w: centerHitW, h: 72 },
-      snap: { x: centerSnapX, y: topPad, w: centerSnapW, h: topBarH }
-    },
-    {
-      id: "bot_bar",
-      label: "⬇️ Bandeau Bas",
-      sub: "Mini-barre large",
-      hit:  { x: centerHitX, y: vh - pad - 72, w: centerHitW, h: 72 },
-      snap: { x: centerSnapX, y: vh - pad - botBarH, w: centerSnapW, h: botBarH }
     }
   ];
 }
@@ -686,7 +659,7 @@ export function createWindowManager() {
     setWindowOpen(id, !winObj.state.open);
   }
 
-  // --- DRAG LIBRE + PRÉ-ZONES D'AIMANTATION TRANSPARENTES ---
+  // --- DRAG LIBRE + PRÉ-ZONES LATÉRALES ---
   function wireDrag(winObj, headEl) {
     headEl.addEventListener("pointerdown", (e) => {
       if (isMobile || e.target.closest("button")) return;
@@ -896,7 +869,6 @@ export function createWindowManager() {
     windows.set(id, winObj);
     zOrder.push(id);
 
-    // Clic sur une fenêtre = priorité de calque (premier plan Windows)
     el.addEventListener("pointerdown", () => {
       if (!isMobile) bringToFront(id);
     }, true);
