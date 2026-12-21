@@ -231,7 +231,7 @@ const GAMES_CATALOG = [
     title: "Puissance 4",
     icon: "🔴",
     desc: "Alignement stratégique 1v1 en ligne avec gravité animée, chronomètre & Bot IA.",
-    ready: false,
+    ready: true,
     scoreMeta: { unit: "victoires", mode: "high" }
   },
   {
