@@ -1,6 +1,6 @@
 // =========================================================
-// MONOPOLY D+ V2 — DÉS 3D SUR LE PLATEAU, PLEIN ÉCRAN,
-// JOUEURS AUTOUR DE LA TABLE, SAUTILLEMENT CASE PAR CASE & BILLETS VOLANTS
+// MONOPOLY D+ V3 — AMBIANCE PARC D'ÉTÉ, TABLE EN BOIS & PLATEAU CLASSIQUE
+// Dés 3D Pokéball • 1-4 Maisons & 1-3 Hôtels • Sautillement • Billets volants
 // =========================================================
 import { createDice3DOverlay, makeRandomDiceThrow } from "./dice3d.js";
 
@@ -19,63 +19,63 @@ const TOKENS = [
 const TOKEN_BY_ID = Object.fromEntries(TOKENS.map((t) => [t.id, t]));
 
 const GROUP_COLORS = {
-  brown:  { hex: "#92400e", name: "Marron" },
-  cyan:   { hex: "#38bdf8", name: "Bleu Ciel" },
-  pink:   { hex: "#ec4899", name: "Rose" },
-  orange: { hex: "#f97316", name: "Orange" },
-  red:    { hex: "#ef4444", name: "Rouge" },
-  yellow: { hex: "#eab308", name: "Jaune" },
-  green:  { hex: "#22c55e", name: "Vert" },
-  blue:   { hex: "#2563eb", name: "Bleu Foncé" },
-  rail:   { hex: "#94a3b8", name: "Ravitos" },
-  util:   { hex: "#a855f7", name: "Tech Sport" }
+  brown:  { hex: "#8b4513", name: "Marron · Les Saint-Amans" },
+  cyan:   { hex: "#5bc0eb", name: "Bleu Ciel · Sport" },
+  pink:   { hex: "#d946a6", name: "Rose · Campagne" },
+  orange: { hex: "#f97316", name: "Orange · Les QG" },
+  red:    { hex: "#dc2626", name: "Rouge · Mazamet" },
+  yellow: { hex: "#eab308", name: "Jaune · Escapades" },
+  green:  { hex: "#16a34a", name: "Vert · Crêtes" },
+  blue:   { hex: "#1d4ed8", name: "Bleu Foncé · Sommets" },
+  rail:   { hex: "#475569", name: "Ravitos" },
+  util:   { hex: "#7c3aed", name: "Tech Sport" }
 };
 
 // 40 cases classiques (rents = [nu, 1m, 2m, 3m, 4m, 1H, 2H, 3H])
 const BOARD = [
-  { i: 0,  type: "go",     name: "DÉPART",               short: "DÉPART",       icon: "🏁" },
-  { i: 1,  type: "prop",   name: "Impasse Biscotte",     short: "Biscotte",     group: "brown",  price: 60,  build: 50,  hotelBuild: 100, rents: [2, 10, 30, 90, 160, 250, 420, 650] },
-  { i: 2,  type: "comm",   name: "Caisse Communauté",    short: "Caisse",       icon: "📦" },
-  { i: 3,  type: "prop",   name: "Ruelle du Débutant",   short: "Débutant",     group: "brown",  price: 60,  build: 50,  hotelBuild: 100, rents: [4, 20, 60, 180, 320, 450, 700, 1050] },
-  { i: 4,  type: "tax",    name: "Taxe URSSAF",          short: "URSSAF",       icon: "💸", amount: 200 },
-  { i: 5,  type: "rail",   name: "Ravito Soupe",         short: "Rav. Soupe",   icon: "🍲", group: "rail", price: 200 },
-  { i: 6,  type: "prop",   name: "Sentier des Boueux",   short: "Boueux",       group: "cyan",   price: 100, build: 50,  hotelBuild: 100, rents: [6, 30, 90, 270, 400, 550, 850, 1250] },
-  { i: 7,  type: "chance", name: "Chance",               short: "Chance",       icon: "❓" },
-  { i: 8,  type: "prop",   name: "Coteau d'Aiguefonde",  short: "Aiguefonde",   group: "cyan",   price: 100, build: 50,  hotelBuild: 100, rents: [6, 30, 90, 270, 400, 550, 850, 1250] },
-  { i: 9,  type: "prop",   name: "Rue de Mazamet",       short: "Mazamet",      group: "cyan",   price: 120, build: 50,  hotelBuild: 100, rents: [8, 40, 100, 300, 450, 600, 920, 1350] },
+  { i: 0,  type: "go",     name: "DÉPART",                 short: "DÉPART",       icon: "🏁" },
+  { i: 1,  type: "prop",   name: "Saint-Amans-Valtoret",   short: "St-Amans V.",  group: "brown",  price: 60,  build: 50,  hotelBuild: 100, rents: [2, 10, 30, 90, 160, 250, 420, 650] },
+  { i: 2,  type: "comm",   name: "Caisse de Communauté",   short: "Caisse",       icon: "📦" },
+  { i: 3,  type: "prop",   name: "Saint-Amans-Soult",      short: "St-Amans S.",  group: "brown",  price: 60,  build: 50,  hotelBuild: 100, rents: [4, 20, 60, 180, 320, 450, 700, 1050] },
+  { i: 4,  type: "tax",    name: "Taxe URSSAF",            short: "URSSAF",       icon: "💸", amount: 200 },
+  { i: 5,  type: "rail",   name: "Ravito Soupe",           short: "Rav. Soupe",   icon: "🍲", group: "rail", price: 200 },
+  { i: 6,  type: "prop",   name: "Le City (Stade)",        short: "Le City",      group: "cyan",   price: 100, build: 50,  hotelBuild: 100, rents: [6, 30, 90, 270, 400, 550, 850, 1250] },
+  { i: 7,  type: "chance", name: "Chance",                 short: "Chance",       icon: "❓" },
+  { i: 8,  type: "prop",   name: "Stade d'Aussillon",      short: "Aussillon",    group: "cyan",   price: 100, build: 50,  hotelBuild: 100, rents: [6, 30, 90, 270, 400, 550, 850, 1250] },
+  { i: 9,  type: "prop",   name: "Basic-Fit",              short: "Basic-Fit",    group: "cyan",   price: 120, build: 50,  hotelBuild: 100, rents: [8, 40, 100, 300, 450, 600, 920, 1350] },
 
-  { i: 10, type: "jail",   name: "PRISON / VISITE",      short: "PRISON",       icon: "⛓️" },
-  { i: 11, type: "prop",   name: "Avenue de Castres",    short: "Castres",      group: "pink",   price: 140, build: 100, hotelBuild: 150, rents: [10, 50, 150, 450, 625, 750, 1150, 1650] },
-  { i: 12, type: "util",   name: "Compagnie Garmin",     short: "Garmin",       icon: "⌚", group: "util", price: 150 },
-  { i: 13, type: "prop",   name: "Place d'Albi",         short: "Albi",         group: "pink",   price: 140, build: 100, hotelBuild: 150, rents: [10, 50, 150, 450, 625, 750, 1150, 1650] },
-  { i: 14, type: "prop",   name: "Salle de Muscu",       short: "Muscu",        group: "pink",   price: 160, build: 100, hotelBuild: 150, rents: [12, 60, 180, 500, 700, 900, 1350, 1900] },
-  { i: 15, type: "rail",   name: "Ravito Bière",         short: "Rav. Bière",   icon: "🍺", group: "rail", price: 200 },
-  { i: 16, type: "prop",   name: "Village d'Hautpoul",   short: "Hautpoul",     group: "orange", price: 180, build: 100, hotelBuild: 150, rents: [14, 70, 200, 550, 750, 950, 1450, 2050] },
-  { i: 17, type: "comm",   name: "Caisse Communauté",    short: "Caisse",       icon: "📦" },
-  { i: 18, type: "prop",   name: "La Passerelle",        short: "Passerelle",   group: "orange", price: 180, build: 100, hotelBuild: 150, rents: [14, 70, 200, 550, 750, 950, 1450, 2050] },
-  { i: 19, type: "prop",   name: "La Gachale",           short: "La Gachale",   group: "orange", price: 200, build: 100, hotelBuild: 150, rents: [16, 80, 220, 600, 800, 1000, 1550, 2200] },
+  { i: 10, type: "jail",   name: "PRISON / VISITE",        short: "PRISON",       icon: "⛓️" },
+  { i: 11, type: "prop",   name: "La Frucharié",           short: "Frucharié",    group: "pink",   price: 140, build: 100, hotelBuild: 150, rents: [10, 50, 150, 450, 625, 750, 1150, 1650] },
+  { i: 12, type: "util",   name: "Compagnie Garmin",       short: "Garmin",       icon: "⌚", group: "util", price: 150 },
+  { i: 13, type: "prop",   name: "Aupillac",               short: "Aupillac",     group: "pink",   price: 140, build: 100, hotelBuild: 150, rents: [10, 50, 150, 450, 625, 750, 1150, 1650] },
+  { i: 14, type: "prop",   name: "Bonne Combe",            short: "Bonne Combe",  group: "pink",   price: 160, build: 100, hotelBuild: 150, rents: [12, 60, 180, 500, 700, 900, 1350, 1900] },
+  { i: 15, type: "rail",   name: "Ravito Bière",           short: "Rav. Bière",   icon: "🍺", group: "rail", price: 200 },
+  { i: 16, type: "prop",   name: "Le V&B",                 short: "Le V&B",       group: "orange", price: 180, build: 100, hotelBuild: 150, rents: [14, 70, 200, 550, 750, 950, 1450, 2050] },
+  { i: 17, type: "comm",   name: "Caisse de Communauté",   short: "Caisse",       icon: "📦" },
+  { i: 18, type: "prop",   name: "Le Paris",               short: "Le Paris",     group: "orange", price: 180, build: 100, hotelBuild: 150, rents: [14, 70, 200, 550, 750, 950, 1450, 2050] },
+  { i: 19, type: "prop",   name: "Le BBC",                 short: "Le BBC",       group: "orange", price: 200, build: 100, hotelBuild: 150, rents: [16, 80, 220, 600, 800, 1000, 1550, 2200] },
 
-  { i: 20, type: "park",   name: "PARC GRATUIT",         short: "CAGNOTTE",     icon: "🅿️" },
-  { i: 21, type: "prop",   name: "Croix de Prat",        short: "Croix Prat",   group: "red",    price: 220, build: 150, hotelBuild: 200, rents: [18, 90, 250, 700, 875, 1050, 1650, 2350] },
-  { i: 22, type: "chance", name: "Chance",               short: "Chance",       icon: "❓" },
-  { i: 23, type: "prop",   name: "Roc de Peyremaux",     short: "Peyremaux",    group: "red",    price: 220, build: 150, hotelBuild: 200, rents: [18, 90, 250, 700, 875, 1050, 1650, 2350] },
-  { i: 24, type: "prop",   name: "Montagne Noire",       short: "Mont. Noire",  group: "red",    price: 240, build: 150, hotelBuild: 200, rents: [20, 100, 300, 750, 925, 1100, 1750, 2500] },
-  { i: 25, type: "rail",   name: "Ravito Gel",           short: "Rav. Gel",     icon: "⚡", group: "rail", price: 200 },
-  { i: 26, type: "prop",   name: "Rambla Barcelone",     short: "Barcelone",    group: "yellow", price: 260, build: 150, hotelBuild: 200, rents: [22, 110, 330, 800, 975, 1150, 1850, 2650] },
-  { i: 27, type: "prop",   name: "Cursa dels Nassos",    short: "Nassos 10k",   group: "yellow", price: 260, build: 150, hotelBuild: 200, rents: [22, 110, 330, 800, 975, 1150, 1850, 2650] },
-  { i: 28, type: "util",   name: "Serveur Strava",       short: "Strava",       icon: "📱", group: "util", price: 150 },
-  { i: 29, type: "prop",   name: "Chalet de l'Oisans",   short: "Oisans",       group: "yellow", price: 280, build: 150, hotelBuild: 200, rents: [24, 120, 360, 850, 1025, 1200, 1950, 2800] },
+  { i: 20, type: "park",   name: "PARC GRATUIT",           short: "PARC",         icon: "🌳" },
+  { i: 21, type: "prop",   name: "Village d'Hautpoul",     short: "Hautpoul",     group: "red",    price: 220, build: 150, hotelBuild: 200, rents: [18, 90, 250, 700, 875, 1050, 1650, 2350] },
+  { i: 22, type: "chance", name: "Chance",                 short: "Chance",       icon: "❓" },
+  { i: 23, type: "prop",   name: "La Passerelle",          short: "Passerelle",   group: "red",    price: 220, build: 150, hotelBuild: 200, rents: [18, 90, 250, 700, 875, 1050, 1650, 2350] },
+  { i: 24, type: "prop",   name: "La Gachale",             short: "La Gachale",   group: "red",    price: 240, build: 150, hotelBuild: 200, rents: [20, 100, 300, 750, 925, 1100, 1750, 2500] },
+  { i: 25, type: "rail",   name: "Ravito Gel",             short: "Rav. Gel",     icon: "⚡", group: "rail", price: 200 },
+  { i: 26, type: "prop",   name: "Roquefort-sur-Soulzon",  short: "Roquefort",    group: "yellow", price: 260, build: 150, hotelBuild: 200, rents: [22, 110, 330, 800, 975, 1150, 1850, 2650] },
+  { i: 27, type: "prop",   name: "Rue de Mazamet",         short: "Mazamet",      group: "yellow", price: 260, build: 150, hotelBuild: 200, rents: [22, 110, 330, 800, 975, 1150, 1850, 2650] },
+  { i: 28, type: "util",   name: "Serveur Strava",         short: "Strava",       icon: "📱", group: "util", price: 150 },
+  { i: 29, type: "prop",   name: "Capitole Toulouse",      short: "Capitole",     group: "yellow", price: 280, build: 150, hotelBuild: 200, rents: [24, 120, 360, 850, 1025, 1200, 1950, 2800] },
 
-  { i: 30, type: "gojail", name: "ALLEZ EN PRISON",      short: "PRISON !",     icon: "🚔" },
-  { i: 31, type: "prop",   name: "Refuge DeepTalk",      short: "DeepTalk",     group: "green",  price: 300, build: 200, hotelBuild: 300, rents: [26, 130, 390, 900, 1100, 1275, 2050, 3000] },
-  { i: 32, type: "prop",   name: "Arène Smash 2D",       short: "Smash 2D",     group: "green",  price: 300, build: 200, hotelBuild: 300, rents: [26, 130, 390, 900, 1100, 1275, 2050, 3000] },
-  { i: 33, type: "comm",   name: "Caisse Communauté",    short: "Caisse",       icon: "📦" },
-  { i: 34, type: "prop",   name: "Forêt Bow Royale",     short: "Bow Royale",   group: "green",  price: 320, build: 200, hotelBuild: 300, rents: [28, 150, 450, 1000, 1200, 1400, 2250, 3300] },
-  { i: 35, type: "rail",   name: "Ravito Raclette",      short: "Rav. Racl.",   icon: "🧀", group: "rail", price: 200 },
-  { i: 36, type: "chance", name: "Chance",               short: "Chance",       icon: "❓" },
-  { i: 37, type: "prop",   name: "Auris-en-Oisans",      short: "Auris",        group: "blue",   price: 350, build: 200, hotelBuild: 300, rents: [35, 175, 500, 1100, 1300, 1500, 2500, 3800] },
-  { i: 38, type: "tax",    name: "Taxe Plaques Carbone", short: "Carbone",      icon: "💎", amount: 150 },
-  { i: 39, type: "prop",   name: "Sommet Pic de Nore",   short: "Pic de Nore",  group: "blue",   price: 400, build: 200, hotelBuild: 300, rents: [50, 200, 600, 1400, 1700, 2000, 3400, 5000] }
+  { i: 30, type: "gojail", name: "ALLEZ EN PRISON",        short: "PRISON !",     icon: "🚔" },
+  { i: 31, type: "prop",   name: "Croix de Prat",          short: "Croix Prat",   group: "green",  price: 300, build: 200, hotelBuild: 300, rents: [26, 130, 390, 900, 1100, 1275, 2050, 3000] },
+  { i: 32, type: "prop",   name: "Roc de Peyremaux",       short: "Peyremaux",    group: "green",  price: 300, build: 200, hotelBuild: 300, rents: [26, 130, 390, 900, 1100, 1275, 2050, 3000] },
+  { i: 33, type: "comm",   name: "Caisse de Communauté",   short: "Caisse",       icon: "📦" },
+  { i: 34, type: "prop",   name: "Montagne Noire",         short: "Mont. Noire",  group: "green",  price: 320, build: 200, hotelBuild: 300, rents: [28, 150, 450, 1000, 1200, 1400, 2250, 3300] },
+  { i: 35, type: "rail",   name: "Ravito Raclette",        short: "Rav. Racl.",   icon: "🧀", group: "rail", price: 200 },
+  { i: 36, type: "chance", name: "Chance",                 short: "Chance",       icon: "❓" },
+  { i: 37, type: "prop",   name: "Mont Valier",            short: "Mont Valier",  group: "blue",   price: 350, build: 200, hotelBuild: 300, rents: [35, 175, 500, 1100, 1300, 1500, 2500, 3800] },
+  { i: 38, type: "tax",    name: "Taxe Plaques Carbone",   short: "Carbone",      icon: "💎", amount: 150 },
+  { i: 39, type: "prop",   name: "Sommet Pic de Nore",     short: "Pic de Nore",  group: "blue",   price: 400, build: 200, hotelBuild: 300, rents: [50, 200, 600, 1400, 1700, 2000, 3400, 5000] }
 ];
 
 const GROUP_MEMBERS = {};
@@ -88,27 +88,27 @@ BOARD.forEach((sq) => {
 const CHANCE_CARDS = [
   { text: "Tu fonces jusqu'au Sommet du Pic de Nore !", kind: "move_to", pos: 39 },
   { text: "Retour à la case DÉPART ! Empoche 200 € de prime de fraîcheur.", kind: "move_to", pos: 0 },
-  { text: "Contrôle antidopage positif à la raclette : file direct en Prison sans passer par Départ !", kind: "jail" },
+  { text: "Contrôle antidopage positif au Roquefort : file direct en Prison sans passer par Départ !", kind: "jail" },
   { text: "Tu recules de 3 cases parce que tu as oublié tes bâtons au ravito.", kind: "move_rel", delta: -3 },
   { text: "Sprint vers le Ravito le plus proche !", kind: "nearest_rail" },
   { text: "Tu trouves une Carte « Sortie de Prison Gratuite » dans ta poche ! (Conservée en main)", kind: "jail_card" },
-  { text: "Excès de vitesse en Twingo sur la route de Mazamet : 100 € dans la cagnotte !", kind: "pay_pot", amount: 100 },
-  { text: "Tu revends un vieux Bitcoin oublié sur une clé USB : +250 € !", kind: "gain", amount: 250 },
-  { text: "Biscotte perdue en fin de soirée : tournée générale — paie 50 € à chaque joueur !", kind: "pay_all", amount: 50 },
-  { text: "Tu gagnes un KOM Strava : la banque te sponsorise +150 € !", kind: "gain", amount: 150 },
+  { text: "Excès de vitesse en Twingo entre Saint-Amans et Mazamet : 100 € dans la cagnotte !", kind: "pay_pot", amount: 100 },
+  { text: "Direction Le V&B pour l'apéro ! Si tu passes par Départ, +200 €.", kind: "move_to", pos: 16 },
+  { text: "Tournée générale au BBC : paie 50 € à chaque joueur !", kind: "pay_all", amount: 50 },
+  { text: "Tu bats le KOM Strava sur La Passerelle : la banque te sponsorise +150 € !", kind: "gain", amount: 150 },
   { text: "Impôt foncier sur tes chalets : 35 € par maison et 110 € par hôtel dans la cagnotte !", kind: "repairs", house: 35, hotel: 110 },
-  { text: "Direction La Passerelle ! Si tu passes par Départ, +200 €.", kind: "move_to", pos: 18 }
+  { text: "Escapade au Capitole Toulouse ! Si tu passes par Départ, +200 €.", kind: "move_to", pos: 29 }
 ];
 
 const COMM_CARDS = [
   { text: "Tu vends tes vieilles chaussures de trail trouées sur Vinted à un collectionneur louche : +150 € !", kind: "gain", amount: 150 },
   { text: "Erreur bancaire en ta faveur (chut) : +200 € !", kind: "gain", amount: 200 },
-  { text: "Crampe au mollet en plein 10 km : ostéo d'urgence, 120 € dans la cagnotte.", kind: "pay_pot", amount: 120 },
-  { text: "Tournée de bières au sommet : chaque joueur te paie 50 € !", kind: "collect_all", amount: 50 },
-  { text: "Ton pote a oublié d'arrêter sa Garmin en voiture : amende Strava de 100 € dans la cagnotte.", kind: "pay_pot", amount: 100 },
+  { text: "Abonnement Basic-Fit oublié depuis 6 mois : 120 € dans la cagnotte.", kind: "pay_pot", amount: 120 },
+  { text: "Tournée de bières au Paris : chaque joueur te paie 50 € !", kind: "collect_all", amount: 50 },
+  { text: "Tu as oublié d'arrêter ta Garmin en rentrant d'Aupillac : amende Strava de 100 €.", kind: "pay_pot", amount: 100 },
   { text: "Tu obtiens une Carte « Sortie de Prison Gratuite » ! (Conservée en main)", kind: "jail_card" },
-  { text: "Facture de chauffage du Chalet : 75 € dans la cagnotte.", kind: "pay_pot", amount: 75 },
-  { text: "Prime de record personnel : +100 € !", kind: "gain", amount: 100 },
+  { text: "Petit pont encaissé au City devant tout le quartier : 75 € de honte dans la cagnotte.", kind: "pay_pot", amount: 75 },
+  { text: "Prime de record personnel au Stade d'Aussillon : +100 € !", kind: "gain", amount: 100 },
   { text: "Ravalement de façade : paie 25 € par maison et 90 € par hôtel dans la cagnotte !", kind: "repairs", house: 25, hotel: 90 },
   { text: "Arrestation pour blague trop limite en vocal : direction la Prison !", kind: "jail" },
   { text: "Tu retrouves un billet de 100 € dans un vieux short de course : +100 € !", kind: "gain", amount: 100 },
@@ -116,9 +116,9 @@ const COMM_CARDS = [
 ];
 
 const BOT_PROFILES = [
-  { name: "Bot_Picsou",  color: "#facc15", token: "etron" },
-  { name: "Bot_Kilian",  color: "#38bdf8", token: "trail" },
-  { name: "Bot_Bernard", color: "#ec4899", token: "trone" }
+  { name: "Bot_Picsou",  color: "#d97706", token: "etron" },
+  { name: "Bot_Kilian",  color: "#0284c7", token: "trail" },
+  { name: "Bot_Bernard", color: "#db2777", token: "trone" }
 ];
 
 const DICE_PIPS = {
@@ -149,8 +149,8 @@ function miniDiceSVG(val) {
   const pts = DICE_PIPS[val] || DICE_PIPS[1];
   return `
     <svg viewBox="0 0 100 100" class="mp-mini-die">
-      <rect x="6" y="6" width="88" height="88" rx="18" fill="#f8fafc" stroke="#cbd5e1" stroke-width="5"/>
-      ${pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="10.5" fill="${val === 6 ? "#ef4444" : "#0f172a"}"/>`).join("")}
+      <rect x="6" y="6" width="88" height="88" rx="18" fill="#fffdf7" stroke="#9ca3af" stroke-width="5"/>
+      ${pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="10.5" fill="${val === 6 ? "#dc2626" : "#111827"}"/>`).join("")}
     </svg>
   `;
 }
@@ -173,7 +173,6 @@ function nextBuildCost(sq, curLvl) {
   return curLvl >= 5 ? (sq.hotelBuild || sq.build) : sq.build;
 }
 
-// Répartit les joueurs dans le sens horaire autour de la table (toi toujours en bas !)
 function computeTableSeats(order, myId) {
   const list = [...(order || [])];
   if (list.length === 0) return { top: [], right: [], bottom: [], left: [] };
@@ -251,102 +250,201 @@ export function mount(container, ctx) {
 
   let lastMoveAnimId = null;
   let lastTransferBatchId = null;
-  let visualPosOverrides = {}; // { [pid]: sqIdx } pendant le sautillement case par case
+  let visualPosOverrides = {};
   let hopAnimRunning = false;
   let hopTimer = null;
   let queuedTransfers = null;
-  let transferFlashUntil = 0;
   let botTimer = null;
   let staleThrowTimer = null;
 
   function avatarHTML(p, size = 26) {
     if (!p) return "";
     const src = ctx.safeAvatar ? ctx.safeAvatar(p.avatar) : "";
-    const col = p.color || "#38bdf8";
+    const col = p.color || "#15803d";
     if (!src) {
-      return `<span style="width:${size}px;height:${size}px;border-radius:50%;border:2px solid ${col};background:${col}33;display:inline-flex;align-items:center;justify-content:center;font-size:0.62rem;font-weight:900;flex-shrink:0;">${ctx.esc((p.name || "?").slice(0, 2).toUpperCase())}</span>`;
+      return `<span style="width:${size}px;height:${size}px;border-radius:50%;border:2px solid ${col};background:${col};display:inline-flex;align-items:center;justify-content:center;font-size:0.62rem;font-weight:900;color:#fff;flex-shrink:0;">${ctx.esc((p.name || "?").slice(0, 2).toUpperCase())}</span>`;
     }
-    return `<img src="${src}" alt="" style="width:${size}px;height:${size}px;border-radius:50%;border:2px solid ${col};object-fit:cover;background:#090b14;flex-shrink:0;" />`;
+    return `<img src="${src}" alt="" style="width:${size}px;height:${size}px;border-radius:50%;border:2px solid ${col};object-fit:cover;background:#1e293b;flex-shrink:0;" />`;
   }
 
   container.innerHTML = `
     <style>
+      /* =========================================================
+         THÈME FORÊT D'ÉTÉ ENSOLEILLÉE + TABLE EN BOIS + PLATEAU CLASSIQUE
+         ========================================================= */
       .mp-shell {
         position: relative; width: 100%; display: flex; flex-direction: column; gap: 10px;
+        border-radius: 18px; overflow: hidden;
+        padding: 16px;
+        /* Pelouse & sous-bois lumineux en plein été avec percées de soleil doré */
+        background:
+          radial-gradient(ellipse at 12% 8%, rgba(254, 240, 138, 0.42) 0%, transparent 42%),
+          radial-gradient(ellipse at 88% 12%, rgba(190, 242, 100, 0.34) 0%, transparent 40%),
+          radial-gradient(circle at 22% 85%, rgba(22, 101, 52, 0.52) 0%, transparent 45%),
+          radial-gradient(circle at 82% 88%, rgba(21, 128, 61, 0.48) 0%, transparent 48%),
+          linear-gradient(155deg, #2e6f3e 0%, #3d8b46 42%, #2b6735 100%);
+        border: 2px solid #855228;
+        box-shadow: inset 0 0 60px rgba(15, 48, 22, 0.45), 0 14px 36px rgba(0, 0, 0, 0.45);
+        color: #1f2937;
       }
-      .mp-shell:fullscreen {
-        background: #060913; padding: 8px 12px; height: 100vh; overflow-y: auto;
+      /* Feuillage d'été décoratif dans les coins */
+      .mp-shell::before, .mp-shell::after {
+        content: ""; position: absolute; pointer-events: none; z-index: 0;
+        width: 240px; height: 240px; border-radius: 50%;
+        filter: blur(18px);
       }
-      .mp-shell:fullscreen .mp-board-wrap {
-        max-width: min(69vh, 62vw);
+      .mp-shell::before {
+        top: -70px; left: -55px;
+        background: radial-gradient(circle, rgba(254, 249, 195, 0.48), rgba(74, 222, 128, 0.14) 60%, transparent 75%);
       }
-      .mp-shell:fullscreen .mp-table-grid.no-sides .mp-board-wrap {
-        max-width: min(71vh, 88vw);
+      .mp-shell::after {
+        bottom: -85px; right: -60px;
+        background: radial-gradient(circle, rgba(20, 83, 45, 0.55), transparent 72%);
       }
 
-      #mp-root { display: flex; flex-direction: column; gap: 10px; width: 100%; }
-      .mp-card { display: flex; flex-direction: column; gap: 10px; }
+      .mp-shell:fullscreen {
+        border-radius: 0; border: 0; padding: 12px 16px; height: 100vh; overflow-y: auto;
+      }
+      .mp-shell:fullscreen .mp-board-wrap {
+        max-width: min(70vh, 62vw);
+      }
+      .mp-shell:fullscreen .mp-table-grid.no-sides .mp-board-wrap {
+        max-width: min(72vh, 88vw);
+      }
+
+      #mp-root { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 10px; width: 100%; }
       .mp-row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
       .mp-topbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 
+      /* TABLE DE PIQUE-NIQUE EN BOIS DE CHÊNE CHAUD */
+      .mp-wood-table {
+        position: relative;
+        display: flex; flex-direction: column; gap: 11px;
+        padding: 14px 16px; border-radius: 16px;
+        background:
+          repeating-linear-gradient(
+            180deg,
+            rgba(74, 41, 18, 0.24) 0px,
+            rgba(74, 41, 18, 0.24) 2px,
+            rgba(255, 241, 214, 0.08) 2px,
+            rgba(255, 241, 214, 0.04) 36px,
+            rgba(92, 52, 24, 0.14) 74px,
+            rgba(62, 34, 14, 0.26) 76px
+          ),
+          linear-gradient(135deg, #c38c56 0%, #b17843 38%, #c7925b 72%, #a66c38 100%);
+        border: 3px solid #6b3f1d;
+        box-shadow:
+          inset 0 2px 0 rgba(255, 244, 214, 0.45),
+          inset 0 -4px 10px rgba(59, 32, 12, 0.45),
+          0 16px 38px rgba(10, 32, 16, 0.58);
+      }
+
+      /* BARRE DU HAUT EN BOIS GRAVÉ */
+      .mp-wood-header {
+        display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+        padding: 8px 13px; border-radius: 11px;
+        background: linear-gradient(180deg, rgba(68, 39, 18, 0.92), rgba(48, 27, 12, 0.94));
+        border: 1.5px solid #d4a36a;
+        color: #fef3c7;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+      }
+
+      /* BOUTONS ADAPTÉS AU THÈME BOIS & PARCHEMIN (100% LISIBLES) */
+      .mp-btn {
+        padding: 6px 12px; border-radius: 9px; font-size: 0.78rem; font-weight: 800; cursor: pointer;
+        background: #fef9ee; border: 1.5px solid #9c6f44; color: #3d2410;
+        box-shadow: 0 2px 0 rgba(68, 39, 18, 0.32); transition: 0.12s;
+      }
+      .mp-btn:hover:not(:disabled) { background: #fffdf8; border-color: #6b3f1d; transform: translateY(-1px); }
+      .mp-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+      .mp-btn.primary {
+        background: linear-gradient(180deg, #dc2626, #b91c1c);
+        border-color: #7f1d1d; color: #ffffff;
+        box-shadow: 0 3px 0 #7f1d1d, 0 5px 12px rgba(127, 29, 29, 0.35);
+      }
+      .mp-btn.primary:hover:not(:disabled) { background: linear-gradient(180deg, #ef4444, #dc2626); }
+      .mp-btn.green {
+        background: linear-gradient(180deg, #16a34a, #15803d);
+        border-color: #14532d; color: #ffffff;
+        box-shadow: 0 3px 0 #14532d;
+      }
+      .mp-btn.gold {
+        background: linear-gradient(180deg, #f59e0b, #d97706);
+        border-color: #92400e; color: #ffffff;
+        box-shadow: 0 3px 0 #92400e;
+      }
+      .mp-btn.danger {
+        background: #fee2e2; border-color: #dc2626; color: #991b1b;
+      }
+      .mp-btn.dark-wood {
+        background: rgba(254, 243, 199, 0.14); border-color: rgba(254, 243, 199, 0.45); color: #fef3c7;
+        box-shadow: none;
+      }
+      .mp-btn.dark-wood:hover:not(:disabled) { background: rgba(254, 243, 199, 0.25); color: #ffffff; }
+
       .mp-info-btn {
-        width: 32px; height: 32px; border-radius: 50%; padding: 0;
+        width: 31px; height: 31px; border-radius: 50%; padding: 0;
         display: inline-flex; align-items: center; justify-content: center;
         font-weight: 900; font-size: 0.95rem; font-family: Georgia, serif;
-        background: rgba(56, 189, 248, 0.16); border: 2px solid #38bdf8; color: #ffffff;
-        cursor: pointer; transition: 0.14s;
+        background: #fef3c7; border: 2px solid #b45309; color: #78350f;
+        cursor: pointer; transition: 0.13s;
       }
-      .mp-info-btn:hover { background: #38bdf8; color: #090b14; transform: scale(1.06); }
+      .mp-info-btn:hover { background: #fde68a; transform: scale(1.07); }
 
-      /* LOBBY PIONS */
-      .mp-token-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
-      .mp-token-btn {
-        padding: 10px 8px; border-radius: 12px; text-align: center; cursor: pointer;
-        background: rgba(10, 14, 26, 0.94); border: 2px solid rgba(255,255,255,0.14);
-        color: #f8fafc; display: flex; flex-direction: column; align-items: center; gap: 3px; transition: 0.13s;
+      /* LOBBY PIONS SUR PARCHEMIN */
+      .mp-parchment {
+        background: #fbf6e9; border: 2px solid #a87e4f; border-radius: 13px;
+        padding: 13px; display: flex; flex-direction: column; gap: 11px;
+        color: #1f2937; box-shadow: 0 5px 16px rgba(45, 25, 10, 0.25);
       }
-      .mp-token-btn:hover:not(:disabled) { border-color: #facc15; transform: translateY(-2px); }
-      .mp-token-btn.mine { border-color: #22c55e; background: rgba(34, 197, 94, 0.22); box-shadow: 0 0 16px rgba(34, 197, 94, 0.3); }
-      .mp-token-btn.taken { opacity: 0.45; cursor: not-allowed; }
+      .mp-token-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); gap: 8px; }
+      .mp-token-btn {
+        padding: 10px 8px; border-radius: 11px; text-align: center; cursor: pointer;
+        background: #ffffff; border: 2px solid #d6c3a5; color: #1f2937;
+        display: flex; flex-direction: column; align-items: center; gap: 3px; transition: 0.13s;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.08);
+      }
+      .mp-token-btn:hover:not(:disabled) { border-color: #15803d; transform: translateY(-2px); }
+      .mp-token-btn.mine { border-color: #16a34a; background: #dcfce7; box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.3); }
+      .mp-token-btn.taken { opacity: 0.45; cursor: not-allowed; background: #f3f4f6; }
       .mp-token-icon { font-size: 1.85rem; line-height: 1; }
 
       .mp-chip {
         padding: 5px 10px; border-radius: 8px; font-size: 0.77rem; font-weight: 800;
-        background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16);
-        color: #cbd5e1; cursor: pointer;
+        background: #f5ecda; border: 1.5px solid #c9ae85; color: #4a2e16; cursor: pointer;
       }
-      .mp-chip.active { border-color: #facc15; background: rgba(250, 204, 21, 0.22); color: #ffffff; }
+      .mp-chip.active { border-color: #15803d; background: #16a34a; color: #ffffff; }
 
       /* BANDEAU ORDRE DE PASSAGE DU TOUR */
       .mp-order-bar {
         display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
-        padding: 6px 10px; border-radius: 12px;
-        background: rgba(8, 12, 24, 0.92); border: 1px solid rgba(255,255,255,0.12);
+        padding: 6px 11px; border-radius: 11px;
+        background: rgba(251, 246, 233, 0.92); border: 1.5px solid #9c6f44;
+        box-shadow: 0 3px 10px rgba(45, 25, 10, 0.22);
       }
       .mp-order-pill {
-        display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 99px;
-        background: rgba(255,255,255,0.05); border: 1.5px solid rgba(255,255,255,0.14);
-        font-size: 0.76rem; font-weight: 800; color: #cbd5e1; transition: 0.16s;
+        display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 99px;
+        background: #ffffff; border: 1.5px solid #d1bfa3;
+        font-size: 0.76rem; font-weight: 800; color: #374151; transition: 0.16s;
       }
       .mp-order-pill.cur {
-        border-color: #facc15; background: rgba(250, 204, 21, 0.22); color: #ffffff;
-        box-shadow: 0 0 14px rgba(250, 204, 21, 0.45); transform: scale(1.06);
+        border-color: #d97706; background: #fef3c7; color: #111827;
+        box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45), 0 3px 10px rgba(180, 83, 9, 0.28);
+        transform: scale(1.06);
       }
-      .mp-order-pill.dead { opacity: 0.38; text-decoration: line-through; }
-      .mp-order-arrow { color: #64748b; font-size: 0.75rem; font-weight: 900; }
+      .mp-order-pill.dead { opacity: 0.4; text-decoration: line-through; }
+      .mp-order-arrow { color: #8b5a2b; font-size: 0.78rem; font-weight: 900; }
 
       /* === TABLE DE JEU : JOUEURS TOUT AUTOUR DU PLATEAU === */
       .mp-table-grid {
         display: grid;
-        grid-template-columns: minmax(195px, 235px) minmax(420px, 650px) minmax(195px, 235px);
+        grid-template-columns: minmax(195px, 240px) minmax(420px, 660px) minmax(195px, 240px);
         grid-template-rows: auto auto auto;
-        gap: 10px;
+        gap: 11px;
         justify-content: center;
         align-items: center;
       }
-      .mp-table-grid.no-sides {
-        grid-template-columns: minmax(0, 680px);
-      }
+      .mp-table-grid.no-sides { grid-template-columns: minmax(0, 680px); }
       .mp-seat-top {
         grid-row: 1; grid-column: 1 / -1;
         display: flex; justify-content: center; align-items: stretch; gap: 10px; flex-wrap: wrap;
@@ -369,13 +467,11 @@ export function mount(container, ctx) {
         display: flex; justify-content: center; align-items: stretch; gap: 10px; flex-wrap: wrap;
       }
       .mp-seat-top .mp-pcard, .mp-seat-bottom .mp-pcard {
-        flex: 0 1 310px; max-width: 340px; width: 100%;
+        flex: 0 1 320px; max-width: 350px; width: 100%;
       }
 
       @media (max-width: 980px) {
-        .mp-table-grid {
-          grid-template-columns: 1fr !important;
-        }
+        .mp-table-grid { grid-template-columns: 1fr !important; }
         .mp-seat-top, .mp-seat-left, .mp-seat-right, .mp-seat-bottom, .mp-board-cell {
           grid-column: 1 !important; grid-row: auto !important;
         }
@@ -383,18 +479,23 @@ export function mount(container, ctx) {
         .mp-seat-left .mp-pcard, .mp-seat-right .mp-pcard { flex: 1 1 220px; }
       }
 
-      /* PLATEAU 11x11 */
+      /* =========================================================
+         VRAI PLATEAU MONOPOLY CLASSIQUE VERT MENTHE & CRÈME
+         ========================================================= */
       .mp-board-wrap {
         position: relative;
-        width: 100%; max-width: 650px; aspect-ratio: 1 / 1;
+        width: 100%; max-width: 660px; aspect-ratio: 1 / 1;
         display: grid;
-        grid-template-columns: 1.35fr repeat(9, 1fr) 1.35fr;
-        grid-template-rows: 1.35fr repeat(9, 1fr) 1.35fr;
-        background: #0d1322;
-        border: 3px solid #ffb703;
-        border-radius: 14px;
+        grid-template-columns: 1.38fr repeat(9, 1fr) 1.38fr;
+        grid-template-rows: 1.38fr repeat(9, 1fr) 1.38fr;
+        background: #1f2937;
+        border: 7px solid #1b4332;
+        outline: 2px solid #d4a36a;
+        border-radius: 10px;
         overflow: hidden;
-        box-shadow: 0 14px 40px rgba(0,0,0,0.62);
+        box-shadow:
+          0 16px 38px rgba(34, 19, 7, 0.55),
+          0 4px 10px rgba(0, 0, 0, 0.32);
         user-select: none;
       }
       .mp-board-wrap.shake { animation: mpShake 0.45s ease; }
@@ -406,40 +507,49 @@ export function mount(container, ctx) {
         80% { transform: translate(4px, 3px); }
       }
 
-      /* CASES */
+      /* CASES CLASSIQUES PAPIER MENTHE PÂLE + BORDURE ENCRE NOIRE */
       .mp-sq {
         position: relative;
-        background: #172033;
-        border: 1px solid rgba(255,255,255,0.13);
+        background: #e9f3e7;
+        border: 1px solid #2c3e35;
         display: flex; flex-direction: column; justify-content: space-between; align-items: center;
-        padding: 2px; overflow: hidden; cursor: pointer; text-align: center;
+        padding: 0 1px 2px; overflow: hidden; cursor: pointer; text-align: center;
         transition: background 0.12s, box-shadow 0.15s;
       }
-      .mp-sq:hover { background: #23304b; z-index: 3; }
-      .mp-sq.corner { background: #1e293b; justify-content: center; gap: 2px; }
-      .mp-sq.mortgaged { filter: grayscale(0.75); opacity: 0.72; }
+      .mp-sq:hover { background: #fffdf2; z-index: 3; }
+      .mp-sq.corner {
+        background: linear-gradient(135deg, #f4f9ef 0%, #dbead7 100%);
+        justify-content: center; gap: 2px; padding: 3px;
+      }
+      .mp-sq.sq-go { background: linear-gradient(135deg, #fef2f2 0%, #fde68a 100%); }
+      .mp-sq.sq-jail { background: linear-gradient(135deg, #ffedd5 0%, #fed7aa 100%); }
+      .mp-sq.sq-park { background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%); }
+      .mp-sq.sq-gojail { background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%); }
+
+      .mp-sq.mortgaged { filter: grayscale(0.8); opacity: 0.72; background: #d6d3d1; }
       .mp-sq.active-pos {
-        box-shadow: inset 0 0 0 2.5px #facc15, inset 0 0 16px rgba(250, 204, 21, 0.35);
+        box-shadow: inset 0 0 0 3px #d97706, inset 0 0 14px rgba(245, 158, 11, 0.38);
         z-index: 4;
       }
 
       .mp-band {
-        width: 100%; height: 22%; min-height: 9px;
+        width: 100%; height: 24%; min-height: 10px;
         display: flex; align-items: center; justify-content: center; gap: 1px;
         font-size: clamp(0.42rem, 0.85vw, 0.68rem); line-height: 1;
-        border-bottom: 1px solid rgba(0,0,0,0.45);
+        border-bottom: 1.5px solid #1f2937;
       }
       .mp-sq-name {
-        font-size: clamp(0.42rem, 0.72vw, 0.62rem); font-weight: 800; color: #f8fafc;
-        line-height: 1.06; padding: 0 1px; word-break: break-word;
+        font-size: clamp(0.41rem, 0.72vw, 0.62rem); font-weight: 900; color: #111827;
+        line-height: 1.05; padding: 0 2px; word-break: break-word;
+        font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
       }
       .mp-sq-price {
-        font-size: clamp(0.4rem, 0.68vw, 0.58rem); font-weight: 900; color: #cbd5e1;
+        font-size: clamp(0.4rem, 0.68vw, 0.58rem); font-weight: 800; color: #374151;
       }
       .mp-owner-dot {
         position: absolute; bottom: 2px; right: 2px;
-        width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid #ffffff;
-        box-shadow: 0 0 5px #000;
+        width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #ffffff;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
       }
       .mp-sq-tokens {
         position: absolute; inset: 0; pointer-events: none;
@@ -447,16 +557,16 @@ export function mount(container, ctx) {
         padding: 3px;
       }
       .mp-board-tok {
-        font-size: clamp(0.84rem, 1.65vw, 1.32rem); line-height: 1;
-        filter: drop-shadow(0 2px 3px rgba(0,0,0,0.95));
-        background: rgba(9, 11, 20, 0.68); border-radius: 50%; padding: 2px;
-        border: 2px solid var(--ptc, #fff);
+        font-size: clamp(0.86rem, 1.65vw, 1.34rem); line-height: 1;
+        filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55));
+        background: rgba(255, 253, 245, 0.92); border-radius: 50%; padding: 2px;
+        border: 2px solid var(--ptc, #111827);
         transition: transform 0.14s ease;
       }
       .mp-board-tok.cur {
-        border-color: #facc15;
-        background: radial-gradient(circle, rgba(250, 204, 21, 0.45), rgba(9, 11, 20, 0.88));
-        box-shadow: 0 0 14px #facc15, 0 0 6px var(--ptc, #fff);
+        border-color: #d97706;
+        background: radial-gradient(circle, #fef08a, #ffffff);
+        box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.75), 0 0 14px rgba(217, 119, 6, 0.85);
         animation: mpCurToken 0.72s ease-in-out infinite alternate;
         z-index: 6;
       }
@@ -473,124 +583,144 @@ export function mount(container, ctx) {
         100% { transform: translateY(0) scale(1.15); }
       }
 
-      /* CENTRE DU PLATEAU (BANQUE + CAGNOTTE + LAST ROLL + TRANSFER + ACTIONS) */
+      /* CENTRE DU PLATEAU CLASSIQUE VERT MENTHE + FILIGRANE ROUGE MONOPOLY */
       .mp-center {
         grid-row: 2 / 11; grid-column: 2 / 11;
-        background: radial-gradient(circle at center, #132238 0%, #09101d 100%);
-        padding: clamp(7px, 1.2vw, 14px);
+        background:
+          radial-gradient(circle at 50% 45%, #d9eedb 0%, #c6e3c8 72%, #b7d9b9 100%);
+        padding: clamp(7px, 1.25vw, 14px);
         display: flex; flex-direction: column; justify-content: space-between; align-items: center;
         gap: 6px; overflow-y: auto; position: relative;
       }
+      .mp-vintage-logo {
+        display: inline-block;
+        padding: 3px 14px; border-radius: 6px;
+        background: #dc2626; border: 2px solid #ffffff;
+        box-shadow: 0 0 0 2px #991b1b, 0 4px 10px rgba(0, 0, 0, 0.22);
+        color: #ffffff; font-weight: 900; font-size: clamp(0.76rem, 1.45vw, 1.05rem);
+        letter-spacing: 2px; text-transform: uppercase;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+      }
 
       .mp-center-top {
-        display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; width: 100%;
+        display: flex; align-items: center; justify-content: center; gap: 7px; flex-wrap: wrap; width: 100%;
       }
       .mp-bank-anchor {
-        display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 99px;
-        background: rgba(56, 189, 248, 0.14); border: 1.5px solid #38bdf8;
-        font-size: 0.74rem; font-weight: 900; color: #bae6fd;
+        display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 99px;
+        background: #ffffff; border: 1.5px solid #1e3a8a;
+        font-size: 0.72rem; font-weight: 900; color: #1e3a8a;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.12);
       }
       .mp-pot-box {
-        display: inline-flex; align-items: center; gap: 7px; padding: 5px 13px; border-radius: 99px;
-        background: linear-gradient(135deg, rgba(250, 204, 21, 0.2), rgba(249, 115, 22, 0.18));
-        border: 1.5px solid #facc15;
-        box-shadow: 0 0 18px rgba(250, 204, 21, 0.22);
+        display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 99px;
+        background: linear-gradient(135deg, #fef3c7, #fde68a);
+        border: 2px solid #b45309;
+        box-shadow: 0 2px 8px rgba(180, 83, 9, 0.24);
       }
-      .mp-pot-val { font-size: clamp(0.9rem, 1.8vw, 1.25rem); font-weight: 900; color: #facc15; font-family: ui-monospace, monospace; }
+      .mp-pot-val { font-size: clamp(0.88rem, 1.75vw, 1.18rem); font-weight: 900; color: #92400e; font-family: ui-monospace, monospace; }
 
       .mp-transfer-box {
-        width: 100%; padding: 7px 10px; border-radius: 11px; text-align: center;
-        background: rgba(15, 23, 42, 0.9); border: 1.5px solid rgba(56, 189, 248, 0.42);
+        width: 100%; padding: 6px 10px; border-radius: 10px; text-align: center;
+        background: rgba(255, 253, 245, 0.92); border: 1.5px solid #84a98c; color: #1f2937;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.08);
       }
-      .mp-transfer-box.heavy { border-color: #f97316; background: rgba(249, 115, 22, 0.18); }
+      .mp-transfer-box.heavy { border-color: #d97706; background: #fffbeb; }
       .mp-transfer-box.heist {
-        border: 2px solid #ef4444;
-        background: linear-gradient(135deg, rgba(220, 38, 38, 0.34), rgba(249, 115, 22, 0.28));
-        box-shadow: 0 0 26px rgba(239, 68, 68, 0.65);
+        border: 2px solid #dc2626;
+        background: linear-gradient(135deg, #fee2e2, #ffedd5);
+        box-shadow: 0 0 18px rgba(220, 38, 38, 0.45);
         animation: mpPop 0.36s ease-out;
       }
       .mp-transfer-box.jackpot {
-        border: 2px solid #22c55e;
-        background: linear-gradient(135deg, rgba(34, 197, 94, 0.28), rgba(250, 204, 21, 0.24));
-        box-shadow: 0 0 26px rgba(34, 197, 94, 0.55);
+        border: 2px solid #16a34a;
+        background: linear-gradient(135deg, #dcfce7, #fef3c7);
+        box-shadow: 0 0 18px rgba(22, 163, 74, 0.42);
       }
       @keyframes mpPop { from { transform: scale(1.08); } to { transform: scale(1); } }
       .mp-transfer-flow {
         display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap;
-        font-weight: 900; font-size: clamp(0.76rem, 1.25vw, 0.94rem);
+        font-weight: 900; font-size: clamp(0.75rem, 1.2vw, 0.9rem);
       }
       .mp-transfer-amt {
-        font-family: ui-monospace, monospace; font-size: clamp(0.88rem, 1.6vw, 1.16rem);
-        padding: 1px 8px; border-radius: 7px; background: rgba(0,0,0,0.48); color: #facc15;
+        font-family: ui-monospace, monospace; font-size: clamp(0.86rem, 1.55vw, 1.12rem);
+        padding: 1px 8px; border-radius: 7px; background: #14532d; color: #fef08a;
       }
 
       .mp-mini-dice-row {
         display: flex; align-items: center; justify-content: center; gap: 8px;
       }
-      .mp-mini-die { width: clamp(32px, 4.4vw, 44px); height: clamp(32px, 4.4vw, 44px); }
+      .mp-mini-die {
+        width: clamp(32px, 4.3vw, 44px); height: clamp(32px, 4.3vw, 44px);
+        filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.25));
+      }
 
       .mp-turn-banner {
-        width: 100%; padding: 9px 11px; border-radius: 12px; text-align: center;
-        background: rgba(8, 12, 24, 0.94); border: 1.5px solid var(--tc, #38bdf8);
+        width: 100%; padding: 9px 11px; border-radius: 11px; text-align: center;
+        background: rgba(255, 253, 246, 0.96); border: 2px solid var(--tc, #15803d);
+        box-shadow: 0 4px 12px rgba(20, 50, 28, 0.16);
         display: flex; flex-direction: column; gap: 7px; align-items: center;
       }
 
       .mp-card-drawn {
-        width: 100%; padding: 7px 10px; border-radius: 10px; font-size: 0.76rem; font-weight: 800;
-        background: rgba(250, 204, 21, 0.14); border: 1.5px solid #facc15; color: #fef08a;
-        text-align: center;
+        width: 100%; padding: 7px 10px; border-radius: 9px; font-size: 0.75rem; font-weight: 800;
+        background: #fef3c7; border: 2px dashed #d97706; color: #78350f;
+        text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,0.1);
       }
 
       .mp-mini-log {
-        width: 100%; max-height: 62px; overflow-y: auto;
-        font-size: 0.68rem; color: #94a3b8; text-align: left;
-        background: rgba(4, 7, 15, 0.72); border-radius: 8px; padding: 5px 7px;
+        width: 100%; max-height: 58px; overflow-y: auto;
+        font-size: 0.67rem; color: #374151; text-align: left;
+        background: rgba(255, 255, 255, 0.65); border: 1px solid rgba(44, 62, 53, 0.22);
+        border-radius: 8px; padding: 5px 7px;
         display: flex; flex-direction: column; gap: 2px;
       }
 
-      /* CARTES JOUEURS AUTOUR DE LA TABLE */
+      /* CARTES JOUEURS PAPIER CRÈME POSÉES SUR LA TABLE EN BOIS */
       .mp-pcard {
         position: relative;
-        background: rgba(10, 14, 26, 0.95); border: 2px solid rgba(255,255,255,0.12);
-        border-top: 4px solid var(--pc); border-radius: 13px; padding: 9px 10px;
+        background: #fdf9ef; border: 2px solid #9c6f44;
+        border-top: 5px solid var(--pc); border-radius: 12px; padding: 9px 10px;
         display: flex; flex-direction: column; gap: 6px; transition: 0.16s;
+        color: #1f2937;
+        box-shadow: 0 6px 16px rgba(45, 24, 9, 0.34);
       }
       .mp-pcard.cur {
-        border-color: #facc15;
-        background: linear-gradient(160deg, rgba(250, 204, 21, 0.15), rgba(10, 14, 26, 0.96));
-        box-shadow: 0 0 22px rgba(250, 204, 21, 0.34), inset 0 0 0 1px rgba(250, 204, 21, 0.4);
+        border-color: #d97706;
+        background: linear-gradient(160deg, #fffbeb 0%, #fef9c3 100%);
+        box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.55), 0 8px 22px rgba(120, 53, 15, 0.42);
       }
-      .mp-pcard.bankrupt { opacity: 0.4; filter: grayscale(0.9); }
+      .mp-pcard.bankrupt { opacity: 0.48; filter: grayscale(0.85); }
       .mp-pcard.cash-flash-gain { animation: mpGainFlash 0.65s ease; }
       .mp-pcard.cash-flash-loss { animation: mpLossFlash 0.65s ease; }
-      @keyframes mpGainFlash { 0%,100% {} 35% { box-shadow: 0 0 28px rgba(34, 197, 94, 0.85); border-color: #22c55e; } }
-      @keyframes mpLossFlash { 0%,100% {} 35% { box-shadow: 0 0 28px rgba(239, 68, 68, 0.85); border-color: #ef4444; } }
+      @keyframes mpGainFlash { 0%,100% {} 35% { box-shadow: 0 0 26px rgba(22, 163, 74, 0.85); border-color: #16a34a; } }
+      @keyframes mpLossFlash { 0%,100% {} 35% { box-shadow: 0 0 26px rgba(220, 38, 38, 0.85); border-color: #dc2626; } }
 
       .mp-pcard-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
       .mp-pcard-cash {
-        font-family: ui-monospace, monospace; font-size: 1rem; font-weight: 900; color: #4ade80;
+        font-family: ui-monospace, monospace; font-size: 1.02rem; font-weight: 900; color: #15803d;
       }
-      .mp-pcard-cash.low { color: #ef4444; }
+      .mp-pcard-cash.low { color: #dc2626; }
       .mp-turn-tag {
-        font-size: 0.64rem; font-weight: 900; padding: 1px 6px; border-radius: 99px;
-        background: #facc15; color: #090b14; letter-spacing: 0.4px;
+        font-size: 0.62rem; font-weight: 900; padding: 1px 6px; border-radius: 99px;
+        background: #d97706; color: #ffffff; letter-spacing: 0.4px;
       }
       .mp-seat-num {
-        font-size: 0.66rem; font-weight: 900; padding: 1px 5px; border-radius: 5px;
-        background: rgba(255,255,255,0.1); color: #cbd5e1;
+        font-size: 0.65rem; font-weight: 900; padding: 1px 5px; border-radius: 5px;
+        background: #ece2cf; color: #5c3a1d;
       }
       .mp-hand-meta {
-        display: flex; gap: 5px; flex-wrap: wrap; align-items: center; font-size: 0.7rem; color: #cbd5e1; font-weight: 800;
+        display: flex; gap: 5px; flex-wrap: wrap; align-items: center; font-size: 0.7rem; color: #4b5563; font-weight: 800;
       }
       .mp-mini-cards { display: flex; flex-wrap: wrap; gap: 3px; }
       .mp-prop-pill {
         display: inline-flex; align-items: center; gap: 2px;
-        padding: 2px 5px; border-radius: 5px; font-size: 0.64rem; font-weight: 800;
-        background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
-        border-top: 3px solid var(--gc); color: #f8fafc; cursor: pointer;
+        padding: 2px 6px; border-radius: 5px; font-size: 0.65rem; font-weight: 800;
+        background: #ffffff; border: 1px solid #cbd5e1;
+        border-top: 4px solid var(--gc); color: #111827; cursor: pointer;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.08);
       }
-      .mp-prop-pill:hover { border-color: #ffffff; }
-      .mp-prop-pill.mort { opacity: 0.48; text-decoration: line-through; }
+      .mp-prop-pill:hover { border-color: #111827; transform: translateY(-1px); }
+      .mp-prop-pill.mort { opacity: 0.5; text-decoration: line-through; background: #e5e7eb; }
 
       /* === COUCHE FX BILLETS VOLANTS & POPUPS +/-€ === */
       #mp-fx-layer {
@@ -599,23 +729,23 @@ export function mount(container, ctx) {
       .mp-shell:fullscreen #mp-fx-layer { position: absolute; }
       .mp-fly-bill {
         position: absolute; font-size: 1.55rem; line-height: 1;
-        filter: drop-shadow(0 4px 8px rgba(0,0,0,0.65));
+        filter: drop-shadow(0 4px 8px rgba(0,0,0,0.45));
         will-change: transform, opacity;
       }
       .mp-fly-amt {
         position: absolute; padding: 4px 12px; border-radius: 99px;
-        background: rgba(8, 12, 24, 0.94); border: 2px solid #facc15;
-        color: #facc15; font-family: ui-monospace, monospace; font-weight: 900; font-size: 1rem;
-        white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,0.7);
+        background: #14532d; border: 2px solid #facc15;
+        color: #fef08a; font-family: ui-monospace, monospace; font-weight: 900; font-size: 1rem;
+        white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,0.45);
         will-change: transform, opacity;
       }
       .mp-fly-amt.heist {
-        border-color: #ef4444; background: linear-gradient(135deg, #b91c1c, #ea580c);
-        color: #ffffff; font-size: 1.2rem; box-shadow: 0 0 28px rgba(239, 68, 68, 0.85);
+        border-color: #fef08a; background: linear-gradient(135deg, #b91c1c, #ea580c);
+        color: #ffffff; font-size: 1.2rem; box-shadow: 0 0 28px rgba(220, 38, 38, 0.8);
       }
       .mp-delta-pop {
-        position: absolute; font-family: ui-monospace, monospace; font-weight: 900; font-size: 1.1rem;
-        text-shadow: 0 2px 8px #000; white-space: nowrap;
+        position: absolute; font-family: ui-monospace, monospace; font-weight: 900; font-size: 1.15rem;
+        text-shadow: 0 2px 6px rgba(0,0,0,0.75); white-space: nowrap;
         animation: mpDeltaFloat 1.25s ease-out forwards;
       }
       @keyframes mpDeltaFloat {
@@ -624,33 +754,41 @@ export function mount(container, ctx) {
         100% { opacity: 0; transform: translate(-50%, -44px) scale(0.98); }
       }
 
-      /* MODALES (DANS .mp-shell POUR MARCHER EN PLEIN ÉCRAN !) */
+      /* MODALES PARCHEMIN CLASSIQUE (DANS .mp-shell POUR LE PLEIN ÉCRAN) */
       .mp-modal-bg {
         position: fixed; inset: 0; z-index: 1250;
-        background: rgba(4, 7, 16, 0.84); backdrop-filter: blur(6px);
+        background: rgba(15, 36, 20, 0.72); backdrop-filter: blur(5px);
         display: flex; align-items: center; justify-content: center; padding: 16px;
       }
       .mp-shell:fullscreen .mp-modal-bg { position: absolute; }
       .mp-modal-bg.hidden { display: none; }
       .mp-modal-box {
-        width: 100%; max-width: 580px; max-height: 88vh; overflow-y: auto;
+        width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto;
         display: flex; flex-direction: column; gap: 11px;
+        background: #fdfaf1 !important; color: #1f2937 !important;
+        border: 3px solid #7c4d25 !important; border-radius: 14px !important; padding: 16px !important;
+        box-shadow: 0 20px 50px rgba(0,0,0,0.5) !important;
+      }
+      .mp-modal-box input {
+        background: #ffffff !important; color: #111827 !important;
+        border: 1.5px solid #b89c78 !important; border-radius: 8px; padding: 6px 8px; width: 100%;
       }
       .mp-deed-head {
-        padding: 12px; border-radius: 11px; text-align: center;
-        background: var(--gc, #334155); color: #ffffff; text-shadow: 0 1px 4px rgba(0,0,0,0.7);
+        padding: 12px; border-radius: 9px; text-align: center;
+        background: var(--gc, #14532d); color: #ffffff; border: 2px solid #1f2937;
+        text-shadow: 0 1px 3px rgba(0,0,0,0.65);
       }
       .mp-rent-table { display: flex; flex-direction: column; gap: 4px; font-size: 0.83rem; }
       .mp-rent-row {
-        display: flex; justify-content: space-between; padding: 4px 8px; border-radius: 6px;
-        background: rgba(255,255,255,0.04);
+        display: flex; justify-content: space-between; padding: 5px 9px; border-radius: 6px;
+        background: #f3ede0; color: #1f2937;
       }
-      .mp-rent-row.cur { background: rgba(250, 204, 21, 0.22); border: 1px solid #facc15; font-weight: 900; color: #fef08a; }
+      .mp-rent-row.cur { background: #fef3c7; border: 1.5px solid #d97706; font-weight: 900; color: #78350f; }
       .mp-rule-item {
-        padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,0.04);
-        border-left: 3px solid var(--rc, #38bdf8); font-size: 0.83rem; color: #e2e8f0; line-height: 1.42;
+        padding: 10px 12px; border-radius: 9px; background: #f5efe2;
+        border-left: 4px solid var(--rc, #15803d); font-size: 0.83rem; color: #1f2937; line-height: 1.42;
       }
-      .mp-rule-item strong { display: block; color: var(--rc, #38bdf8); margin-bottom: 3px; font-size: 0.89rem; }
+      .mp-rule-item strong { display: block; color: var(--rc, #15803d); margin-bottom: 3px; font-size: 0.89rem; }
     </style>
 
     <div id="mp-shell" class="mp-shell">
@@ -659,28 +797,28 @@ export function mount(container, ctx) {
 
       <!-- MODALE ℹ️ RÈGLES -->
       <div id="mp-rules-modal" class="mp-modal-bg hidden">
-        <div class="card mp-modal-box">
+        <div class="mp-modal-box">
           <div class="mp-topbar">
-            <h3 style="margin:0;color:#facc15;">ℹ️ Règles — Monopoly D+</h3>
-            <button type="button" id="mp-rules-close" class="btn-ghost btn-mini">✕ Fermer</button>
+            <h3 style="margin:0;color:#78350f;">ℹ️ Règles — Monopoly D+</h3>
+            <button type="button" id="mp-rules-close" class="mp-btn">✕ Fermer</button>
           </div>
-          <div class="mp-rule-item" style="--rc:#22c55e;">
+          <div class="mp-rule-item" style="--rc:#15803d;">
             <strong>🎲 1. Lancer 3D façon Pokéball & Doubles</strong>
             Attrape les 2 dés directement sur le plateau, fais des cercles pour mettre de l'effet 🌀 et balance-les ! Passer par <strong>Départ</strong> = <strong>+200 €</strong> (<strong>+300 €</strong> pile dessus). Un <strong>Double</strong> fait rejouer — <strong>3 doubles d'affilée = Prison</strong>.
           </div>
-          <div class="mp-rule-item" style="--rc:#f97316;">
+          <div class="mp-rule-item" style="--rc:#c2410c;">
             <strong>🏨 2. Maisons (1 à 4) puis Hôtels (1 à 3 !)</strong>
-            Possède toute une couleur pour doubler le loyer nu et construire uniformément : <strong>1 → 4 Maisons (🏠)</strong>, puis <strong>1 → 3 Hôtels (🏨🏨🏨)</strong> (jusqu'à <strong>5 000 €</strong> sur le Pic de Nore !).
+            Possède toute une couleur pour doubler le loyer nu et construire uniformément : <strong>1 → 4 Maisons (🏠)</strong>, puis <strong>1 → 3 Hôtels (🏨🏨🏨)</strong> (jusqu'à <strong>5 000 €</strong> au Sommet du Pic de Nore !).
           </div>
-          <div class="mp-rule-item" style="--rc:#facc15;">
-            <strong>💰 3. La Cagnotte au milieu (Parc Gratuit)</strong>
-            Toutes les taxes (URSSAF, Carbone), cautions et amendes vont dans la <strong>Cagnotte au centre</strong>. Tomber sur <strong>🅿️ Parc Gratuit</strong> rafle 100 % du pactole !
+          <div class="mp-rule-item" style="--rc:#b45309;">
+            <strong>🌳 3. La Cagnotte au milieu (Parc Gratuit)</strong>
+            Toutes les taxes (URSSAF, Carbone), cautions et amendes vont dans la <strong>Cagnotte au centre</strong>. Tomber sur <strong>🌳 Parc Gratuit</strong> rafle 100 % du pactole !
           </div>
-          <div class="mp-rule-item" style="--rc:#ef4444;">
+          <div class="mp-rule-item" style="--rc:#b91c1c;">
             <strong>⛓️ 4. Prison</strong>
             Sortie via caution <strong>50 €</strong> (vers la cagnotte), carte <strong>🔑 Sortie de Prison</strong> ou <strong>Double</strong> en 3 essais.
           </div>
-          <div class="mp-rule-item" style="--rc:#c084fc;">
+          <div class="mp-rule-item" style="--rc:#6d28d9;">
             <strong>🤝 5. Échanges, Hypothèque & Faillite</strong>
             Propose des échanges (terrains + cash) pendant ton tour. En cas de dette, vends des bâtiments (50 %) ou hypothèque des terrains (50 %), sinon <strong>💀 Faillite</strong>.
           </div>
@@ -689,7 +827,7 @@ export function mount(container, ctx) {
 
       <!-- MODALE DYNAMIQUE (CASE / CONSTRUIRE / ÉCHANGE) -->
       <div id="mp-dyn-modal" class="mp-modal-bg hidden">
-        <div id="mp-dyn-box" class="card mp-modal-box"></div>
+        <div id="mp-dyn-box" class="mp-modal-box"></div>
       </div>
     </div>
   `;
@@ -769,12 +907,10 @@ export function mount(container, ctx) {
     const count = isHeist || isJackpot ? 11 : (tr.amount >= 300 ? 7 : 5);
     const glyph = isJackpot ? "💰" : (isHeist ? "💸" : "💵");
 
-    // Pop immédiat sur le payeur
     if (tr.fromAnchor && tr.fromAnchor !== "bank" && tr.fromAnchor !== "pot") {
       spawnDeltaPop(tr.fromAnchor, `-${fmtEur(tr.amount)}`, "#ef4444");
     }
 
-    // Billets qui volent en courbe vers le destinataire
     for (let i = 0; i < count; i++) {
       const delay = i * 52;
       const dur = 680 + Math.random() * 180;
@@ -808,7 +944,6 @@ export function mount(container, ctx) {
       }, delay);
     }
 
-    // Badge du montant volant au milieu du flux
     const badge = document.createElement("div");
     badge.className = `mp-fly-amt ${isHeist ? "heist" : ""}`;
     badge.textContent = `${glyph} ${fmtEur(tr.amount)}`;
@@ -830,7 +965,6 @@ export function mount(container, ctx) {
     };
     requestAnimationFrame(stepBadge);
 
-    // Pop vert à l'arrivée chez le destinataire
     setTimeout(() => {
       if (tr.toAnchor && tr.toAnchor !== "bank") {
         spawnDeltaPop(tr.toAnchor, `+${fmtEur(tr.amount)}`, isJackpot ? "#facc15" : "#4ade80");
@@ -840,7 +974,6 @@ export function mount(container, ctx) {
 
   function playTransferBatch(batch) {
     if (!batch || !Array.isArray(batch.items) || batch.items.length === 0) return;
-    transferFlashUntil = performance.now() + 3200;
 
     let highestTier = "normal";
     batch.items.forEach((tr, idx) => {
@@ -1009,9 +1142,7 @@ export function mount(container, ctx) {
     st.logs = arr.slice(0, 14);
   }
 
-  function beginTransferBatch(st) {
-    st._pendingTransfers = [];
-  }
+  function beginTransferBatch(st) { st._pendingTransfers = []; }
 
   function pushTransfer(st, { fromId = null, toId = null, fromAnchor = "bank", toAnchor = "bank", fromLabel = "🏦 Banque", toLabel = "💰 Cagnotte", amount, reason, forceTier = null }) {
     if (!amount || amount <= 0) return;
@@ -1022,9 +1153,9 @@ export function mount(container, ctx) {
       fromAnchor: fromId || fromAnchor,
       toAnchor: toId || toAnchor,
       fromName: fP ? `${TOKEN_BY_ID[fP.token]?.icon || ""} ${fP.name}` : fromLabel,
-      fromColor: fP?.color || "#94a3b8",
+      fromColor: fP?.color || "#374151",
       toName: tP ? `${TOKEN_BY_ID[tP.token]?.icon || ""} ${tP.name}` : toLabel,
-      toColor: tP?.color || "#facc15",
+      toColor: tP?.color || "#b45309",
       amount: Math.round(amount),
       reason: reason || "",
       tier
@@ -1136,7 +1267,7 @@ export function mount(container, ctx) {
         pushTransfer(st, { fromAnchor: "pot", fromLabel: "💰 CAGNOTTE", toId: pid, amount: pot, reason: "JACKPOT PARC GRATUIT !", forceTier: "jackpot" });
         pushLog(st, `🎰 JACKPOT ! ${p.name} rafle ${fmtEur(pot)} de la Cagnotte !`);
       } else {
-        pushLog(st, `🅿️ ${p.name} se repose au Parc Gratuit (cagnotte vide).`);
+        pushLog(st, `🌳 ${p.name} fait une pause au soleil au Parc Gratuit.`);
       }
       st.turnStep = "end";
       return;
@@ -1200,7 +1331,7 @@ export function mount(container, ctx) {
           if (take > 0) {
             op.cash -= take;
             p.cash += take;
-            pushTransfer(st, { fromId: oid, toId: pid, amount: take, reason: "Tournée au sommet" });
+            pushTransfer(st, { fromId: oid, toId: pid, amount: take, reason: "Tournée au Paris" });
           }
         });
         st.turnStep = "end";
@@ -1211,7 +1342,7 @@ export function mount(container, ctx) {
           others.forEach((oid) => {
             p.cash -= card.amount;
             st.players[oid].cash += card.amount;
-            pushTransfer(st, { fromId: pid, toId: oid, amount: card.amount, reason: "Tournée Biscotte" });
+            pushTransfer(st, { fromId: pid, toId: oid, amount: card.amount, reason: "Tournée au BBC" });
           });
           st.turnStep = "end";
         } else {
@@ -1234,7 +1365,6 @@ export function mount(container, ctx) {
       return;
     }
 
-    // Propriété achetable
     const pr = st.properties?.[String(newPos)];
     if (!pr || !pr.owner) {
       if (p.cash >= sq.price) {
@@ -1269,7 +1399,6 @@ export function mount(container, ctx) {
     }
   }
 
-  // --- APPLIQUE LE RÉSULTAT UNE FOIS QUE LES DÉS 3D SONT RETOMBÉS ---
   async function applyRollOutcome(throwPayload, byBot = false) {
     const st0 = latestState;
     if (!st0 || st0.phase !== "playing" || st0.turnStep !== "roll") return;
@@ -1368,7 +1497,6 @@ export function mount(container, ctx) {
     return false;
   }
 
-  // Ouvre le lancer Pokéball 3D directement sur le plateau !
   function openInteractive3DRoll() {
     const st = latestState;
     if (!st || st.phase !== "playing" || st.turnStep !== "roll" || st.activeThrow || hopAnimRunning) return;
@@ -1382,9 +1510,9 @@ export function mount(container, ctx) {
     dice3d.promptThrow({
       count: 2,
       title: `👆 ${curP.name} : attrape les 2 dés et lance sur le plateau !`,
-      accentColor: curP.color || "#facc15",
+      accentColor: curP.color || "#d97706",
       rollerName: curP.name,
-      rollerColor: curP.color || "#facc15",
+      rollerColor: curP.color || "#d97706",
       onRelease: (throwPayload) => {
         ctx.updateData("", {
           activeThrow: { ...throwPayload, playerId: curP.id, ts: serverNow() }
@@ -1634,7 +1762,6 @@ export function mount(container, ctx) {
     await ctx.setData("", st);
   }
 
-  // --- ÉCHANGES ---
   async function sendTradeOffer() {
     const st0 = latestState;
     if (!st0 || st0.phase !== "playing" || st0.turnPlayerId !== ctx.myId) return;
@@ -1696,7 +1823,6 @@ export function mount(container, ctx) {
     await ctx.setData("", st);
   }
 
-  // --- DÉMARRAGE ---
   async function startGame() {
     if (!ctx.isHost()) return;
     const humans = Object.values(ctx.getPlayers());
@@ -1776,7 +1902,7 @@ export function mount(container, ctx) {
       pendingDebt: null,
       pendingTrade: null,
       winnerId: null,
-      logs: [{ id: `lg_${now}`, text: `🎩 Bienvenue au Monopoly D+ ! ${playersObj[order[0]].name} commence avec ${fmtEur(cfgStartCash)} !` }]
+      logs: [{ id: `lg_${now}`, text: `🌳 Partie lancée au parc ! ${playersObj[order[0]].name} commence avec ${fmtEur(cfgStartCash)} !` }]
     });
   }
 
@@ -1808,7 +1934,7 @@ export function mount(container, ctx) {
     });
   }
 
-  // --- MODALES DYNAMIQUES (INSPECTEUR / CONSTRUIRE / ÉCHANGE) ---
+  // --- MODALES DYNAMIQUES (TITRE DE PROPRIÉTÉ / CONSTRUIRE / ÉCHANGE) ---
   function renderDynModal() {
     const st = latestState;
     if (!st || st.phase !== "playing") { closeDynModal(); return; }
@@ -1817,7 +1943,7 @@ export function mount(container, ctx) {
       const sq = BOARD[inspectSqIdx];
       const pr = st.properties?.[String(sq.i)];
       const ownerP = pr?.owner ? st.players?.[pr.owner] : null;
-      const gCol = sq.group ? GROUP_COLORS[sq.group]?.hex : "#334155";
+      const gCol = sq.group ? GROUP_COLORS[sq.group]?.hex : "#14532d";
       const isMineAndMyTurn = pr?.owner === ctx.myId && st.turnPlayerId === ctx.myId;
       const bChk = isMineAndMyTurn ? canBuildOn(st, ctx.myId, sq.i) : { ok: false };
       const sChk = isMineAndMyTurn ? canSellBuildOn(st, ctx.myId, sq.i) : { ok: false };
@@ -1834,7 +1960,7 @@ export function mount(container, ctx) {
               </div>
             `).join("")}
           </div>
-          <div style="font-size:0.76rem;color:#94a3b8;display:flex;justify-content:space-between;">
+          <div style="font-size:0.76rem;color:#6b7280;display:flex;justify-content:space-between;">
             <span>Maison / 1ᵉʳ Hôtel : <strong>${fmtEur(sq.build)}</strong></span>
             <span>2ᵉ & 3ᵉ Hôtels : <strong>${fmtEur(sq.hotelBuild)}</strong></span>
           </div>
@@ -1852,20 +1978,20 @@ export function mount(container, ctx) {
           <div class="mp-rent-row"><span>2 services possédés</span><strong>10 × les dés</strong></div>
         </div>`;
       } else {
-        rentHtml = `<p class="subtitle" style="text-align:center;">Case spéciale du plateau Monopoly D+.</p>`;
+        rentHtml = `<p style="text-align:center;color:#4b5563;font-size:0.84rem;margin:4px 0;">Case spéciale du plateau Monopoly D+.</p>`;
       }
 
       dynBox.innerHTML = `
         <div class="mp-deed-head" style="--gc:${gCol};">
-          <div style="font-size:0.72rem;font-weight:800;opacity:0.85;">${sq.group ? GROUP_COLORS[sq.group].name.toUpperCase() : "CASE SPÉCIALE"}</div>
-          <h3 style="margin:2px 0 0;font-size:1.18rem;">${sq.icon || ""} ${ctx.esc(sq.name)}</h3>
-          ${sq.price ? `<div style="font-size:0.86rem;font-weight:900;margin-top:3px;">Prix : ${fmtEur(sq.price)} • Hypothèque : ${fmtEur(sq.price / 2)}</div>` : ""}
+          <div style="font-size:0.7rem;font-weight:800;opacity:0.9;letter-spacing:0.6px;">${sq.group ? GROUP_COLORS[sq.group].name.toUpperCase() : "CASE SPÉCIALE"}</div>
+          <h3 style="margin:3px 0 0;font-size:1.18rem;">${sq.icon || ""} ${ctx.esc(sq.name)}</h3>
+          ${sq.price ? `<div style="font-size:0.84rem;font-weight:900;margin-top:3px;">Prix : ${fmtEur(sq.price)} • Hypothèque : ${fmtEur(sq.price / 2)}</div>` : ""}
         </div>
 
         <div style="text-align:center;font-size:0.84rem;font-weight:800;">
           ${ownerP
             ? `Propriétaire : <strong style="color:${ownerP.color};">${TOKEN_BY_ID[ownerP.token]?.icon || ""} ${ctx.esc(ownerP.name)}</strong> ${pr.mortgaged ? "🔒 (HYPOTHÉQUÉE)" : ""}`
-            : (sq.price ? `<span style="color:#4ade80;">Terrain libre à l'achat</span>` : "")}
+            : (sq.price ? `<span style="color:#15803d;">Terrain libre à l'achat</span>` : "")}
         </div>
 
         ${rentHtml}
@@ -1873,21 +1999,21 @@ export function mount(container, ctx) {
         ${isMineAndMyTurn && sq.price ? `
           <div class="mp-row" style="justify-content:center;padding-top:4px;">
             ${sq.type === "prop" ? `
-              <button type="button" id="mp-d-build" class="btn-primary btn-mini" ${bChk.ok ? "" : "disabled"} title="${bChk.why || ""}">
+              <button type="button" id="mp-d-build" class="mp-btn green" ${bChk.ok ? "" : "disabled"} title="${bChk.why || ""}">
                 🏗️ Construire ${bChk.ok ? `(${fmtEur(bChk.cost)})` : ""}
               </button>
-              <button type="button" id="mp-d-sell" class="btn-ghost btn-mini" ${sChk.ok ? "" : "disabled"}>
+              <button type="button" id="mp-d-sell" class="mp-btn" ${sChk.ok ? "" : "disabled"}>
                 🔨 Vendre bâtiment ${sChk.ok ? `(+${fmtEur(sChk.refund)})` : ""}
               </button>
             ` : ""}
-            <button type="button" id="mp-d-mort" class="btn-ghost btn-mini">
+            <button type="button" id="mp-d-mort" class="mp-btn">
               ${pr.mortgaged ? `🔓 Lever hypothèque (-${fmtEur(sq.price * 0.55)})` : `🏦 Hypothéquer (+${fmtEur(sq.price / 2)})`}
             </button>
           </div>
-          ${sq.type === "prop" && !bChk.ok && bChk.why ? `<small style="text-align:center;color:#94a3b8;">💡 ${ctx.esc(bChk.why)}</small>` : ""}
+          ${sq.type === "prop" && !bChk.ok && bChk.why ? `<small style="text-align:center;color:#6b7280;">💡 ${ctx.esc(bChk.why)}</small>` : ""}
         ` : ""}
 
-        <button type="button" id="mp-dyn-close" class="btn-ghost">Fermer</button>
+        <button type="button" id="mp-dyn-close" class="mp-btn">Fermer</button>
       `;
 
       dynBox.querySelector("#mp-d-build")?.addEventListener("click", () => actionBuild(sq.i));
@@ -1902,29 +2028,29 @@ export function mount(container, ctx) {
       const myProps = getOwnedPropsOf(st, ctx.myId);
       dynBox.innerHTML = `
         <div class="mp-topbar">
-          <h3 style="margin:0;color:#ffb703;">🏗️ Gérer mes Propriétés (${fmtEur(st.players?.[ctx.myId]?.cash)})</h3>
-          <button type="button" id="mp-dyn-close" class="btn-ghost btn-mini">✕ Fermer</button>
+          <h3 style="margin:0;color:#78350f;">🏗️ Gérer mes Propriétés (${fmtEur(st.players?.[ctx.myId]?.cash)})</h3>
+          <button type="button" id="mp-dyn-close" class="mp-btn">✕ Fermer</button>
         </div>
-        ${myProps.length === 0 ? `<p class="subtitle">Tu ne possèdes aucune propriété pour le moment.</p>` : `
+        ${myProps.length === 0 ? `<p style="color:#4b5563;font-size:0.86rem;">Tu ne possèdes aucune propriété pour le moment.</p>` : `
           <div style="display:flex;flex-direction:column;gap:7px;">
             ${myProps.map((item) => {
               const gc = GROUP_COLORS[item.sq.group]?.hex || "#64748b";
               const bChk = canBuildOn(st, ctx.myId, item.idx);
               const sChk = canSellBuildOn(st, ctx.myId, item.idx);
               return `
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.04);border-left:4px solid ${gc};">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:10px;background:#f5efe2;border-left:5px solid ${gc};">
                   <div>
-                    <div style="font-weight:900;font-size:0.86rem;">${ctx.esc(item.sq.name)} ${item.mortgaged ? "🔒" : levelBadge(item.level)}</div>
-                    <small style="color:#94a3b8;">Loyer actuel : <strong>${fmtEur(computeRent(st, item.idx, 7))}</strong></small>
+                    <div style="font-weight:900;font-size:0.86rem;color:#111827;">${ctx.esc(item.sq.name)} ${item.mortgaged ? "🔒" : levelBadge(item.level)}</div>
+                    <small style="color:#4b5563;">Loyer actuel : <strong>${fmtEur(computeRent(st, item.idx, 7))}</strong></small>
                   </div>
                   <div class="mp-row" style="gap:5px;">
                     ${item.sq.type === "prop" ? `
-                      <button type="button" class="mp-chip ${bChk.ok ? "active" : ""}" data-mg-b="${item.idx}" ${bChk.ok ? "" : "disabled"} title="${bChk.why || ""}">
+                      <button type="button" class="mp-btn ${bChk.ok ? "green" : ""}" data-mg-b="${item.idx}" ${bChk.ok ? "" : "disabled"} title="${bChk.why || ""}">
                         +${item.level >= 4 ? "🏨" : "🏠"} ${bChk.ok ? fmtEur(bChk.cost) : ""}
                       </button>
-                      ${(item.level || 0) > 0 ? `<button type="button" class="mp-chip" data-mg-s="${item.idx}" ${sChk.ok ? "" : "disabled"}>🔨 +${sChk.refund || 0}€</button>` : ""}
+                      ${(item.level || 0) > 0 ? `<button type="button" class="mp-btn" data-mg-s="${item.idx}" ${sChk.ok ? "" : "disabled"}>🔨 +${sChk.refund || 0}€</button>` : ""}
                     ` : ""}
-                    <button type="button" class="mp-chip" data-mg-m="${item.idx}">
+                    <button type="button" class="mp-btn" data-mg-m="${item.idx}">
                       ${item.mortgaged ? `🔓 -${Math.round(item.sq.price * 0.55)}€` : `🏦 +${Math.round(item.sq.price / 2)}€`}
                     </button>
                   </div>
@@ -1953,12 +2079,12 @@ export function mount(container, ctx) {
 
       dynBox.innerHTML = `
         <div class="mp-topbar">
-          <h3 style="margin:0;color:#c084fc;">🤝 Proposer un Échange</h3>
-          <button type="button" id="mp-dyn-close" class="btn-ghost btn-mini">✕ Fermer</button>
+          <h3 style="margin:0;color:#6d28d9;">🤝 Proposer un Échange</h3>
+          <button type="button" id="mp-dyn-close" class="mp-btn">✕ Fermer</button>
         </div>
 
         <div class="mp-row">
-          <strong style="font-size:0.82rem;color:#94a3b8;">Avec :</strong>
+          <strong style="font-size:0.82rem;color:#4b5563;">Avec :</strong>
           ${others.map((o) => `
             <button type="button" class="mp-chip ${tradeDraft.toId === o.id ? "active" : ""}" data-tr-to="${o.id}">
               ${TOKEN_BY_ID[o.token]?.icon || ""} ${ctx.esc(o.name)} (${fmtEur(o.cash)})
@@ -1967,34 +2093,34 @@ export function mount(container, ctx) {
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-          <div style="padding:10px;border-radius:10px;background:rgba(255,255,255,0.04);">
-            <strong style="font-size:0.8rem;color:#4ade80;">Tu donnes :</strong>
+          <div style="padding:10px;border-radius:10px;background:#f3ede0;">
+            <strong style="font-size:0.8rem;color:#15803d;">Tu donnes :</strong>
             <div class="mp-row" style="margin:6px 0;">
               ${myProps.length > 0 ? myProps.map((p) => `
-                <button type="button" class="mp-chip ${tradeDraft.giveProps.includes(p.idx) ? "active" : ""}" style="border-top:3px solid ${GROUP_COLORS[p.sq.group]?.hex || "#fff"};" data-tr-gp="${p.idx}">
+                <button type="button" class="mp-chip ${tradeDraft.giveProps.includes(p.idx) ? "active" : ""}" style="border-top:3px solid ${GROUP_COLORS[p.sq.group]?.hex || "#111"};" data-tr-gp="${p.idx}">
                   ${ctx.esc(p.sq.short)}
                 </button>
-              `).join("") : `<small style="color:#64748b;">Aucun terrain nu</small>`}
+              `).join("") : `<small style="color:#6b7280;">Aucun terrain nu</small>`}
             </div>
-            <label style="font-size:0.75rem;color:#94a3b8;">Cash offert (€) :</label>
+            <label style="font-size:0.74rem;color:#4b5563;font-weight:700;">Cash offert (€) :</label>
             <input id="mp-tr-gc" type="number" min="0" max="${st.players[ctx.myId]?.cash || 0}" step="50" value="${tradeDraft.giveCash}" />
           </div>
 
-          <div style="padding:10px;border-radius:10px;background:rgba(255,255,255,0.04);">
-            <strong style="font-size:0.8rem;color:#facc15;">Tu demandes :</strong>
+          <div style="padding:10px;border-radius:10px;background:#f3ede0;">
+            <strong style="font-size:0.8rem;color:#b45309;">Tu demandes :</strong>
             <div class="mp-row" style="margin:6px 0;">
               ${theirProps.length > 0 ? theirProps.map((p) => `
-                <button type="button" class="mp-chip ${tradeDraft.askProps.includes(p.idx) ? "active" : ""}" style="border-top:3px solid ${GROUP_COLORS[p.sq.group]?.hex || "#fff"};" data-tr-ap="${p.idx}">
+                <button type="button" class="mp-chip ${tradeDraft.askProps.includes(p.idx) ? "active" : ""}" style="border-top:3px solid ${GROUP_COLORS[p.sq.group]?.hex || "#111"};" data-tr-ap="${p.idx}">
                   ${ctx.esc(p.sq.short)}
                 </button>
-              `).join("") : `<small style="color:#64748b;">Aucun terrain nu</small>`}
+              `).join("") : `<small style="color:#6b7280;">Aucun terrain nu</small>`}
             </div>
-            <label style="font-size:0.75rem;color:#94a3b8;">Cash demandé (€) :</label>
+            <label style="font-size:0.74rem;color:#4b5563;font-weight:700;">Cash demandé (€) :</label>
             <input id="mp-tr-ac" type="number" min="0" max="${st.players[tradeDraft.toId]?.cash || 0}" step="50" value="${tradeDraft.askCash}" />
           </div>
         </div>
 
-        <button type="button" id="mp-tr-send" class="btn-primary">🤝 ENVOYER LA PROPOSITION</button>
+        <button type="button" id="mp-tr-send" class="mp-btn green" style="padding:10px;font-size:0.9rem;">🤝 ENVOYER LA PROPOSITION</button>
       `;
 
       dynBox.querySelector("#mp-dyn-close")?.addEventListener("click", closeDynModal);
@@ -2023,7 +2149,7 @@ export function mount(container, ctx) {
     dynModal.classList.add("hidden");
   }
 
-  // --- PILOTAGE DES BOTS IA (LANCENT EUX AUSSI LES VRAIS DÉS 3D SUR LE PLATEAU !) ---
+  // --- PILOTAGE DES BOTS IA ---
   function scheduleBotTurnIfNeeded(st) {
     clearTimeout(botTimer);
     if (!ctx.isHost() || !st || st.phase !== "playing") return;
@@ -2087,7 +2213,7 @@ export function mount(container, ctx) {
     }, 950);
   }
 
-  // --- CARTE D'UN JOUEUR AUTOUR DE LA TABLE ---
+  // --- CARTE D'UN JOUEUR AUTOUR DE LA TABLE EN BOIS ---
   function renderPlayerSeatCard(st, pid, isEnded) {
     const p = st.players?.[pid];
     if (!p) return "";
@@ -2106,10 +2232,10 @@ export function mount(container, ctx) {
             ${avatarHTML(p, 26)}
             <span style="font-size:1.18rem;line-height:1;">${tok}</span>
             <div style="min-width:0;">
-              <div style="font-weight:900;font-size:0.84rem;color:${p.color};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:115px;">
+              <div style="font-weight:900;font-size:0.84rem;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:115px;">
                 ${ctx.esc(p.name)} ${p.isBot ? "🤖" : ""}
               </div>
-              <div style="font-size:0.66rem;color:#94a3b8;">
+              <div style="font-size:0.66rem;color:#6b7280;font-weight:700;">
                 ${p.bankrupt ? "💀 Faillite" : `${p.inJail ? "⛓️ Prison" : `📍 ${ctx.esc(sqHere?.short || "")}`}`}
               </div>
             </div>
@@ -2123,21 +2249,21 @@ export function mount(container, ctx) {
         <div class="mp-hand-meta">
           <span>🃏 ${handCount} carte${handCount > 1 ? "s" : ""}</span>
           <span>• 🏠 ${owned.length}</span>
-          ${(p.jailCards || 0) > 0 ? `<span style="color:#4ade80;">• 🔑×${p.jailCards}</span>` : ""}
+          ${(p.jailCards || 0) > 0 ? `<span style="color:#15803d;">• 🔑×${p.jailCards}</span>` : ""}
         </div>
 
         ${owned.length > 0 ? `
           <div class="mp-mini-cards">
             ${owned.map((item) => `
               <button type="button" class="mp-prop-pill ${item.mortgaged ? "mort" : ""}"
-                      style="--gc:${GROUP_COLORS[item.sq.group]?.hex || "#fff"};"
+                      style="--gc:${GROUP_COLORS[item.sq.group]?.hex || "#111"};"
                       data-inspect="${item.idx}" title="Cliquer pour voir le loyer">
                 <span>${ctx.esc(item.sq.short)}</span>
                 ${item.level > 0 ? `<span>${levelBadge(item.level)}</span>` : ""}
               </button>
             `).join("")}
           </div>
-        ` : `<small style="font-size:0.66rem;color:#64748b;">Aucune carte encore</small>`}
+        ` : `<small style="font-size:0.66rem;color:#9ca3af;">Aucune carte encore</small>`}
       </div>
     `;
   }
@@ -2147,9 +2273,7 @@ export function mount(container, ctx) {
     const st = latestState;
     const isHost = ctx.isHost();
 
-    // =========================================================
-    // PHASE 1 : LOBBY FERMÉ + CHOIX DES PIONS RIGOLOS
-    // =========================================================
+    // PHASE 1 : LOBBY SUR LA TABLE EN BOIS DANS LE PARC
     if (!st || !st.phase || st.phase === "setup") {
       clearTimeout(botTimer);
       clearTimeout(staleThrowTimer);
@@ -2167,67 +2291,69 @@ export function mount(container, ctx) {
       const totalWithBots = humans.length + (cfgBots > 0 ? cfgBots : (humans.length < 2 ? 2 : 0));
 
       root.innerHTML = `
-        <div class="card mp-card">
-          <div class="mp-topbar">
+        <div class="mp-wood-table">
+          <div class="mp-wood-header">
             <div>
-              <strong style="color:#ffb703;font-size:1.12rem;">🎩 MONOPOLY D+ — DÉS 3D & 3 HÔTELS</strong>
-              <div style="font-size:0.78rem;color:#94a3b8;">Tout le monde doit être prêt au départ ! Choisis ton pion avant que l'hôte lance la table.</div>
+              <strong style="color:#fde68a;font-size:1.06rem;">🌳 MONOPOLY D+ — ÉDITION PARC D'ÉTÉ</strong>
+              <div style="font-size:0.75rem;color:#f5deb3;">Installez-vous autour de la table en bois et choisissez votre pion !</div>
             </div>
             <div class="mp-row">
-              <button type="button" id="mp-fs-btn" class="btn-ghost btn-mini">⛶ Plein écran</button>
+              <button type="button" id="mp-fs-btn" class="mp-btn dark-wood">⛶ Plein écran</button>
               <button type="button" id="mp-btn-rules" class="mp-info-btn" title="Règles exactes">i</button>
             </div>
           </div>
 
-          <h3 style="margin:0;color:#38bdf8;font-size:0.94rem;">1. Choisis ton pion rigolo (${humans.length} joueur${humans.length > 1 ? "s" : ""} autour de la table)</h3>
+          <div class="mp-parchment">
+            <h3 style="margin:0;color:#14532d;font-size:0.95rem;">1. Choisis ton pion (${humans.length} joueur${humans.length > 1 ? "s" : ""} autour de la table)</h3>
 
-          <div class="mp-token-grid">
-            ${TOKENS.map((t) => {
-              const isMine = myToken === t.id;
-              const otherName = takenByOther.get(t.id);
-              return `
-                <button type="button" class="mp-token-btn ${isMine ? "mine" : ""} ${otherName ? "taken" : ""}" data-tok="${t.id}" ${otherName ? "disabled" : ""}>
-                  <span class="mp-token-icon">${t.icon}</span>
-                  <strong style="font-size:0.8rem;">${t.name}</strong>
-                  <small style="font-size:0.68rem;color:${isMine ? "#4ade80" : "#94a3b8"};">
-                    ${isMine ? "✓ TON PION" : (otherName ? `Pris (${ctx.esc(otherName)})` : "Libre")}
-                  </small>
-                </button>
-              `;
-            }).join("")}
-          </div>
-
-          <div class="mp-row" style="padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.04);">
-            <strong style="font-size:0.78rem;color:#ffb703;">👥 À table :</strong>
-            ${humans.map((p) => `
-              <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;background:rgba(255,255,255,0.08);font-size:0.78rem;font-weight:800;">
-                ${avatarHTML(p, 20)}
-                <span style="color:${p.color};">${ctx.esc(p.name)}</span>
-                <span>${TOKEN_BY_ID[picks[p.id]]?.icon || "⏳"}</span>
-              </span>
-            `).join("")}
-          </div>
-
-          ${isHost ? `
-            <div class="mp-row" style="justify-content:space-between;padding:10px 12px;border-radius:12px;background:rgba(8,12,24,0.9);border:1px solid rgba(255,255,255,0.12);">
-              <div class="mp-row">
-                <strong style="font-size:0.78rem;color:#ffb703;">💵 Cash départ :</strong>
-                ${[1500, 2000, 3000].map((v) => `<button type="button" class="mp-chip ${cfgStartCash === v ? "active" : ""}" data-cash="${v}">${fmtEur(v)}</button>`).join("")}
-              </div>
-              <div class="mp-row">
-                <strong style="font-size:0.78rem;color:#ffb703;">💰 Cagnotte :</strong>
-                ${[0, 200, 500].map((v) => `<button type="button" class="mp-chip ${cfgStartPot === v ? "active" : ""}" data-pot="${v}">${fmtEur(v)}</button>`).join("")}
-              </div>
-              <div class="mp-row">
-                <strong style="font-size:0.78rem;color:#ffb703;">🤖 Bots :</strong>
-                ${[0, 1, 2, 3].map((b) => `<button type="button" class="mp-chip ${cfgBots === b ? "active" : ""}" data-bots="${b}">${b === 0 ? "Auto" : `+${b}`}</button>`).join("")}
-              </div>
+            <div class="mp-token-grid">
+              ${TOKENS.map((t) => {
+                const isMine = myToken === t.id;
+                const otherName = takenByOther.get(t.id);
+                return `
+                  <button type="button" class="mp-token-btn ${isMine ? "mine" : ""} ${otherName ? "taken" : ""}" data-tok="${t.id}" ${otherName ? "disabled" : ""}>
+                    <span class="mp-token-icon">${t.icon}</span>
+                    <strong style="font-size:0.8rem;">${t.name}</strong>
+                    <small style="font-size:0.68rem;color:${isMine ? "#15803d" : "#6b7280"};font-weight:700;">
+                      ${isMine ? "✓ TON PION" : (otherName ? `Pris (${ctx.esc(otherName)})` : "Libre")}
+                    </small>
+                  </button>
+                `;
+              }).join("")}
             </div>
 
-            <button type="button" id="mp-launch" class="btn-primary" style="background:linear-gradient(135deg,#22c55e,#eab308,#ef4444);">
-              🎩 LANCER LE MONOPOLY D+ (${totalWithBots} JOUEURS • DÉS 3D SUR PLATEAU)
-            </button>
-          ` : `<p class="hint" style="text-align:center;">Choisis ton pion ci-dessus ! En attente de l'hôte (👑)...</p>`}
+            <div class="mp-row" style="padding:8px 10px;border-radius:10px;background:#f2ead8;border:1px solid #d6c3a5;">
+              <strong style="font-size:0.78rem;color:#78350f;">👥 À table :</strong>
+              ${humans.map((p) => `
+                <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;background:#ffffff;border:1px solid #d6c3a5;font-size:0.78rem;font-weight:800;color:#111827;">
+                  ${avatarHTML(p, 20)}
+                  <span>${ctx.esc(p.name)}</span>
+                  <span>${TOKEN_BY_ID[picks[p.id]]?.icon || "⏳"}</span>
+                </span>
+              `).join("")}
+            </div>
+
+            ${isHost ? `
+              <div class="mp-row" style="justify-content:space-between;padding:10px 12px;border-radius:11px;background:#f2ead8;border:1px solid #d6c3a5;">
+                <div class="mp-row">
+                  <strong style="font-size:0.78rem;color:#78350f;">💵 Cash départ :</strong>
+                  ${[1500, 2000, 3000].map((v) => `<button type="button" class="mp-chip ${cfgStartCash === v ? "active" : ""}" data-cash="${v}">${fmtEur(v)}</button>`).join("")}
+                </div>
+                <div class="mp-row">
+                  <strong style="font-size:0.78rem;color:#78350f;">💰 Cagnotte :</strong>
+                  ${[0, 200, 500].map((v) => `<button type="button" class="mp-chip ${cfgStartPot === v ? "active" : ""}" data-pot="${v}">${fmtEur(v)}</button>`).join("")}
+                </div>
+                <div class="mp-row">
+                  <strong style="font-size:0.78rem;color:#78350f;">🤖 Bots :</strong>
+                  ${[0, 1, 2, 3].map((b) => `<button type="button" class="mp-chip ${cfgBots === b ? "active" : ""}" data-bots="${b}">${b === 0 ? "Auto" : `+${b}`}</button>`).join("")}
+                </div>
+              </div>
+
+              <button type="button" id="mp-launch" class="mp-btn primary" style="padding:12px;font-size:0.96rem;">
+                🎩 LANCER LA PARTIE AU PARC (${totalWithBots} JOUEURS • DÉS 3D)
+              </button>
+            ` : `<p style="text-align:center;color:#6b7280;font-size:0.84rem;margin:4px 0;">Choisis ton pion ci-dessus ! En attente de l'hôte (👑)...</p>`}
+          </div>
         </div>
       `;
 
@@ -2245,13 +2371,10 @@ export function mount(container, ctx) {
       return;
     }
 
-    // =========================================================
-    // PHASE 2 & 3 : TABLE EN DIRECT (JOUEURS AUTOUR DU PLATEAU)
-    // =========================================================
+    // PHASE 2 & 3 : TABLE EN BOIS EN DIRECT
     const isEnded = st.phase === "ended";
     if (isEnded) publishWinScore(st);
 
-    // Détection d'un nouveau déplacement à animer case par case !
     let newMoveToAnimate = null;
     if (st.lastMove?.id && st.lastMove.id !== lastMoveAnimId) {
       lastMoveAnimId = st.lastMove.id;
@@ -2261,7 +2384,6 @@ export function mount(container, ctx) {
       }
     }
 
-    // Détection d'un nouveau lot de transferts d'argent à faire voler !
     let newTransferBatch = null;
     if (st.transferBatch?.id && st.transferBatch.id !== lastTransferBatchId) {
       lastTransferBatchId = st.transferBatch.id;
@@ -2276,7 +2398,6 @@ export function mount(container, ctx) {
     const curSq = curP ? BOARD[curP.pos] : BOARD[0];
     const isRollingNow = Boolean(st.activeThrow);
 
-    // Ordre de passage visuel en haut
     const orderBarHtml = (st.order || []).map((pid, idx) => {
       const p = st.players?.[pid];
       if (!p) return "";
@@ -2286,17 +2407,15 @@ export function mount(container, ctx) {
         <span class="mp-order-pill ${isCur ? "cur" : ""} ${p.bankrupt ? "dead" : ""}">
           <span>${idx + 1}.</span>
           <span>${TOKEN_BY_ID[p.token]?.icon || "🎩"}</span>
-          <span style="color:${p.color};">${ctx.esc(p.name)}</span>
+          <span style="color:#111827;">${ctx.esc(p.name)}</span>
           ${isCur ? "<span>🎯</span>" : ""}
         </span>${arrow}
       `;
     }).join("");
 
-    // Répartition des joueurs tout autour de la table
     const seats = computeTableSeats(st.order || [], ctx.myId);
     const hasSideSeats = seats.left.length > 0 || seats.right.length > 0;
 
-    // 40 cases du plateau (avec position visuelle override si un pion s'apprête à sautiller)
     const activeDisplayPos = curP && !curP.bankrupt
       ? (visualPosOverrides[curPid] !== undefined ? visualPosOverrides[curPid] : curP.pos)
       : -1;
@@ -2317,13 +2436,13 @@ export function mount(container, ctx) {
       if (side === "corner") {
         inner = `
           <div style="font-size:clamp(1.05rem,2.1vw,1.6rem);line-height:1;">${sq.icon}</div>
-          <div class="mp-sq-name" style="color:#ffb703;">${sq.short}</div>
+          <div class="mp-sq-name" style="color:#7f1d1d;">${sq.short}</div>
         `;
       } else {
         inner = `
           ${sq.type === "prop" ? `<div class="mp-band" style="background:${gCol};">${levelBadge(pr?.level)}</div>` : `<div style="font-size:clamp(0.82rem,1.4vw,1.1rem);margin-top:2px;">${sq.icon || ""}</div>`}
           <div class="mp-sq-name">${sq.short}</div>
-          <div class="mp-sq-price">${sq.price ? `${sq.price}€` : (sq.amount ? `-${sq.amount}€` : "")}</div>
+          <div class="mp-sq-price">${sq.price ? `${sq.price} €` : (sq.amount ? `-${sq.amount} €` : "")}</div>
         `;
       }
 
@@ -2344,9 +2463,11 @@ export function mount(container, ctx) {
         ? `<span class="mp-owner-dot" style="background:${ownerP.color};" title="Propriété de ${ctx.esc(ownerP.name)}"></span>`
         : "";
 
+      const cornerTypeCls = sq.type === "go" ? "sq-go" : (sq.type === "jail" ? "sq-jail" : (sq.type === "park" ? "sq-park" : (sq.type === "gojail" ? "sq-gojail" : "")));
+
       return `
-        <div class="mp-sq ${side === "corner" ? "corner" : ""} ${pr?.mortgaged ? "mortgaged" : ""} ${activeDisplayPos === sq.i ? "active-pos" : ""}"
-             style="grid-row:${r};grid-column:${c};${ownerP ? `box-shadow:inset 0 0 0 2px ${ownerP.color}88;` : ""}"
+        <div class="mp-sq ${side === "corner" ? `corner ${cornerTypeCls}` : ""} ${pr?.mortgaged ? "mortgaged" : ""} ${activeDisplayPos === sq.i ? "active-pos" : ""}"
+             style="grid-row:${r};grid-column:${c};${ownerP ? `box-shadow:inset 0 0 0 2.5px ${ownerP.color};` : ""}"
              data-inspect="${sq.i}">
           ${inner}
           ${ownerMark}
@@ -2355,19 +2476,18 @@ export function mount(container, ctx) {
       `;
     }).join("");
 
-    // Bloc d'action central
     let centerActionHtml = "";
     if (isEnded) {
       const winP = st.winnerId ? st.players?.[st.winnerId] : null;
       centerActionHtml = `
-        <div class="mp-turn-banner" style="--tc:#ffb703;">
+        <div class="mp-turn-banner" style="--tc:#b45309;">
           <div style="font-size:2rem;">🏆</div>
-          <strong style="color:#ffb703;font-size:1.05rem;">VICTOIRE DE ${ctx.esc(winP?.name?.toUpperCase() || "?")} !</strong>
-          <small style="color:#cbd5e1;">Patrimoine : ${fmtEur(computeNetWorth(st, st.winnerId))}</small>
+          <strong style="color:#92400e;font-size:1.05rem;">VICTOIRE DE ${ctx.esc(winP?.name?.toUpperCase() || "?")} !</strong>
+          <small style="color:#4b5563;font-weight:700;">Patrimoine : ${fmtEur(computeNetWorth(st, st.winnerId))}</small>
           ${isHost ? `
             <div class="mp-row" style="justify-content:center;">
-              <button type="button" id="mp-replay" class="btn-primary btn-mini">🔄 Rejouer</button>
-              <button type="button" id="mp-to-setup" class="btn-ghost btn-mini">⚙️ Changer pions</button>
+              <button type="button" id="mp-replay" class="mp-btn green">🔄 Rejouer</button>
+              <button type="button" id="mp-to-setup" class="mp-btn">⚙️ Changer pions</button>
             </div>
           ` : ""}
         </div>
@@ -2377,57 +2497,57 @@ export function mount(container, ctx) {
       let btns = "";
 
       if (isRollingNow) {
-        btns = `<div style="font-size:0.82rem;color:#facc15;font-weight:900;">🎲 ${ctx.esc(curP.name)} lance les dés 3D sur le plateau...</div>`;
+        btns = `<div style="font-size:0.82rem;color:#b45309;font-weight:900;">🎲 ${ctx.esc(curP.name)} lance les dés 3D sur le plateau...</div>`;
       } else if (amTurn) {
         if (st.turnStep === "roll") {
           if (curP.inJail) {
             btns = `
               <div class="mp-row" style="justify-content:center;">
-                <button type="button" id="mp-act-roll" class="btn-primary btn-mini">🎲 Lancer 3D — Double (${(curP.jailTurns || 0) + 1}/3)</button>
-                <button type="button" id="mp-act-jailpay" class="btn-ghost btn-mini" ${curP.cash >= 50 ? "" : "disabled"}>💸 Caution 50 €</button>
-                ${(curP.jailCards || 0) > 0 ? `<button type="button" id="mp-act-jailcard" class="btn-ghost btn-mini" style="border-color:#22c55e;color:#86efac;">🔑 Carte</button>` : ""}
+                <button type="button" id="mp-act-roll" class="mp-btn primary">🎲 Lancer 3D — Double (${(curP.jailTurns || 0) + 1}/3)</button>
+                <button type="button" id="mp-act-jailpay" class="mp-btn" ${curP.cash >= 50 ? "" : "disabled"}>💸 Caution 50 €</button>
+                ${(curP.jailCards || 0) > 0 ? `<button type="button" id="mp-act-jailcard" class="mp-btn green">🔑 Carte</button>` : ""}
               </div>
             `;
           } else {
             btns = `
               <div class="mp-row" style="justify-content:center;">
-                <button type="button" id="mp-act-roll" class="btn-primary" style="background:linear-gradient(135deg,#facc15,#fb5607);color:#090b14;">🎲 LANCER LES 2 DÉS (3D)</button>
-                <button type="button" id="mp-act-manage" class="btn-ghost btn-mini">🏗️ Gérer</button>
-                <button type="button" id="mp-act-trade" class="btn-ghost btn-mini" style="border-color:#c084fc;color:#e9d5ff;">🤝 Échanger</button>
+                <button type="button" id="mp-act-roll" class="mp-btn primary" style="padding:8px 15px;font-size:0.86rem;">🎲 LANCER LES 2 DÉS (3D)</button>
+                <button type="button" id="mp-act-manage" class="mp-btn">🏗️ Gérer</button>
+                <button type="button" id="mp-act-trade" class="mp-btn">🤝 Échanger</button>
               </div>
             `;
           }
         } else if (st.turnStep === "buy") {
           btns = `
-            <div style="font-size:0.8rem;color:#e2e8f0;font-weight:800;">${ctx.esc(curSq.name)} est libre (${fmtEur(curSq.price)}) !</div>
+            <div style="font-size:0.8rem;color:#111827;font-weight:800;">${ctx.esc(curSq.name)} est libre (${fmtEur(curSq.price)}) !</div>
             <div class="mp-row" style="justify-content:center;">
-              <button type="button" id="mp-act-buy" class="btn-primary btn-mini" style="background:linear-gradient(135deg,#16a34a,#22c55e);">💰 Acheter (${fmtEur(curSq.price)})</button>
-              <button type="button" id="mp-act-skipbuy" class="btn-ghost btn-mini">⏭️ Passer</button>
+              <button type="button" id="mp-act-buy" class="mp-btn green">💰 Acheter (${fmtEur(curSq.price)})</button>
+              <button type="button" id="mp-act-skipbuy" class="mp-btn">⏭️ Passer</button>
             </div>
           `;
         } else if (st.turnStep === "debt" && st.pendingDebt) {
           const canPay = curP.cash >= st.pendingDebt.amount;
           btns = `
-            <div style="font-size:0.78rem;color:#fca5a5;font-weight:900;">🚨 DETTE : ${fmtEur(st.pendingDebt.amount)} (${ctx.esc(st.pendingDebt.reason)})</div>
+            <div style="font-size:0.78rem;color:#b91c1c;font-weight:900;">🚨 DETTE : ${fmtEur(st.pendingDebt.amount)} (${ctx.esc(st.pendingDebt.reason)})</div>
             <div class="mp-row" style="justify-content:center;">
-              <button type="button" id="mp-act-paydebt" class="btn-primary btn-mini" ${canPay ? "" : "disabled"}>💸 Payer ${fmtEur(st.pendingDebt.amount)}</button>
-              <button type="button" id="mp-act-manage" class="btn-ghost btn-mini">🏗️ Vendre / Hypothéquer</button>
-              <button type="button" id="mp-act-bankrupt" class="btn-ghost btn-mini" style="border-color:#ef4444;color:#fca5a5;">💀 Faillite</button>
+              <button type="button" id="mp-act-paydebt" class="mp-btn green" ${canPay ? "" : "disabled"}>💸 Payer ${fmtEur(st.pendingDebt.amount)}</button>
+              <button type="button" id="mp-act-manage" class="mp-btn">🏗️ Vendre / Hypothéquer</button>
+              <button type="button" id="mp-act-bankrupt" class="mp-btn danger">💀 Faillite</button>
             </div>
           `;
         } else if (st.turnStep === "end") {
           btns = `
             <div class="mp-row" style="justify-content:center;">
-              <button type="button" id="mp-act-end" class="btn-primary btn-mini" style="background:linear-gradient(135deg,#0ea5e9,#22c55e);">
+              <button type="button" id="mp-act-end" class="mp-btn green">
                 ${st.canRollAgain && !curP.inJail ? "⚡ DOUBLE — RELANCER !" : "▶ FIN DE TOUR"}
               </button>
-              <button type="button" id="mp-act-manage" class="btn-ghost btn-mini">🏗️ Construire</button>
-              <button type="button" id="mp-act-trade" class="btn-ghost btn-mini" style="border-color:#c084fc;color:#e9d5ff;">🤝 Échanger</button>
+              <button type="button" id="mp-act-manage" class="mp-btn">🏗️ Construire</button>
+              <button type="button" id="mp-act-trade" class="mp-btn">🤝 Échanger</button>
             </div>
           `;
         }
       } else {
-        btns = `<div style="font-size:0.78rem;color:#94a3b8;font-weight:700;">${curP.isBot ? "🤖 Le Bot réfléchit..." : `⏳ En attente de ${ctx.esc(curP.name)}...`}</div>`;
+        btns = `<div style="font-size:0.78rem;color:#4b5563;font-weight:700;">${curP.isBot ? "🤖 Le Bot réfléchit..." : `⏳ En attente de ${ctx.esc(curP.name)}...`}</div>`;
       }
 
       const tr = st.pendingTrade;
@@ -2437,23 +2557,23 @@ export function mount(container, ctx) {
         const gNames = (tr.giveProps || []).map((i) => BOARD[i]?.short).join(", ");
         const aNames = (tr.askProps || []).map((i) => BOARD[i]?.short).join(", ");
         tradeBanner = `
-          <div style="width:100%;padding:7px;border-radius:9px;background:rgba(168,85,247,0.2);border:1.5px solid #c084fc;font-size:0.75rem;">
+          <div style="width:100%;padding:7px;border-radius:9px;background:#f3e8ff;border:1.5px solid #7c3aed;font-size:0.75rem;color:#3b0764;">
             <strong>🤝 ${ctx.esc(pf?.name || "")} ⇄ ${ctx.esc(pt?.name || "")}</strong><br/>
             <span>Donne : ${gNames || "—"} ${tr.giveCash ? `+ ${fmtEur(tr.giveCash)}` : ""} • Demande : ${aNames || "—"} ${tr.askCash ? `+ ${fmtEur(tr.askCash)}` : ""}</span>
             ${tr.toId === ctx.myId ? `
               <div class="mp-row" style="justify-content:center;margin-top:5px;">
-                <button type="button" id="mp-tr-yes" class="btn-primary btn-mini">✅ Accepter</button>
-                <button type="button" id="mp-tr-no" class="btn-ghost btn-mini">❌ Refuser</button>
+                <button type="button" id="mp-tr-yes" class="mp-btn green">✅ Accepter</button>
+                <button type="button" id="mp-tr-no" class="mp-btn danger">❌ Refuser</button>
               </div>
-            ` : (tr.fromId === ctx.myId ? `<div style="margin-top:4px;"><button type="button" id="mp-tr-no" class="btn-ghost btn-mini">Annuler</button></div>` : "")}
+            ` : (tr.fromId === ctx.myId ? `<div style="margin-top:4px;"><button type="button" id="mp-tr-no" class="mp-btn">Annuler</button></div>` : "")}
           </div>
         `;
       }
 
       centerActionHtml = `
         <div class="mp-turn-banner" style="--tc:${curP.color};">
-          <div style="font-size:0.82rem;font-weight:900;color:${curP.color};">
-            ${curTok} TOUR DE ${ctx.esc(curP.name.toUpperCase())} ${curP.inJail ? "⛓️ (PRISON)" : ""}
+          <div style="font-size:0.82rem;font-weight:900;color:#111827;">
+            ${curTok} TOUR DE <span style="color:${curP.color};">${ctx.esc(curP.name.toUpperCase())}</span> ${curP.inJail ? "⛓️ (PRISON)" : ""}
           </div>
           ${btns}
           ${tradeBanner}
@@ -2464,35 +2584,35 @@ export function mount(container, ctx) {
     const lt = st.lastTransfer;
     const transferHtml = lt ? `
       <div class="mp-transfer-box ${lt.tier}">
-        ${lt.tier === "heist" ? `<div style="font-size:0.68rem;font-weight:900;color:#fca5a5;letter-spacing:1px;">🚨 SOMME ASTRONOMIQUE ! 🚨</div>` : ""}
+        ${lt.tier === "heist" ? `<div style="font-size:0.68rem;font-weight:900;color:#b91c1c;letter-spacing:1px;">🚨 SOMME ASTRONOMIQUE ! 🚨</div>` : ""}
         <div class="mp-transfer-flow">
-          <span style="color:${lt.fromColor};">${ctx.esc(lt.fromName)}</span>
-          <span style="color:#94a3b8;">──►</span>
+          <span style="color:#1f2937;">${ctx.esc(lt.fromName)}</span>
+          <span style="color:#6b7280;">──►</span>
           <span class="mp-transfer-amt">💸 ${fmtEur(lt.amount)}</span>
-          <span style="color:#94a3b8;">──►</span>
-          <span style="color:${lt.toColor};">${ctx.esc(lt.toName)}</span>
+          <span style="color:#6b7280;">──►</span>
+          <span style="color:#1f2937;">${ctx.esc(lt.toName)}</span>
         </div>
-        <div style="font-size:0.68rem;color:#cbd5e1;margin-top:1px;">${ctx.esc(lt.reason)}</div>
+        <div style="font-size:0.68rem;color:#4b5563;font-weight:700;margin-top:1px;">${ctx.esc(lt.reason)}</div>
       </div>
-    ` : `<div class="mp-transfer-box"><small style="color:#94a3b8;">Les billets & gros loyers voleront ici en direct 💸</small></div>`;
+    ` : `<div class="mp-transfer-box"><small style="color:#4b5563;font-weight:700;">Les billets & loyers volent ici en direct 💸</small></div>`;
 
     root.innerHTML = `
-      <div class="card mp-card" style="padding:10px 12px;">
-        <div class="mp-topbar">
+      <div class="mp-wood-table">
+        <div class="mp-wood-header">
           <div class="mp-row">
-            <strong style="color:#ffb703;font-size:1rem;">🎩 Monopoly D+</strong>
-            ${!st.players?.[ctx.myId] ? `<span class="role-badge" style="color:#7dd3fc;">👀 SPECTATEUR</span>` : ""}
+            <strong style="color:#fde68a;font-size:1rem;">🌳 Monopoly D+ · Table du Parc</strong>
+            ${!st.players?.[ctx.myId] ? `<span style="padding:2px 8px;border-radius:99px;background:rgba(255,255,255,0.18);font-size:0.72rem;font-weight:800;">👀 SPECTATEUR</span>` : ""}
           </div>
           <div class="mp-row">
-            <button type="button" id="mp-fs-btn" class="btn-ghost btn-mini">⛶ ${document.fullscreenElement === shellEl ? "Quitter plein écran" : "Plein écran"}</button>
+            <button type="button" id="mp-fs-btn" class="mp-btn dark-wood">⛶ ${document.fullscreenElement === shellEl ? "Quitter plein écran" : "Plein écran"}</button>
             <button type="button" id="mp-btn-rules" class="mp-info-btn" title="Règles exactes">i</button>
-            ${isHost && !isEnded ? `<button type="button" id="mp-close-worth" class="btn-ghost btn-mini">🏆 Clôturer</button>` : ""}
-            ${isHost ? `<button type="button" id="mp-top-setup" class="btn-ghost btn-mini">⚙️ Lobby</button>` : ""}
+            ${isHost && !isEnded ? `<button type="button" id="mp-close-worth" class="mp-btn dark-wood">🏆 Clôturer</button>` : ""}
+            ${isHost ? `<button type="button" id="mp-top-setup" class="mp-btn dark-wood">⚙️ Lobby</button>` : ""}
           </div>
         </div>
 
         <div class="mp-order-bar">
-          <span style="font-size:0.72rem;font-weight:900;color:#94a3b8;">ORDRE :</span>
+          <span style="font-size:0.72rem;font-weight:900;color:#78350f;">ORDRE :</span>
           ${orderBarHtml}
         </div>
 
@@ -2505,11 +2625,13 @@ export function mount(container, ctx) {
               ${squaresHtml}
 
               <div class="mp-center">
+                <div class="mp-vintage-logo">MONOPOLY D+</div>
+
                 <div class="mp-center-top">
                   <div id="mp-bank-anchor" class="mp-bank-anchor">🏦 BANQUE</div>
                   <div id="mp-pot-anchor" class="mp-pot-box">
                     <span>💰</span>
-                    <span style="font-size:0.68rem;font-weight:900;color:#e2e8f0;">CAGNOTTE</span>
+                    <span style="font-size:0.66rem;font-weight:900;color:#78350f;">PARC</span>
                     <span class="mp-pot-val">${fmtEur(st.pot || 0)}</span>
                   </div>
                 </div>
@@ -2521,8 +2643,8 @@ export function mount(container, ctx) {
                   ${miniDiceSVG(st.lastRoll?.d2 || 1)}
                   ${st.lastRoll?.rollerName ? `
                     <div style="text-align:left;font-size:0.72rem;line-height:1.2;">
-                      <div style="font-weight:900;color:#fff;">${ctx.esc(st.lastRoll.rollerName)}</div>
-                      <div style="color:${st.lastRoll.isDouble ? "#facc15" : "#94a3b8"};font-weight:800;">
+                      <div style="font-weight:900;color:#111827;">${ctx.esc(st.lastRoll.rollerName)}</div>
+                      <div style="color:${st.lastRoll.isDouble ? "#b45309" : "#374151"};font-weight:800;">
                         ${st.lastRoll.sum}${st.lastRoll.isDouble ? " ⚡ DOUBLE" : ""}
                       </div>
                     </div>
@@ -2546,11 +2668,10 @@ export function mount(container, ctx) {
       </div>
     `;
 
-    // Attache (ou ré-attache sans coupure) la couche de dés 3D transparents sur le plateau
+    // Attache la surcouche de dés 3D transparents sur le plateau
     const boardEl = root.querySelector("#mp-board-wrap");
     if (boardEl) dice3d.attach(boardEl);
 
-    // Si un autre joueur (ou un Bot) vient de lancer les dés 3D, rejoue le même lancer en direct !
     clearTimeout(staleThrowTimer);
     if (st.activeThrow && st.activeThrow.id && !dice3d.hasSeen(st.activeThrow.id)) {
       const age = serverNow() - (st.activeThrow.ts || 0);
@@ -2560,7 +2681,6 @@ export function mount(container, ctx) {
         });
       }
     }
-    // Sécurité anti-blocage hôte si un joueur coupe son onglet en plein lancer 3D
     if (ctx.isHost() && st.activeThrow && st.turnStep === "roll") {
       staleThrowTimer = setTimeout(() => {
         if (latestState?.activeThrow?.id === st.activeThrow.id) {
@@ -2569,7 +2689,6 @@ export function mount(container, ctx) {
       }, 6500);
     }
 
-    // Lance la séquence visuelle : Sautillement case par case -> puis Billets volants -> puis suite Bot !
     if (newMoveToAnimate) {
       queuedTransfers = newTransferBatch;
       runPawnHopSequence(newMoveToAnimate, () => {
