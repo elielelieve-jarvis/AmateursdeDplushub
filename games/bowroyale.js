@@ -1175,7 +1175,7 @@ export function mount(container, ctx) {
         x: sp.x, y: sp.y, z: sp.z,
         yaw: sp.yaw, pitch: 0,
         hp: 100, shield: 0, alive: true, crouch: false, hasOp: false,
-        ts: Date.now()
+        ts: serverNow()
       };
     });
 
@@ -1194,13 +1194,13 @@ export function mount(container, ctx) {
     }
 
     await ctx.setData("", {
-      matchId: Date.now(),
+      matchId: serverNow(),
       phase: "playing",
       mode: cfg.mode,
       targetScore: cfg.targetScore,
       lobbyConfig: cfg,
       lobbyTeams,
-      startTime: Date.now(),
+      startTime: serverNow(),
       rematchAt: 0,
       rematchCfg: null,
       roster,
@@ -2210,7 +2210,7 @@ export function mount(container, ctx) {
         alive: myAlive,
         crouch: isCrouching,
         hasOp: opAmmo > 0,
-        ts: Date.now()
+        ts: serverNow()
       });
     }
 
@@ -2221,7 +2221,7 @@ export function mount(container, ctx) {
     }
 
     function collectPickup(pk, nowPerf) {
-      const nowDate = Date.now();
+      const nowDate = serverNow();
       if (pk.type === "shield" && myShield >= MAX_SHIELD) return;
       localPickupLock.set(pk.id, nowPerf + 1200);
       const nextRespawn = nowDate + PICKUP_RESPAWN_MS;
@@ -2262,7 +2262,7 @@ export function mount(container, ctx) {
     function releaseOpWeapon() {
       if (opWeaponState.holderId === ctx.myId || opAmmo > 0) {
         opAmmo = 0;
-        const nextResp = Date.now() + OP_RESPAWN_MS;
+        const nextResp = serverNow() + OP_RESPAWN_MS;
         opWeaponState = { holderId: null, respawnAt: nextResp };
         ctx.updateData("opWeapon", { holderId: null, respawnAt: nextResp });
         updateWeaponHud();
@@ -2292,10 +2292,10 @@ export function mount(container, ctx) {
           const pCenter = rMesh.position.clone().add(new THREE.Vector3(0, 1.0, 0));
           if (pCenter.distanceTo(center) <= radius) {
             triggerHitmarker(false);
-            const hitId = `h_${ctx.myId}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+            const hitId = `h_${ctx.myId}_${serverNow()}_${Math.random().toString(36).slice(2, 6)}`;
             ctx.setData(`hits/${hitId}`, {
-              id: hitId, fromId: ctx.myId, fromName: ctx.myPseudo, toId: pid,
-              dmg: splashDmg, headshot: false, weapon: "op", ts: Date.now()
+              id: hitId, matchId: initialState.matchId, fromId: ctx.myId, fromName: ctx.myPseudo, toId: pid,
+              dmg: splashDmg, headshot: false, weapon: "op", ts: serverNow()
             });
           }
         }
@@ -2312,9 +2312,9 @@ export function mount(container, ctx) {
     }
 
     function sendMobHit(mobId, dmg, weapon = "bow") {
-      const hitId = `mh_${ctx.myId}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+      const hitId = `mh_${ctx.myId}_${serverNow()}_${Math.random().toString(36).slice(2, 6)}`;
       ctx.setData(`mobHits/${hitId}`, {
-        id: hitId, mobId, fromId: ctx.myId, fromName: ctx.myPseudo, dmg, weapon, ts: Date.now()
+        id: hitId, mobId, fromId: ctx.myId, fromName: ctx.myPseudo, dmg, weapon, ts: serverNow()
       });
     }
 
@@ -2361,10 +2361,10 @@ export function mount(container, ctx) {
           triggerHitmarker(isBackstab);
           showToast(isBackstab ? "🔪💀 BACKSTAB ONE-SHOT !" : `🔪 CUT ! -${dmg} HP`, isBackstab ? "#ef4444" : "#facc15");
 
-          const hitId = `h_${ctx.myId}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+          const hitId = `h_${ctx.myId}_${serverNow()}_${Math.random().toString(36).slice(2, 6)}`;
           ctx.setData(`hits/${hitId}`, {
-            id: hitId, fromId: ctx.myId, fromName: ctx.myPseudo, toId: pid,
-            dmg, headshot: isBackstab, weapon: "knife", ts: Date.now()
+            id: hitId, matchId: initialState.matchId, fromId: ctx.myId, fromName: ctx.myPseudo, toId: pid,
+            dmg, headshot: isBackstab, weapon: "knife", ts: serverNow()
           });
           hitAny = true;
           break;
@@ -2402,7 +2402,7 @@ export function mount(container, ctx) {
     }
 
     function fireArrow(charge, isOpShot = false) {
-      const now = Date.now();
+      const now = serverNow();
       if (!isOpShot && now - lastShotTime < 260) return;
       if (isOpShot && now - lastOpShotTime < 210) return;
       if (isOpShot) lastOpShotTime = now;
@@ -2415,10 +2415,11 @@ export function mount(container, ctx) {
       const speed = isOpShot ? 76 : (22 + charge * 48);
       const baseDmg = isOpShot ? 85 : Math.round(20 + charge * 55);
       const dmg = (hasDmgBoost && !isOpShot) ? baseDmg * 2 : baseDmg;
-      const shotId = `s_${ctx.myId}_${now}_${Math.random().toString(36).slice(2, 5)}`;
+      const shotId = `s_${ctx.myId}_${now}_${Math.random().toString(36).slice(2, 6)}`;
 
       const shotData = {
         id: shotId,
+        matchId: initialState.matchId,
         ownerId: ctx.myId,
         ownerName: ctx.myPseudo,
         color: isOpShot ? "#facc15" : (hasDmgBoost ? "#f97316" : (myTeam ? TEAM_META[myTeam].color : ctx.myColor)),
@@ -2534,7 +2535,7 @@ export function mount(container, ctx) {
         nz: Math.round(normal.z * 1000) / 1000,
         rot: Math.round(Math.random() * 628) / 100,
         o2: (slot % 10) * 0.0015,
-        ts: Date.now()
+        ts: serverNow()
       };
       placePaintDotMesh(key, dotData);
       ctx.setData(`paint/${key}`, dotData);
@@ -2582,7 +2583,7 @@ export function mount(container, ctx) {
 
         if (opAmmo > 0) releaseOpWeapon();
 
-        const kfKey = `k_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+        const kfKey = `k_${serverNow()}_${Math.random().toString(36).slice(2, 6)}`;
         ctx.setData(`killfeed/${kfKey}`, {
           killerId: fromId || "?",
           killerName: fromName || "Ennemi",
@@ -2591,7 +2592,7 @@ export function mount(container, ctx) {
           headshot: Boolean(headshot),
           weapon,
           pts: 1,
-          ts: Date.now()
+          ts: serverNow()
         });
 
         respawnAt = performance.now() + 2600;
@@ -2692,9 +2693,9 @@ export function mount(container, ctx) {
             mob.hp = Math.max(0, mob.hp - (mh.dmg || 30));
             if (mob.hp <= 0) {
               mob.alive = false;
-              mob.respawnAt = Date.now() + 2600;
+              mob.respawnAt = serverNow() + 2600;
               const meta = MOB_TYPES[mob.type] || MOB_TYPES.duck;
-              const kfKey = `k_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+              const kfKey = `k_${serverNow()}_${Math.random().toString(36).slice(2, 6)}`;
               ctx.setData(`killfeed/${kfKey}`, {
                 killerId: mh.fromId,
                 killerName: mh.fromName,
@@ -2702,7 +2703,7 @@ export function mount(container, ctx) {
                 isMob: true,
                 pts: meta.pts,
                 weapon: mh.weapon || "bow",
-                ts: Date.now()
+                ts: serverNow()
               });
               ctx.updateData(`mobs/${mob.id}`, { alive: false, hp: 0, respawnAt: mob.respawnAt });
             } else {
@@ -2712,17 +2713,41 @@ export function mount(container, ctx) {
         }
       }
 
-      Object.values(st.shots || {}).forEach((s) => {
-        if (Date.now() - (s.ts || 0) < 10000) spawnArrowLocal(s);
-      });
+      // Synchro flèches & dégâts reçus (horloge serveur + consommation directe, zéro bug d'immortalité)
+      const netClean = {};
+      let hasNetClean = false;
 
-      Object.values(st.hits || {}).forEach((h) => {
-        if (seenHits.has(h.id)) return;
-        seenHits.add(h.id);
-        if (h.toId === ctx.myId && Date.now() - (h.ts || 0) < 6000) {
-          applyDamageToMe(h.dmg, h.fromId, h.fromName, h.headshot, h.weapon || "bow");
+      Object.entries(st.shots || {}).forEach(([sk, s]) => {
+        if (!s) return;
+        const age = serverNow() - (s.ts || 0);
+        if ((!s.matchId || s.matchId === initialState.matchId) && age < 15000) {
+          spawnArrowLocal(s);
+        } else if (ctx.isHost() && age > 20000) {
+          netClean[`shots/${sk}`] = null;
+          hasNetClean = true;
         }
       });
+
+      Object.entries(st.hits || {}).forEach(([hk, h]) => {
+        if (!h) return;
+        const hid = h.id || hk;
+        if (h.toId === ctx.myId) {
+          if (seenHits.has(hid)) return;
+          seenHits.add(hid);
+          netClean[`hits/${hk}`] = null;
+          hasNetClean = true;
+          if (!h.matchId || h.matchId === initialState.matchId) {
+            applyDamageToMe(h.dmg, h.fromId, h.fromName, h.headshot, h.weapon || "bow");
+          }
+          return;
+        }
+        if (ctx.isHost() && serverNow() - (h.ts || 0) > 15000) {
+          netClean[`hits/${hk}`] = null;
+          hasNetClean = true;
+        }
+      });
+
+      if (hasNetClean) ctx.updateData("", netClean);
 
       syncPaintFromFirebase(st.paint);
 
@@ -2933,7 +2958,7 @@ export function mount(container, ctx) {
       rafId = requestAnimationFrame(animate);
       const dt = Math.min(0.05, (now - prevTime) / 1000);
       prevTime = now;
-      const nowDate = Date.now();
+      const nowDate = serverNow();
 
       // Gestion du compte à rebours 3, 2, 1... avant relance
       if (rematchAt > 0) {
@@ -3273,10 +3298,10 @@ export function mount(container, ctx) {
                 if (isHead) showToast(`🎯 HEADSHOT ! -${finalDmg}`, "#ef4444");
                 else if (a.explosive) showToast(`💥 EXPLOSION DIRECTE ! -${finalDmg}`, "#facc15");
 
-                const hitId = `h_${ctx.myId}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+                const hitId = `h_${ctx.myId}_${serverNow()}_${Math.random().toString(36).slice(2, 6)}`;
                 ctx.setData(`hits/${hitId}`, {
-                  id: hitId, fromId: ctx.myId, fromName: ctx.myPseudo, toId: pid,
-                  dmg: finalDmg, headshot: isHead, weapon: a.explosive ? "op" : "bow", ts: Date.now()
+                  id: hitId, matchId: initialState.matchId, fromId: ctx.myId, fromName: ctx.myPseudo, toId: pid,
+                  dmg: finalDmg, headshot: isHead, weapon: a.explosive ? "op" : "bow", ts: serverNow()
                 });
 
                 if (a.explosive) {
