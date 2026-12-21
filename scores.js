@@ -1,47 +1,233 @@
 import {
   ref,
   set,
+  remove,
   onValue,
   runTransaction
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
-// Jeux disposant d'un tableau des scores (Pictionary exclu volontairement)
+// =========================================================
+// CATALOGUE COMPLET DES JEUX CLASSÉS (EXISTANTS + À VENIR)
+// rankingMode:
+//  - "pts"             : cumul de points (Imposteur, Bow Royale PvP, Île)
+//  - "best"            : meilleur score sur une manche (Test QI, Géo, Solitaire)
+//  - "best_low"        : temps le plus bas en ms (Test Réflexe)
+//  - "best_then_kills" : meilleure manche puis kills (Zombies 3D)
+//  - "wins"            : nombre de victoires (Échecs, Biscotte, Loup-Garou, Trail, etc.)
+//  - "wins_then_kills" : victoires puis KO/éliminations (Smash 2D, Murder 3D)
+// =========================================================
 export const SCORED_GAMES = [
   {
-    id: "imposteur",
-    title: "L'Imposteur",
-    icon: "🕵️",
-    unit: "pts",
+    id: "tournoi",
+    title: "Mode Tournoi",
+    icon: "👑",
+    accent: "#ffb703",
+    unit: "trophées",
+    rankingMode: "wins",
+    isTournament: true,
     lowerIsBetter: false,
     defaultOpenInGame: true,
-    scoringHint: "Civil +1 pt • Imposteur +2 pts • Mr. White +3 pts"
+    scoringHint: "Chaque tournoi gagné rapporte +1 🏆 Trophée Tournoi & +4 pts olympiques"
   },
   {
     id: "zombies",
     title: "Zombies 3D",
     icon: "🧟",
-    unit: "kills",
+    accent: "#22c55e",
+    unit: "manche",
+    rankingMode: "best_then_kills",
     lowerIsBetter: false,
     defaultOpenInGame: false,
-    scoringHint: "Meilleure manche All-Time & total kills"
+    scoringHint: "Meilleure manche atteinte & total kills"
   },
   {
     id: "bowroyale",
     title: "Bow Royale 3D",
     icon: "🏹",
+    accent: "#fb5607",
     unit: "pts",
+    rankingMode: "pts",
     lowerIsBetter: false,
     defaultOpenInGame: false,
-    scoringHint: "Victoires (+3 pts) & kills / points PvE"
+    scoringHint: "PvP classé : victoires (+3 pts) & kills"
+  },
+  {
+    id: "smash",
+    title: "Smash 2D",
+    icon: "🥊",
+    accent: "#ff006e",
+    unit: "victoires",
+    rankingMode: "wins_then_kills",
+    killLabel: "KO",
+    lowerIsBetter: false,
+    defaultOpenInGame: false,
+    scoringHint: "Victoires en arène & total KO"
+  },
+  {
+    id: "murder",
+    title: "Murder 3D",
+    icon: "🔪",
+    accent: "#ef4444",
+    unit: "victoires",
+    rankingMode: "wins_then_kills",
+    killLabel: "élim.",
+    lowerIsBetter: false,
+    defaultOpenInGame: false,
+    scoringHint: "Victoires (Tueur ou Innocents) & éliminations"
+  },
+  {
+    id: "imposteur",
+    title: "L'Imposteur",
+    icon: "🕵️",
+    accent: "#ff006e",
+    unit: "pts",
+    rankingMode: "pts",
+    lowerIsBetter: false,
+    defaultOpenInGame: true,
+    scoringHint: "Civil +1 pt • Imposteur +2 pts • Mr. White +3 pts"
+  },
+  {
+    id: "loupgarou",
+    title: "Loup-Garou",
+    icon: "🐺",
+    accent: "#a855f7",
+    unit: "victoires",
+    rankingMode: "wins",
+    lowerIsBetter: false,
+    defaultOpenInGame: true,
+    scoringHint: "Victoires de camp (Village ou Loups)"
+  },
+  {
+    id: "testqi",
+    title: "Test de QI",
+    icon: "🧠",
+    accent: "#00d4ff",
+    unit: "QI",
+    rankingMode: "best",
+    lowerIsBetter: false,
+    defaultOpenInGame: true,
+    scoringHint: "Meilleur QI certifié de la soirée & All-Time"
+  },
+  {
+    id: "geographie",
+    title: "Géographie",
+    icon: "🌍",
+    accent: "#10b981",
+    unit: "pts",
+    rankingMode: "best",
+    lowerIsBetter: false,
+    defaultOpenInGame: true,
+    scoringHint: "Meilleur score de manche (Carte, Drapeaux, Capitales)"
+  },
+  {
+    id: "chess",
+    title: "Échecs",
+    icon: "♟️",
+    accent: "#cbd5e1",
+    unit: "victoires",
+    rankingMode: "wins",
+    lowerIsBetter: false,
+    defaultOpenInGame: false,
+    scoringHint: "Victoires sur les tables du Bar à Échecs"
   },
   {
     id: "reflex",
     title: "Test Réflexe",
     icon: "⚡",
+    accent: "#facc15",
     unit: "ms",
+    rankingMode: "best_low",
     lowerIsBetter: true,
     defaultOpenInGame: true,
     scoringHint: "Temps de réaction le plus rapide (ms) & victoires"
+  },
+  {
+    id: "biscotte",
+    title: "La Biscotte",
+    icon: "🥐",
+    accent: "#f59e0b",
+    unit: "victoires",
+    rankingMode: "wins",
+    lowerIsBetter: false,
+    defaultOpenInGame: true,
+    scoringHint: "Victoires & survies sans finir dernier"
+  },
+  {
+    id: "trail",
+    title: "Course de Trail",
+    icon: "🏃‍♂️",
+    accent: "#38bdf8",
+    unit: "victoires",
+    rankingMode: "wins",
+    lowerIsBetter: false,
+    defaultOpenInGame: true,
+    scoringHint: "Victoires au sommet & meilleur chrono"
+  },
+  {
+    id: "petitschevaux",
+    title: "Petits Chevaux",
+    icon: "🐴",
+    accent: "#f97316",
+    unit: "victoires",
+    rankingMode: "wins",
+    lowerIsBetter: false,
+    defaultOpenInGame: false,
+    scoringHint: "Victoires de plateau Ludo"
+  },
+  {
+    id: "dames",
+    title: "Jeu de Dames",
+    icon: "⚫",
+    accent: "#94a3b8",
+    unit: "victoires",
+    rankingMode: "wins",
+    lowerIsBetter: false,
+    defaultOpenInGame: false,
+    scoringHint: "Victoires en duel de Dames"
+  },
+  {
+    id: "solitaire",
+    title: "Solitaire",
+    icon: "🃏",
+    accent: "#22c55e",
+    unit: "pts",
+    rankingMode: "best",
+    lowerIsBetter: false,
+    defaultOpenInGame: false,
+    scoringHint: "Meilleur score & duels même donne"
+  },
+  {
+    id: "monopoly",
+    title: "Monopoly D+",
+    icon: "🎩",
+    accent: "#eab308",
+    unit: "victoires",
+    rankingMode: "wins",
+    lowerIsBetter: false,
+    defaultOpenInGame: false,
+    scoringHint: "Victoires capitalistes & faillites provoquées"
+  },
+  {
+    id: "ileminijeux",
+    title: "Île Mini-Jeux",
+    icon: "🏝️",
+    accent: "#06b6d4",
+    unit: "étoiles",
+    rankingMode: "pts",
+    lowerIsBetter: false,
+    defaultOpenInGame: true,
+    scoringHint: "Étoiles collectées sur l'île"
+  },
+  {
+    id: "hideandseek",
+    title: "Hide & Seek",
+    icon: "🙈",
+    accent: "#c084fc",
+    unit: "victoires",
+    rankingMode: "wins",
+    lowerIsBetter: false,
+    defaultOpenInGame: false,
+    scoringHint: "Victoires Cache-Cache 3D"
   }
 ];
 
@@ -83,44 +269,265 @@ function medalFor(index) {
   return `#${index + 1}`;
 }
 
+function getGameMeta(gameId) {
+  return SCORED_GAME_MAP[gameId] || {
+    id: gameId,
+    title: gameId,
+    icon: "🎮",
+    accent: "#00d4ff",
+    unit: "pts",
+    rankingMode: "pts",
+    lowerIsBetter: false,
+    defaultOpenInGame: false,
+    scoringHint: "Points & victoires"
+  };
+}
+
+function getPrimaryMetricValue(p, gameId) {
+  if (!p) return 0;
+  const meta = getGameMeta(gameId);
+  const mode = meta.rankingMode || "pts";
+  if (mode === "best_low") {
+    return typeof p.best === "number" && p.best > 0 ? p.best : Infinity;
+  }
+  if (mode === "best" || mode === "best_then_kills") {
+    return typeof p.best === "number" && p.best > 0 ? p.best : (p.pts || 0);
+  }
+  if (mode === "wins" || mode === "wins_then_kills") {
+    return (p.wins || 0) > 0 ? p.wins : (p.pts || 0);
+  }
+  return p.pts || 0;
+}
+
+function hasPositiveMetric(p, gameId) {
+  const meta = getGameMeta(gameId);
+  const v = getPrimaryMetricValue(p, gameId);
+  if (meta.rankingMode === "best_low") return Number.isFinite(v) && v > 0;
+  return v > 0;
+}
+
 function sortPlayersForGame(playersObj, gameId) {
-  const meta = SCORED_GAME_MAP[gameId];
-  const arr = Object.values(playersObj || {});
-  if (meta?.lowerIsBetter) {
+  const meta = getGameMeta(gameId);
+  const mode = meta.rankingMode || "pts";
+  const arr = Object.values(playersObj || {}).filter((p) => p && p.name);
+
+  if (mode === "best_low") {
     return arr.sort((a, b) => {
-      const ba = typeof a.best === "number" && a.best > 0 ? a.best : Infinity;
-      const bb = typeof b.best === "number" && b.best > 0 ? b.best : Infinity;
-      if (ba !== bb) return ba - bb;
+      const va = getPrimaryMetricValue(a, gameId);
+      const vb = getPrimaryMetricValue(b, gameId);
+      if (va !== vb) return va - vb;
       return (b.wins || 0) - (a.wins || 0);
     });
   }
-  if (gameId === "zombies") {
-    return arr.sort((a, b) => (b.best || 0) - (a.best || 0) || (b.kills || 0) - (a.kills || 0));
+  if (mode === "best_then_kills") {
+    return arr.sort((a, b) =>
+      getPrimaryMetricValue(b, gameId) - getPrimaryMetricValue(a, gameId) ||
+      (b.kills || 0) - (a.kills || 0) ||
+      (b.wins || 0) - (a.wins || 0)
+    );
   }
-  return arr.sort((a, b) => (b.pts || 0) - (a.pts || 0) || (b.wins || 0) - (a.wins || 0) || (b.kills || 0) - (a.kills || 0));
-}
-
-function sortSessionMvp(playersObj) {
-  return Object.values(playersObj || {}).sort(
-    (a, b) => (b.totalPts || 0) - (a.totalPts || 0) || (b.wins || 0) - (a.wins || 0)
+  if (mode === "best") {
+    return arr.sort((a, b) =>
+      getPrimaryMetricValue(b, gameId) - getPrimaryMetricValue(a, gameId) ||
+      (b.wins || 0) - (a.wins || 0) ||
+      (b.pts || 0) - (a.pts || 0)
+    );
+  }
+  if (mode === "wins_then_kills") {
+    return arr.sort((a, b) =>
+      (b.wins || 0) - (a.wins || 0) ||
+      (b.kills || 0) - (a.kills || 0) ||
+      (b.pts || 0) - (a.pts || 0)
+    );
+  }
+  if (mode === "wins") {
+    return arr.sort((a, b) =>
+      getPrimaryMetricValue(b, gameId) - getPrimaryMetricValue(a, gameId) ||
+      (b.pts || 0) - (a.pts || 0) ||
+      (a.games || 999) - (b.games || 999)
+    );
+  }
+  return arr.sort((a, b) =>
+    (b.pts || 0) - (a.pts || 0) ||
+    (b.wins || 0) - (a.wins || 0) ||
+    (b.kills || 0) - (a.kills || 0)
   );
 }
 
 function formatPlayerMetric(p, gameId) {
   if (!p) return "—";
+  const meta = getGameMeta(gameId);
+  const mode = meta.rankingMode || "pts";
+
   if (gameId === "reflex") {
     const bestTxt = typeof p.best === "number" && p.best > 0 ? `${Math.round(p.best)} ms` : "—";
     return p.wins ? `${bestTxt} (${p.wins}🏆)` : bestTxt;
+  }
+  if (gameId === "testqi") {
+    const val = Math.round(getPrimaryMetricValue(p, gameId));
+    return `${val} QI${p.wins ? ` • ${p.wins}🏆` : ""}`;
   }
   if (gameId === "zombies") {
     const waveTxt = p.best ? `M.${p.best}` : "";
     const kTxt = `${p.kills || 0} kills`;
     return waveTxt ? `${waveTxt} • ${kTxt}` : kTxt;
   }
-  if (gameId === "bowroyale") {
-    return `${p.pts || 0} pts${p.wins ? ` • ${p.wins}🏆` : ""}`;
+  if (gameId === "tournoi") {
+    const w = p.wins || p.pts || 0;
+    return `${w} 👑 tournoi${w > 1 ? "s" : ""}`;
   }
-  return `${p.pts || 0} pts (${p.wins || 0}🏆)`;
+  if (mode === "best") {
+    const val = Math.round(getPrimaryMetricValue(p, gameId));
+    return `${val} ${meta.unit}${p.wins ? ` • ${p.wins}🏆` : ""}`;
+  }
+  if (mode === "wins_then_kills") {
+    const kLbl = meta.killLabel || "kills";
+    return `${p.wins || 0}🏆 • ${p.kills || 0} ${kLbl}`;
+  }
+  if (mode === "wins") {
+    const w = p.wins || p.pts || 0;
+    return `${w}🏆${p.games ? ` / ${p.games} part.` : ""}`;
+  }
+  if (gameId === "ileminijeux") {
+    return `${p.pts || 0} ⭐${p.wins ? ` • ${p.wins}🏆` : ""}`;
+  }
+  return `${p.pts || 0} ${meta.unit}${p.wins ? ` • ${p.wins}🏆` : ""}`;
+}
+
+// =========================================================
+// CALCUL ÉQUILIBRÉ DES TROPHÉES MULTI-JEUX (SOIRÉE OU ALL-TIME)
+// - 1 jeu joué = 1 Trophée 🏆 attribué au #1 de ce jeu
+// - 1 Tournoi gagné = +1 Trophée 👑 cumulable (+4 pts olympiques)
+// - Départage par Points Olympiques : 🥇 3 pts • 🥈 2 pts • 🥉 1 pt par jeu
+// =========================================================
+function computeBalancedStandings(byGameObj) {
+  const board = {};
+  const trophiesList = []; // Détail de chaque trophée attribué
+
+  const ensurePlayer = (pk, src) => {
+    if (!board[pk]) {
+      board[pk] = {
+        key: pk,
+        name: src.name,
+        color: src.color || "#00d4ff",
+        trophies: 0,
+        tournamentTrophies: 0,
+        olympicPts: 0,
+        gold: 0,
+        silver: 0,
+        bronze: 0,
+        gamesWon: 0,
+        gamesPlayed: 0,
+        distinctGames: 0,
+        badges: []
+      };
+    } else {
+      board[pk].name = src.name;
+      if (src.color) board[pk].color = src.color;
+    }
+    return board[pk];
+  };
+
+  Object.entries(byGameObj || {}).forEach(([gameId, gNode]) => {
+    const playersMap = gNode?.players || gNode;
+    if (!playersMap || typeof playersMap !== "object") return;
+
+    const meta = getGameMeta(gameId);
+    const ranked = sortPlayersForGame(playersMap, gameId);
+    if (ranked.length === 0) return;
+
+    // Enregistre participation & victoires de manches
+    ranked.forEach((p) => {
+      const pk = playerKey(p.name);
+      const entry = ensurePlayer(pk, p);
+      entry.distinctGames += 1;
+      entry.gamesPlayed += p.games || 1;
+      entry.gamesWon += p.wins || 0;
+    });
+
+    // Cas spécial : MODE TOURNOI -> chaque tournoi gagné = +1 Trophée 👑 (+4 pts olympiques)
+    if (meta.isTournament) {
+      ranked.forEach((p) => {
+        const w = p.wins || p.pts || 0;
+        if (w <= 0) return;
+        const pk = playerKey(p.name);
+        const entry = ensurePlayer(pk, p);
+        entry.trophies += w;
+        entry.tournamentTrophies += w;
+        entry.olympicPts += w * 4;
+        entry.gold += w;
+        for (let i = 0; i < w; i++) {
+          entry.badges.push({ icon: "👑", label: "Tournoi", gameId });
+        }
+        trophiesList.push({
+          gameId,
+          icon: "👑",
+          title: `Tournoi (×${w})`,
+          accent: meta.accent,
+          holders: [p.name],
+          holderColor: p.color || "#ffb703",
+          metric: `${w} tournoi${w > 1 ? "s" : ""} gagné${w > 1 ? "s" : ""}`
+        });
+      });
+      return;
+    }
+
+    // Jeux classiques : 1 seul Trophée 🏆 pour le #1 (ou ex-aequo #1), + Points Olympiques (3 / 2 / 1)
+    const top = ranked[0];
+    if (!hasPositiveMetric(top, gameId)) return;
+
+    const topVal = getPrimaryMetricValue(top, gameId);
+    const winners = ranked.filter((p) => getPrimaryMetricValue(p, gameId) === topVal);
+
+    winners.forEach((w) => {
+      const pk = playerKey(w.name);
+      const entry = ensurePlayer(pk, w);
+      entry.trophies += 1;
+      entry.olympicPts += 3;
+      entry.gold += 1;
+      entry.badges.push({ icon: meta.icon, label: meta.title, gameId });
+    });
+
+    trophiesList.push({
+      gameId,
+      icon: meta.icon,
+      title: meta.title,
+      accent: meta.accent || "#00d4ff",
+      holders: winners.map((w) => w.name),
+      holderColor: winners[0].color || "#00d4ff",
+      metric: formatPlayerMetric(winners[0], gameId)
+    });
+
+    // Médailles d'Argent (2 pts) et de Bronze (1 pt) pour récompenser la polyvalence
+    const nonWinners = ranked.filter((p) => getPrimaryMetricValue(p, gameId) !== topVal);
+    if (nonWinners[0]) {
+      const sVal = getPrimaryMetricValue(nonWinners[0], gameId);
+      const silvers = nonWinners.filter((p) => getPrimaryMetricValue(p, gameId) === sVal);
+      silvers.forEach((p) => {
+        const entry = ensurePlayer(playerKey(p.name), p);
+        entry.olympicPts += 2;
+        entry.silver += 1;
+      });
+      const rest = nonWinners.filter((p) => getPrimaryMetricValue(p, gameId) !== sVal);
+      if (rest[0]) {
+        const bVal = getPrimaryMetricValue(rest[0], gameId);
+        rest.filter((p) => getPrimaryMetricValue(p, gameId) === bVal).forEach((p) => {
+          const entry = ensurePlayer(playerKey(p.name), p);
+          entry.olympicPts += 1;
+          entry.bronze += 1;
+        });
+      }
+    }
+  });
+
+  const standings = Object.values(board).sort((a, b) =>
+    b.trophies - a.trophies ||
+    b.olympicPts - a.olympicPts ||
+    b.gamesWon - a.gamesWon ||
+    b.distinctGames - a.distinctGames
+  );
+
+  return { standings, trophiesList };
 }
 
 function injectScoreStyles() {
@@ -128,7 +535,6 @@ function injectScoreStyles() {
   const st = document.createElement("style");
   st.id = "dplus-scores-css";
   st.textContent = `
-    /* Encart permanent du Lobby */
     .sc-lobby-strip {
       display: flex; flex-direction: column; gap: 12px;
       margin-bottom: 18px;
@@ -136,23 +542,32 @@ function injectScoreStyles() {
     .sc-lobby-head {
       display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
     }
+    .sc-trophy-strip {
+      display: flex; flex-wrap: wrap; gap: 7px; align-items: center;
+    }
+    .sc-trophy-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 99px; font-size: 0.78rem; font-weight: 800;
+      background: rgba(255, 183, 3, 0.11); border: 1px solid var(--tc, rgba(255, 183, 3, 0.45));
+      color: #f8fafc; cursor: pointer; transition: 0.12s;
+    }
+    .sc-trophy-pill:hover { transform: translateY(-1px); background: rgba(255, 183, 3, 0.22); }
     .sc-lobby-cards {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 10px;
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 9px;
     }
     .sc-mini-card {
       background: rgba(8, 12, 24, 0.9);
       border: 1px solid rgba(255, 255, 255, 0.13);
       border-top: 3px solid var(--sc-accent, #ffb703);
-      border-radius: 12px; padding: 10px 12px;
-      display: flex; flex-direction: column; gap: 4px;
+      border-radius: 12px; padding: 9px 11px;
+      display: flex; flex-direction: column; gap: 3px;
       cursor: pointer; transition: 0.15s;
     }
     .sc-mini-card:hover { border-color: #fb5607; transform: translateY(-1px); }
-    .sc-mini-title { font-size: 0.78rem; font-weight: 800; color: #94a3b8; display: flex; justify-content: space-between; }
-    .sc-mini-champ { font-size: 0.94rem; font-weight: 900; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .sc-mini-val { font-size: 0.8rem; font-weight: 800; color: #00d4ff; }
+    .sc-mini-title { font-size: 0.74rem; font-weight: 800; color: #94a3b8; display: flex; justify-content: space-between; gap: 6px; }
+    .sc-mini-champ { font-size: 0.9rem; font-weight: 900; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sc-mini-val { font-size: 0.78rem; font-weight: 800; color: #00d4ff; }
 
-    /* Tableau des scores permanent DANS le jeu */
     .sc-ingame-wrap {
       background: rgba(8, 11, 22, 0.92);
       border: 1px solid rgba(255, 183, 3, 0.35);
@@ -179,9 +594,9 @@ function injectScoreStyles() {
 
     .sc-tabs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .sc-tab {
-      padding: 5px 11px; border-radius: 8px; font-size: 0.8rem; font-weight: 800;
+      padding: 5px 10px; border-radius: 8px; font-size: 0.78rem; font-weight: 800;
       background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.15);
-      color: #cbd5e1; transition: 0.12s;
+      color: #cbd5e1; transition: 0.12s; cursor: pointer;
     }
     .sc-tab.active {
       background: rgba(251, 86, 7, 0.24); border-color: #fb5607; color: #ffffff;
@@ -196,27 +611,34 @@ function injectScoreStyles() {
       font-size: 0.84rem;
     }
     .sc-row.top1 { border-color: rgba(255, 183, 3, 0.55); background: rgba(255, 183, 3, 0.08); }
-    .sc-row-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .sc-row-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
     .sc-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
     .sc-name { font-weight: 800; color: #f8fafc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .sc-sub { font-size: 0.74rem; color: #94a3b8; }
     .sc-val { font-weight: 900; color: #00d4ff; flex-shrink: 0; text-align: right; }
+    .sc-badges-inline { display: inline-flex; gap: 3px; flex-wrap: wrap; font-size: 0.88rem; }
 
-    /* Podium visuel */
     .sc-podium-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px;
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(255px, 1fr)); gap: 11px;
     }
     .sc-podium-card {
       background: rgba(10, 14, 28, 0.92); border: 1px solid rgba(255,255,255,0.12);
       border-radius: 13px; padding: 12px; display: flex; flex-direction: column; gap: 8px;
     }
     .sc-podium-head {
-      display: flex; justify-content: space-between; align-items: center;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
       border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 6px;
-      font-weight: 900; color: #ffb703; font-size: 0.92rem;
+      font-weight: 900; color: #ffb703; font-size: 0.9rem;
     }
+    .sc-rule-note {
+      font-size: 0.76rem; color: #cbd5e1; padding: 8px 11px; border-radius: 9px;
+      background: rgba(0, 212, 255, 0.08); border: 1px solid rgba(0, 212, 255, 0.25);
+    }
+    .sc-danger-btn {
+      border-color: rgba(239, 68, 68, 0.6) !important; color: #fca5a5 !important;
+    }
+    .sc-danger-btn:hover { background: rgba(239, 68, 68, 0.22) !important; color: #ffffff !important; }
 
-    /* Modale Grand Tableau */
     .sc-modal-backdrop {
       position: fixed; inset: 0; z-index: 1000;
       background: rgba(4, 6, 14, 0.85); backdrop-filter: blur(8px);
@@ -224,7 +646,7 @@ function injectScoreStyles() {
     }
     .sc-modal-backdrop.hidden { display: none; }
     .sc-modal-box {
-      width: 100%; max-width: 820px; max-height: 88vh;
+      width: 100%; max-width: 880px; max-height: 89vh;
       display: flex; flex-direction: column; gap: 12px;
     }
     .sc-modal-scroll {
@@ -235,8 +657,10 @@ function injectScoreStyles() {
   document.head.appendChild(st);
 }
 
-export function createScoreManager({ db, esc, getRoomCode, isHost }) {
+export function createScoreManager({ db, esc, getRoomCode, isHost, featuredGames = null }) {
   injectScoreStyles();
+
+  const featuredSet = Array.isArray(featuredGames) ? new Set(featuredGames) : null;
 
   let allTimeData = {};
   let legacyLeaderboards = {};
@@ -244,18 +668,16 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
   let currentSessionId = null;
   let roomSessionUnsub = null;
 
-  // Vues actives à rafraîchir automatiquement
   let lobbyContainer = null;
   let gamePanelContainer = null;
   let gamePanelGameId = null;
-  let gamePanelTab = "session"; // "session" | "alltime" | "history"
+  let gamePanelTab = "session";
   let gamePanelExpanded = true;
 
   let modalEl = null;
-  let modalTab = "overview"; // "overview" | "session" | "history" | gameId
+  let modalTab = "session"; // "session" | "overview" | "history" | gameId
   let selectedHistorySessionId = null;
 
-  // Écoutes globales Firebase (légères et permanentes)
   onValue(ref(db, "scoresV2/allTime"), (snap) => {
     allTimeData = snap.val() || {};
     refreshAllViews();
@@ -266,7 +688,6 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
     refreshAllViews();
   });
 
-  // Compatibilité avec les anciens records (ex: leaderboards/zombies)
   onValue(ref(db, "leaderboards"), (snap) => {
     legacyLeaderboards = snap.val() || {};
     refreshAllViews();
@@ -315,7 +736,7 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
       seen.add(key);
       merged.push(r);
     });
-    const lower = SCORED_GAME_MAP[gameId]?.lowerIsBetter;
+    const lower = getGameMeta(gameId).lowerIsBetter;
     return merged.sort((a, b) => {
       const va = a.sortValue ?? a.score ?? 0;
       const vb = b.sortValue ?? b.score ?? 0;
@@ -323,24 +744,33 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
     });
   }
 
+  function hasAnyDataForGame(gameId) {
+    const hasPlayers = Object.keys(allTimeData[gameId]?.players || {}).length > 0;
+    const hasRecs = getMergedRecords(gameId).length > 0;
+    const active = getActiveSession();
+    const inSession = Boolean(active?.byGame?.[gameId]);
+    return hasPlayers || hasRecs || inSession;
+  }
+
+  function getVisibleGamesList() {
+    return SCORED_GAMES.filter((g) => !featuredSet || featuredSet.has(g.id) || hasAnyDataForGame(g.id));
+  }
+
   function getAllTimeHeadline(gameId) {
-    const meta = SCORED_GAME_MAP[gameId];
+    const meta = getGameMeta(gameId);
     const records = getMergedRecords(gameId);
     const rankedPlayers = sortPlayersForGame(allTimeData[gameId]?.players, gameId);
 
     if (gameId === "zombies" && records.length > 0) {
-      return { champ: records[0].title || "Record", val: records[0].scoreLabel || "—" };
+      return { champ: records[0].title || "Record", val: records[0].scoreLabel || "—", hasData: true };
     }
-    if (gameId === "reflex" && rankedPlayers.length > 0 && rankedPlayers[0].best > 0) {
-      return { champ: rankedPlayers[0].name, val: `${Math.round(rankedPlayers[0].best)} ms` };
-    }
-    if (rankedPlayers.length > 0) {
-      return { champ: rankedPlayers[0].name, val: formatPlayerMetric(rankedPlayers[0], gameId) };
+    if (rankedPlayers.length > 0 && hasPositiveMetric(rankedPlayers[0], gameId)) {
+      return { champ: rankedPlayers[0].name, val: formatPlayerMetric(rankedPlayers[0], gameId), hasData: true };
     }
     if (records.length > 0) {
-      return { champ: records[0].title || "Record", val: records[0].scoreLabel || "—" };
+      return { champ: records[0].title || "Record", val: records[0].scoreLabel || "—", hasData: true };
     }
-    return { champ: "Aucun record", val: meta?.scoringHint ? "À battre !" : "—" };
+    return { champ: "À prendre", val: "Aucun record", hasData: false };
   }
 
   async function ensureActiveSessionId() {
@@ -384,22 +814,43 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
     refreshAllViews();
   }
 
+  // Réinitialisation complète (All-Time + Soirées + anciens leaderboards) — Hôte uniquement
+  async function resetAllScores() {
+    if (!isHost()) return;
+    const rc = getRoomCode();
+    await Promise.all([
+      remove(ref(db, "scoresV2")),
+      remove(ref(db, "leaderboards")),
+      rc ? remove(ref(db, `rooms/${rc}/currentSessionId`)) : Promise.resolve()
+    ]);
+    allTimeData = {};
+    legacyLeaderboards = {};
+    sessionsData = {};
+    currentSessionId = null;
+    selectedHistorySessionId = null;
+    refreshAllViews();
+  }
+
   /**
-   * Enregistre un match dans la soirée en cours + les records All-Time.
-   * payload = {
-   *   matchKey?: string,          // évite tout double comptage
-   *   record?: { title, scoreLabel, detail?, sortValue },
-   *   players: [{ name, color, pts?, wins?, kills?, best?, games? }]
-   * }
+   * Enregistre une manche dans la soirée en cours + les records All-Time.
+   * Compatible avec tous les jeux existants et futurs (y compris Mode Tournoi).
    */
   async function recordMatch(gameId, payload) {
-    const meta = SCORED_GAME_MAP[gameId];
-    if (!meta || !payload) return;
+    if (!gameId || !payload) return;
+    const meta = getGameMeta(gameId);
 
     const now = Date.now();
-    const matchKey = payload.matchKey ? String(payload.matchKey).replace(/[^a-zA-Z0-9_-]/g, "_") : `m_${now}_${Math.random().toString(36).slice(2, 5)}`;
+    const matchKey = payload.matchKey
+      ? String(payload.matchKey).replace(/[^a-zA-Z0-9_-]/g, "_")
+      : `m_${now}_${Math.random().toString(36).slice(2, 5)}`;
     const playersArr = Array.isArray(payload.players) ? payload.players : [];
     const sessionId = await ensureActiveSessionId();
+
+    const extractBest = (p) => {
+      if (typeof p.best === "number" && p.best > 0) return p.best;
+      if (meta.rankingMode === "best" && typeof p.pts === "number" && p.pts > 0) return p.pts;
+      return null;
+    };
 
     // 1. Mise à jour transactionnelle de la SOIRÉE EN COURS
     let wasAlreadyRecorded = false;
@@ -419,7 +870,6 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
       s.recordedMatches[matchKey] = now;
       s.updatedAt = now;
 
-      if (!s.players) s.players = {};
       if (!s.byGame) s.byGame = {};
       if (!s.byGame[gameId]) s.byGame[gameId] = { matchesCount: 0, players: {} };
       const gNode = s.byGame[gameId];
@@ -433,42 +883,51 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
         const addWins = Number(p.wins) || 0;
         const addKills = Number(p.kills) || 0;
         const addGames = typeof p.games === "number" ? p.games : 1;
+        const candBest = extractBest(p);
 
-        // Cumul global de la soirée (tous jeux confondus)
-        const gp = s.players[pk] || { name: p.name, color: p.color || "#00d4ff", totalPts: 0, wins: 0, gamesPlayed: 0 };
-        gp.name = p.name;
-        if (p.color) gp.color = p.color;
-        gp.totalPts = (gp.totalPts || 0) + addPts + (gameId === "reflex" ? addWins : 0);
-        gp.wins = (gp.wins || 0) + addWins;
-        gp.gamesPlayed = (gp.gamesPlayed || 0) + addGames;
-        s.players[pk] = gp;
-
-        // Cumul soirée pour CE jeu
-        const curP = gNode.players[pk] || { name: p.name, color: p.color || "#00d4ff", pts: 0, wins: 0, kills: 0, games: 0, best: null };
+        const curP = gNode.players[pk] || {
+          name: p.name, color: p.color || "#00d4ff",
+          pts: 0, wins: 0, kills: 0, games: 0, best: null
+        };
         curP.name = p.name;
         if (p.color) curP.color = p.color;
         curP.pts = (curP.pts || 0) + addPts;
         curP.wins = (curP.wins || 0) + addWins;
         curP.kills = (curP.kills || 0) + addKills;
         curP.games = (curP.games || 0) + addGames;
-        if (typeof p.best === "number" && p.best > 0) {
-          if (curP.best === null || curP.best === undefined) curP.best = p.best;
-          else if (meta.lowerIsBetter) curP.best = Math.min(curP.best, p.best);
-          else curP.best = Math.max(curP.best, p.best);
+        if (candBest !== null) {
+          if (curP.best === null || curP.best === undefined) curP.best = candBest;
+          else if (meta.lowerIsBetter) curP.best = Math.min(curP.best, candBest);
+          else curP.best = Math.max(curP.best, candBest);
         }
         gNode.players[pk] = curP;
       });
 
       if (payload.record) {
         const prevBest = gNode.bestMatch;
-        const better = !prevBest
-          || (meta.lowerIsBetter
+        const better = !prevBest || (
+          meta.lowerIsBetter
             ? (payload.record.sortValue < prevBest.sortValue)
-            : (payload.record.sortValue > prevBest.sortValue));
+            : (payload.record.sortValue > prevBest.sortValue)
+        );
         if (better) {
           gNode.bestMatch = { ...payload.record, ts: now };
         }
       }
+
+      // Recalcule un résumé équilibré des trophées de la soirée stocké dans s.players
+      const { standings } = computeBalancedStandings(s.byGame);
+      s.players = {};
+      standings.forEach((st) => {
+        s.players[st.key] = {
+          name: st.name,
+          color: st.color,
+          trophies: st.trophies,
+          olympicPts: st.olympicPts,
+          wins: st.gamesWon,
+          gamesPlayed: st.gamesPlayed
+        };
+      });
 
       return s;
     });
@@ -484,17 +943,21 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
       playersArr.forEach((p) => {
         if (!p || !p.name) return;
         const pk = playerKey(p.name);
-        const ap = node.players[pk] || { name: p.name, color: p.color || "#00d4ff", pts: 0, wins: 0, kills: 0, games: 0, best: null };
+        const candBest = extractBest(p);
+        const ap = node.players[pk] || {
+          name: p.name, color: p.color || "#00d4ff",
+          pts: 0, wins: 0, kills: 0, games: 0, best: null
+        };
         ap.name = p.name;
         if (p.color) ap.color = p.color;
         ap.pts = (ap.pts || 0) + (Number(p.pts) || 0);
         ap.wins = (ap.wins || 0) + (Number(p.wins) || 0);
         ap.kills = (ap.kills || 0) + (Number(p.kills) || 0);
         ap.games = (ap.games || 0) + (typeof p.games === "number" ? p.games : 1);
-        if (typeof p.best === "number" && p.best > 0) {
-          if (ap.best === null || ap.best === undefined) ap.best = p.best;
-          else if (meta.lowerIsBetter) ap.best = Math.min(ap.best, p.best);
-          else ap.best = Math.max(ap.best, p.best);
+        if (candBest !== null) {
+          if (ap.best === null || ap.best === undefined) ap.best = candBest;
+          else if (meta.lowerIsBetter) ap.best = Math.min(ap.best, candBest);
+          else ap.best = Math.max(ap.best, candBest);
         }
         ap.updatedAt = now;
         node.players[pk] = ap;
@@ -502,7 +965,6 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
 
       if (payload.record) {
         node.records[matchKey] = { ...payload.record, ts: now };
-        // Conserve les 30 meilleurs records pour rester léger
         const entries = Object.entries(node.records).sort(([, a], [, b]) => {
           const va = a.sortValue ?? 0;
           const vb = b.sortValue ?? 0;
@@ -523,32 +985,52 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
   function renderLobbyDashboard() {
     if (!lobbyContainer) return;
     const activeSession = getActiveSession();
-    const mvpList = activeSession ? sortSessionMvp(activeSession.players) : [];
-    const mvp = mvpList[0] || null;
+    const sessionCalc = activeSession?.byGame
+      ? computeBalancedStandings(activeSession.byGame)
+      : { standings: [], trophiesList: [] };
+
+    const leader = sessionCalc.standings[0] || null;
+    const visibleGames = getVisibleGamesList();
+    // Sur le lobby, on privilégie les jeux qui ont déjà un record (ou les 6 premiers jeux prêts)
+    const withData = visibleGames.filter((g) => getAllTimeHeadline(g.id).hasData);
+    const lobbyCards = withData.length > 0 ? withData.slice(0, 8) : visibleGames.slice(0, 6);
 
     lobbyContainer.innerHTML = `
       <div class="card sc-lobby-strip">
         <div class="sc-lobby-head">
           <div>
-            <h3 style="color:#ffb703; margin:0; font-size:1rem;">🏆 Records All-Time & Soirée en cours</h3>
-            <div style="font-size:0.78rem; color:#94a3b8; margin-top:2px;">
-              ${activeSession
-                ? `🔥 ${esc(activeSession.label)} — ${mvp ? `Leader soirée : <strong style="color:${mvp.color || "#00d4ff"}">${esc(mvp.name)}</strong> (${mvp.totalPts} pts • ${mvp.wins}🏆)` : "Aucune manche terminée encore"}`
-                : "🔥 Nouvelle soirée prête à démarrer !"}
+            <h3 style="color:#ffb703; margin:0; font-size:1rem;">🏆 Trophées de la Soirée & Records All-Time</h3>
+            <div style="font-size:0.79rem; color:#94a3b8; margin-top:2px;">
+              ${activeSession && leader
+                ? `🔥 ${esc(activeSession.label)} — Leader : <strong style="color:${leader.color}">${esc(leader.name)}</strong> (${leader.trophies} 🏆 • ${leader.olympicPts} pts olymp.)`
+                : "🔥 Nouvelle soirée — 1 jeu dominé = 1 🏆 Trophée • 1 Tournoi gagné = +1 👑"}
             </div>
           </div>
           <button type="button" id="sc-open-grand" class="btn-ghost" style="border-color:rgba(255,183,3,0.55);color:#ffb703;font-weight:800;padding:6px 12px;font-size:0.84rem;">
-            📊 Grand Tableau & Podiums
+            📊 Grand Tableau & Trophées
           </button>
         </div>
 
+        ${sessionCalc.trophiesList.length > 0 ? `
+          <div class="sc-trophy-strip">
+            <span style="font-size:0.74rem;font-weight:800;color:#94a3b8;">Ce soir :</span>
+            ${sessionCalc.trophiesList.map((t) => `
+              <span class="sc-trophy-pill" data-sc-open-tab="${t.gameId}" style="--tc:${t.accent};" title="${esc(t.title)} : ${esc(t.metric)}">
+                <span>${t.icon}</span>
+                <strong style="color:${t.holderColor};">${esc(t.holders.join(" & "))}</strong>
+                <small style="color:#94a3b8;">(${esc(t.metric)})</small>
+              </span>
+            `).join("")}
+          </div>
+        ` : ""}
+
         <div class="sc-lobby-cards">
-          ${SCORED_GAMES.map((g) => {
+          ${lobbyCards.map((g) => {
             const hl = getAllTimeHeadline(g.id);
             return `
-              <div class="sc-mini-card" data-sc-open-tab="${g.id}" style="--sc-accent:${g.id === "imposteur" ? "#ff006e" : (g.id === "zombies" ? "#22c55e" : (g.id === "bowroyale" ? "#fb5607" : "#00d4ff"))}">
+              <div class="sc-mini-card" data-sc-open-tab="${g.id}" style="--sc-accent:${g.accent || "#00d4ff"}">
                 <div class="sc-mini-title"><span>${g.icon} ${g.title}</span><span>ALL-TIME</span></div>
-                <div class="sc-mini-champ">🥇 ${esc(hl.champ)}</div>
+                <div class="sc-mini-champ">${hl.hasData ? "🥇 " : ""}${esc(hl.champ)}</div>
                 <div class="sc-mini-val">${esc(hl.val)}</div>
               </div>
             `;
@@ -557,9 +1039,11 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
       </div>
     `;
 
-    lobbyContainer.querySelector("#sc-open-grand")?.addEventListener("click", () => openModal("overview"));
-    lobbyContainer.querySelectorAll("[data-sc-open-tab]").forEach((card) => {
-      card.addEventListener("click", () => openModal(card.dataset.scOpenTab));
+    lobbyContainer.querySelector("#sc-open-grand")?.addEventListener("click", () => {
+      openModal(sessionCalc.standings.length > 0 ? "session" : "overview");
+    });
+    lobbyContainer.querySelectorAll("[data-sc-open-tab]").forEach((el) => {
+      el.addEventListener("click", () => openModal(el.dataset.scOpenTab));
     });
   }
 
@@ -591,18 +1075,18 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
     let tabBody = "";
     if (gamePanelTab === "session") {
       if (sessionRanked.length === 0) {
-        tabBody = `<div class="sc-empty">Aucune manche enregistrée sur <strong>${meta.title}</strong> pour cette soirée.<br/><small>${meta.scoringHint}</small></div>`;
+        tabBody = `<div class="sc-empty">Aucune manche enregistrée sur <strong>${meta.title}</strong> ce soir — le 1er rafle le 🏆 Trophée ${meta.icon} !<br/><small>${meta.scoringHint}</small></div>`;
       } else {
         tabBody = `
           <div style="font-size:0.76rem;color:#94a3b8;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-            <span>🔥 ${esc(activeSession.label)} • ${sessionGame.matchesCount || 0} manche(s)</span>
+            <span>🔥 ${esc(activeSession.label)} • ${sessionGame.matchesCount || 0} manche(s) • Détenteur du 🏆 ${meta.icon}</span>
             <span>${meta.scoringHint}</span>
           </div>
           <div class="sc-rows">
             ${sessionRanked.map((p, i) => `
               <div class="sc-row ${i === 0 ? "top1" : ""}">
                 <div class="sc-row-left">
-                  <span>${medalFor(i)}</span>
+                  <span>${i === 0 && hasPositiveMetric(p, gamePanelGameId) ? "🏆" : medalFor(i)}</span>
                   <span class="sc-dot" style="background:${p.color || "#00d4ff"}"></span>
                   <span class="sc-name">${esc(p.name)}</span>
                   <span class="sc-sub">(${p.games || 0} partie${(p.games || 0) > 1 ? "s" : ""})</span>
@@ -671,15 +1155,15 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
       }
     }
 
-    const sessionLeader = sessionRanked[0];
+    const sessionLeader = sessionRanked[0] && hasPositiveMetric(sessionRanked[0], gamePanelGameId) ? sessionRanked[0] : null;
 
     gamePanelContainer.innerHTML = `
       <div class="sc-ingame-wrap">
         <div class="sc-ingame-bar" id="sc-ig-toggle">
           <div class="sc-ingame-summary">
             <span>📊 <strong>Scores ${meta.icon}</strong></span>
-            <span>🔥 Soirée : <strong>${sessionLeader ? `${esc(sessionLeader.name)} (${esc(formatPlayerMetric(sessionLeader, gamePanelGameId))})` : "—"}</strong></span>
-            <span>🏆 All-Time : <strong style="color:#00d4ff;">${esc(headline.champ)} (${esc(headline.val)})</strong></span>
+            <span>🏆 Trophée soir : <strong>${sessionLeader ? `${esc(sessionLeader.name)} (${esc(formatPlayerMetric(sessionLeader, gamePanelGameId))})` : "À prendre"}</strong></span>
+            <span>⭐ All-Time : <strong style="color:#00d4ff;">${esc(headline.champ)}${headline.hasData ? ` (${esc(headline.val)})` : ""}</strong></span>
           </div>
           <div style="display:flex;gap:6px;align-items:center;">
             <button type="button" id="sc-ig-grand" class="btn-ghost btn-mini" style="color:#ffb703;border-color:rgba(255,183,3,0.4);">🏆 Grand Tableau</button>
@@ -689,8 +1173,8 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
 
         <div class="sc-ingame-body ${gamePanelExpanded ? "" : "collapsed"}">
           <div class="sc-tabs">
-            <button type="button" class="sc-tab ${gamePanelTab === "session" ? "active" : ""}" data-ig-tab="session">🔥 Soirée</button>
-            <button type="button" class="sc-tab ${gamePanelTab === "alltime" ? "active" : ""}" data-ig-tab="alltime">🏆 All-Time</button>
+            <button type="button" class="sc-tab ${gamePanelTab === "session" ? "active" : ""}" data-ig-tab="session">🏆 Trophée Soirée</button>
+            <button type="button" class="sc-tab ${gamePanelTab === "alltime" ? "active" : ""}" data-ig-tab="alltime">⭐ All-Time</button>
             <button type="button" class="sc-tab ${gamePanelTab === "history" ? "active" : ""}" data-ig-tab="history">📜 Anciennes soirées (${pastSessions.length})</button>
           </div>
           ${tabBody}
@@ -734,7 +1218,7 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
   }
 
   // ==========================================
-  // VUE C : GRAND TABLEAU & PODIUMS (MODALE)
+  // VUE C : GRAND TABLEAU & TROPHÉES (MODALE)
   // ==========================================
   function ensureModal() {
     if (modalEl) return modalEl;
@@ -743,9 +1227,10 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
     modalEl.innerHTML = `
       <div class="card sc-modal-box">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <h2 style="color:#ffb703;font-size:1.25rem;margin:0;">🏆 Grand Tableau des Scores & Podiums</h2>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <button type="button" id="sc-new-session" class="btn-ghost btn-mini hidden" title="Archive la soirée actuelle et repart à zéro">🔄 Nouvelle soirée</button>
+          <h2 style="color:#ffb703;font-size:1.22rem;margin:0;">🏆 Grand Tableau — Trophées & Podiums</h2>
+          <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
+            <button type="button" id="sc-new-session" class="btn-ghost btn-mini hidden" title="Archive la soirée actuelle et lance une nouvelle course aux trophées">🔄 Nouvelle soirée</button>
+            <button type="button" id="sc-reset-all" class="btn-ghost btn-mini sc-danger-btn hidden" title="Efface définitivement tous les scores, soirées et records All-Time">🗑️ Reset Total</button>
             <button type="button" id="sc-modal-close" class="btn-ghost" style="padding:5px 12px;">✕ Fermer</button>
           </div>
         </div>
@@ -754,31 +1239,62 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
       </div>
     `;
     document.body.appendChild(modalEl);
+
     modalEl.querySelector("#sc-modal-close").addEventListener("click", () => modalEl.classList.add("hidden"));
     modalEl.addEventListener("click", (e) => {
       if (e.target === modalEl) modalEl.classList.add("hidden");
     });
     modalEl.querySelector("#sc-new-session").addEventListener("click", async () => {
       if (!isHost()) return;
-      if (confirm("Archiver la soirée en cours (elle restera dans Anciennes soirées) et démarrer un nouveau compteur de soirée ?")) {
+      if (confirm("Archiver la soirée en cours (elle restera visible dans Anciennes soirées) et démarrer une nouvelle soirée à zéro ?")) {
         await startNewSession();
       }
     });
+    modalEl.querySelector("#sc-reset-all").addEventListener("click", async () => {
+      if (!isHost()) return;
+      if (confirm("⚠️ RÉINITIALISER TOUS LES SCORES ?\n\nCela supprime définitivement toutes les soirées, tous les trophées et tous les records All-Time de tous les jeux.")) {
+        if (confirm("Confirmation finale : tout remettre à zéro pour repartir sur du propre ?")) {
+          await resetAllScores();
+        }
+      }
+    });
     return modalEl;
+  }
+
+  function renderBalancedRowsHTML(standings) {
+    if (standings.length === 0) {
+      return `<div class="sc-empty">Aucun trophée distribué pour l'instant.</div>`;
+    }
+    return standings.map((p, i) => `
+      <div class="sc-row ${i === 0 ? "top1" : ""}">
+        <div class="sc-row-left">
+          <span>${medalFor(i)}</span>
+          <span class="sc-dot" style="background:${p.color || "#00d4ff"}"></span>
+          <span class="sc-name">${esc(p.name)}</span>
+          <span class="sc-badges-inline">${p.badges.map((b) => `<span title="${esc(b.label)}">${b.icon}</span>`).join("")}</span>
+        </div>
+        <div class="sc-val">
+          <span style="color:#ffb703;">${p.trophies} 🏆</span>
+          <span class="sc-sub" style="margin-left:6px;">${p.olympicPts} pts olymp.</span>
+        </div>
+      </div>
+    `).join("");
   }
 
   function renderModal() {
     if (!modalEl || modalEl.classList.contains("hidden")) return;
     const tabsEl = modalEl.querySelector("#sc-modal-tabs");
     const bodyEl = modalEl.querySelector("#sc-modal-body");
-    const newSessBtn = modalEl.querySelector("#sc-new-session");
-    newSessBtn.classList.toggle("hidden", !isHost());
+    const host = isHost();
+    modalEl.querySelector("#sc-new-session").classList.toggle("hidden", !host);
+    modalEl.querySelector("#sc-reset-all").classList.toggle("hidden", !host);
 
+    const visibleGames = getVisibleGamesList();
     const tabs = [
-      { id: "overview", label: "🏆 Podiums All-Time" },
-      { id: "session", label: "🔥 Récap Soirée" },
+      { id: "session", label: "🔥 Trophées Soirée" },
+      { id: "overview", label: "🏆 Panthéon All-Time" },
       { id: "history", label: "📜 Anciennes soirées" },
-      ...SCORED_GAMES.map((g) => ({ id: g.id, label: `${g.icon} ${g.title}` }))
+      ...visibleGames.map((g) => ({ id: g.id, label: `${g.icon} ${g.title}` }))
     ];
 
     tabsEl.innerHTML = tabs.map((t) => `
@@ -794,11 +1310,99 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
 
     const activeSession = getActiveSession();
 
-    // 1. VUE GLOBALE : PODIUM ALL-TIME DE CHAQUE JEU
-    if (modalTab === "overview") {
+    // 1. SOIRÉE EN COURS (ÉQUILIBRÉE PAR TROPHÉES MULTI-JEUX)
+    if (modalTab === "session") {
+      if (!activeSession || !activeSession.byGame) {
+        bodyEl.innerHTML = `
+          <div class="sc-rule-note">
+            ⚖️ <strong>Système Équilibré Multi-Jeux :</strong> chaque jeu joué dans la soirée attribue <strong>1 🏆 Trophée</strong> à son n° 1 (peu importe l'échelle de points du jeu). Chaque <strong>👑 Tournoi</strong> gagné ajoute <strong>+1 🏆</strong>. En cas d'égalité, les <strong>Points Olympiques</strong> (🥇 3 pts • 🥈 2 pts • 🥉 1 pt par jeu) départagent !
+          </div>
+          <div class="sc-empty">Aucune partie classée terminée sur cette soirée pour le moment.</div>
+        `;
+        return;
+      }
+
+      const { standings, trophiesList } = computeBalancedStandings(activeSession.byGame);
+      const playedGames = SCORED_GAMES.filter((g) => activeSession.byGame?.[g.id]);
+
       bodyEl.innerHTML = `
+        <div class="sc-rule-note">
+          ⚖️ <strong>Barème de la Soirée :</strong> 1 jeu dominé = <strong>1 🏆</strong> • 1 Tournoi gagné = <strong>+1 👑</strong> • Départage aux <strong>Points Olympiques</strong> (🥇 3 • 🥈 2 • 🥉 1 sur chaque jeu).
+        </div>
+
+        <div class="sc-podium-card">
+          <div class="sc-podium-head">
+            <span>🔥 Classement Général — ${esc(activeSession.label)}</span>
+            <span style="font-size:0.74rem;color:#94a3b8;">${playedGames.length} jeu${playedGames.length > 1 ? "x" : ""} joué${playedGames.length > 1 ? "s" : ""}</span>
+          </div>
+          <div class="sc-rows">${renderBalancedRowsHTML(standings)}</div>
+        </div>
+
+        ${trophiesList.length > 0 ? `
+          <div class="sc-podium-card">
+            <div class="sc-podium-head"><span>🏅 Trophées en jeu ce soir (${trophiesList.length})</span></div>
+            <div class="sc-trophy-strip">
+              ${trophiesList.map((t) => `
+                <span class="sc-trophy-pill" style="--tc:${t.accent};" data-jump-game="${t.gameId}">
+                  <span>${t.icon} ${esc(t.title)} :</span>
+                  <strong style="color:${t.holderColor};">${esc(t.holders.join(" & "))}</strong>
+                  <small style="color:#94a3b8;">(${esc(t.metric)})</small>
+                </span>
+              `).join("")}
+            </div>
+          </div>
+        ` : ""}
+
         <div class="sc-podium-grid">
-          ${SCORED_GAMES.map((g) => {
+          ${playedGames.map((g) => {
+            const gn = activeSession.byGame[g.id];
+            const r = sortPlayersForGame(gn.players, g.id);
+            return `
+              <div class="sc-podium-card">
+                <div class="sc-podium-head">
+                  <span>${g.icon} ${g.title}</span>
+                  <span style="font-size:0.72rem;color:#94a3b8;">${gn.matchesCount || 0} manche(s)</span>
+                </div>
+                <div class="sc-rows">
+                  ${r.map((p, i) => `
+                    <div class="sc-row ${i === 0 ? "top1" : ""}">
+                      <div class="sc-row-left">
+                        <span>${i === 0 && hasPositiveMetric(p, g.id) ? "🏆" : medalFor(i)}</span>
+                        <span class="sc-name">${esc(p.name)}</span>
+                      </div>
+                      <div class="sc-val">${esc(formatPlayerMetric(p, g.id))}</div>
+                    </div>
+                  `).join("")}
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+
+      bodyEl.querySelectorAll("[data-jump-game]").forEach((el) => {
+        el.addEventListener("click", () => { modalTab = el.dataset.jumpGame; renderModal(); });
+      });
+      return;
+    }
+
+    // 2. PANTHÉON ALL-TIME (MULTI-JEUX + PODIUM DE CHAQUE JEU)
+    if (modalTab === "overview") {
+      const allTimeCalc = computeBalancedStandings(allTimeData);
+      const cardsGames = visibleGames.filter((g) => hasAnyDataForGame(g.id));
+      const shownGames = cardsGames.length > 0 ? cardsGames : visibleGames.slice(0, 8);
+
+      bodyEl.innerHTML = `
+        <div class="sc-podium-card">
+          <div class="sc-podium-head">
+            <span>👑 Panthéon Multi-Jeux All-Time (Couronnes par jeu)</span>
+            <span style="font-size:0.74rem;color:#94a3b8;">${allTimeCalc.trophiesList.length} couronne(s) en jeu</span>
+          </div>
+          <div class="sc-rows">${renderBalancedRowsHTML(allTimeCalc.standings.slice(0, 10))}</div>
+        </div>
+
+        <div class="sc-podium-grid">
+          ${shownGames.map((g) => {
             const ranked = sortPlayersForGame(allTimeData[g.id]?.players, g.id).slice(0, 3);
             const recs = getMergedRecords(g.id);
             const topRec = recs[0] || null;
@@ -810,7 +1414,7 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
                 </div>
                 ${topRec ? `
                   <div style="font-size:0.78rem;padding:6px 9px;border-radius:8px;background:rgba(0,212,255,0.08);border:1px solid rgba(0,212,255,0.28);">
-                    <div style="color:#94a3b8;font-size:0.7rem;font-weight:800;">MEILLEUR RECORD</div>
+                    <div style="color:#94a3b8;font-size:0.68rem;font-weight:800;">MEILLEUR RECORD</div>
                     <strong style="color:#fff;">${esc(topRec.title || "Record")}</strong>
                     <div style="color:#00d4ff;font-weight:900;">${esc(topRec.scoreLabel || "")}</div>
                   </div>
@@ -835,63 +1439,7 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
       return;
     }
 
-    // 2. RÉCAP DE LA SOIRÉE EN COURS (TOUS JEUX CONFONDUS + PAR JEU)
-    if (modalTab === "session") {
-      if (!activeSession || (!activeSession.players && !activeSession.byGame)) {
-        bodyEl.innerHTML = `<div class="sc-empty">Aucune partie scorée n'a encore été terminée durant cette soirée.</div>`;
-        return;
-      }
-      const mvp = sortSessionMvp(activeSession.players);
-      const playedGames = SCORED_GAMES.filter((g) => activeSession.byGame?.[g.id]);
-
-      bodyEl.innerHTML = `
-        <div class="sc-podium-card">
-          <div class="sc-podium-head">
-            <span>🔥 MVP — ${esc(activeSession.label)}</span>
-            <span style="font-size:0.74rem;color:#94a3b8;">Salon ${esc(activeSession.roomCode || "")}</span>
-          </div>
-          <div class="sc-rows">
-            ${mvp.map((p, i) => `
-              <div class="sc-row ${i === 0 ? "top1" : ""}">
-                <div class="sc-row-left">
-                  <span>${medalFor(i)}</span>
-                  <span class="sc-dot" style="background:${p.color || "#00d4ff"}"></span>
-                  <span class="sc-name">${esc(p.name)}</span>
-                  <span class="sc-sub">(${p.gamesPlayed || 0} manches)</span>
-                </div>
-                <div class="sc-val">${p.totalPts || 0} pts • ${p.wins || 0}🏆</div>
-              </div>
-            `).join("")}
-          </div>
-        </div>
-
-        <div class="sc-podium-grid">
-          ${playedGames.map((g) => {
-            const gn = activeSession.byGame[g.id];
-            const r = sortPlayersForGame(gn.players, g.id);
-            return `
-              <div class="sc-podium-card">
-                <div class="sc-podium-head">
-                  <span>${g.icon} ${g.title}</span>
-                  <span style="font-size:0.72rem;color:#94a3b8;">${gn.matchesCount || 0} manche(s)</span>
-                </div>
-                <div class="sc-rows">
-                  ${r.map((p, i) => `
-                    <div class="sc-row ${i === 0 ? "top1" : ""}">
-                      <div class="sc-row-left"><span>${medalFor(i)}</span><span class="sc-name">${esc(p.name)}</span></div>
-                      <div class="sc-val">${esc(formatPlayerMetric(p, g.id))}</div>
-                    </div>
-                  `).join("")}
-                </div>
-              </div>
-            `;
-          }).join("")}
-        </div>
-      `;
-      return;
-    }
-
-    // 3. ANCIENNES SOIRÉES
+    // 3. ANCIENNES SOIRÉES (AVEC LEURS TROPHÉES)
     if (modalTab === "history") {
       const allSess = getSortedSessions();
       if (allSess.length === 0) {
@@ -902,7 +1450,7 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
         selectedHistorySessionId = allSess[0].id;
       }
       const chosen = sessionsData[selectedHistorySessionId] || allSess[0];
-      const chosenMvp = sortSessionMvp(chosen.players);
+      const chosenCalc = computeBalancedStandings(chosen.byGame || {});
       const chosenGames = SCORED_GAMES.filter((g) => chosen.byGame?.[g.id]);
 
       bodyEl.innerHTML = `
@@ -916,21 +1464,10 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
 
         <div class="sc-podium-card">
           <div class="sc-podium-head">
-            <span>👑 Classement général — ${esc(chosen.label)}</span>
+            <span>👑 Palmarès Trophées — ${esc(chosen.label)}</span>
             <span style="font-size:0.74rem;color:#94a3b8;">Salon ${esc(chosen.roomCode || "")}</span>
           </div>
-          <div class="sc-rows">
-            ${chosenMvp.length > 0 ? chosenMvp.map((p, i) => `
-              <div class="sc-row ${i === 0 ? "top1" : ""}">
-                <div class="sc-row-left">
-                  <span>${medalFor(i)}</span>
-                  <span class="sc-dot" style="background:${p.color || "#00d4ff"}"></span>
-                  <span class="sc-name">${esc(p.name)}</span>
-                </div>
-                <div class="sc-val">${p.totalPts || 0} pts • ${p.wins || 0}🏆</div>
-              </div>
-            `).join("") : `<div class="sc-empty">Aucune manche scorée sur cette session.</div>`}
-          </div>
+          <div class="sc-rows">${renderBalancedRowsHTML(chosenCalc.standings)}</div>
         </div>
 
         ${chosenGames.length > 0 ? `
@@ -944,7 +1481,7 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
                   <div class="sc-rows">
                     ${r.map((p, i) => `
                       <div class="sc-row ${i === 0 ? "top1" : ""}">
-                        <div class="sc-row-left"><span>${medalFor(i)}</span><span class="sc-name">${esc(p.name)}</span></div>
+                        <div class="sc-row-left"><span>${i === 0 && hasPositiveMetric(p, g.id) ? "🏆" : medalFor(i)}</span><span class="sc-name">${esc(p.name)}</span></div>
                         <div class="sc-val">${esc(formatPlayerMetric(p, g.id))}</div>
                       </div>
                     `).join("")}
@@ -1012,7 +1549,7 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
     }
   }
 
-  function openModal(tab = "overview") {
+  function openModal(tab = "session") {
     ensureModal();
     modalTab = tab;
     modalEl.classList.remove("hidden");
@@ -1030,6 +1567,7 @@ export function createScoreManager({ db, esc, getRoomCode, isHost }) {
     disconnectRoom,
     recordMatch,
     startNewSession,
+    resetAllScores,
     mountLobbyDashboard,
     mountGamePanel,
     unmountGamePanel,
