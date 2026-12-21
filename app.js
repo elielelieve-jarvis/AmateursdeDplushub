@@ -210,6 +210,55 @@ const GAMES_CATALOG = [
 
   // === À VENIR ===
   {
+    id: "zenith",
+    title: "D+ : Sur les Traces du Zénith",
+    icon: "⚡",
+    desc: "RPG Pokémon maison dans la Montagne Noire : explore, capture, monte ton équipe et affronte tes potes en duel.",
+    ready: false,
+    badge: "POKÉMON RPG",
+    scoreMeta: { unit: "badges", mode: "high" }
+  },
+  {
+    id: "billard",
+    title: "Billard 8-Ball",
+    icon: "🎱",
+    desc: "Billard américain 1v1 physique : pleines vs rayées, effets de queue, bandes réalistes & bille noire décisive.",
+    ready: false,
+    scoreMeta: { unit: "victoires", mode: "high" }
+  },
+  {
+    id: "puissance4",
+    title: "Puissance 4",
+    icon: "🔴",
+    desc: "Alignement stratégique 1v1 en ligne avec gravité animée, chronomètre & Bot IA.",
+    ready: false,
+    scoreMeta: { unit: "victoires", mode: "high" }
+  },
+  {
+    id: "uno",
+    title: "UNO",
+    icon: "🎴",
+    desc: "Le classique briseur d'amitiés : +2, +4 empilables, Inversion, changement de couleur & bouton UNO !",
+    ready: false,
+    scoreMeta: { unit: "victoires", mode: "high" }
+  },
+  {
+    id: "jeuxdes",
+    title: "Jeux de Dés",
+    icon: "🎲",
+    desc: "Pack de classiques avec dés 3D Pokéball : Yam's (Yahtzee), 421, 5000 & duels de hasard.",
+    ready: false,
+    scoreMeta: { unit: "victoires", mode: "high" }
+  },
+  {
+    id: "jeuxcartes",
+    title: "Jeux de Cartes",
+    icon: "♠️",
+    desc: "Table de cartes multi : Président (Trouduc), Blackjack, 8 Américain & Bataille Corse.",
+    ready: false,
+    scoreMeta: { unit: "victoires", mode: "high" }
+  },
+  {
     id: "ileminijeux",
     title: "L'Île aux Mini-Jeux",
     icon: "🏝️",
@@ -1332,7 +1381,7 @@ function renderLobby() {
   if (elGamesGrid) {
     elGamesGrid.innerHTML = GAMES_CATALOG.map((g) => {
       const cls = g.ready ? `playable ${isHost ? "host-can-click" : ""}` : "locked";
-      const label = g.badge || (g.ready ? "JOUABLE" : "BIENTÔT");
+      const label = g.ready ? (g.badge || "JOUABLE") : "BIENTÔT";
       const tag = g.ready
         ? `<span class="game-tag tag-ready">${esc(label)}</span>`
         : `<span class="game-tag tag-soon">${esc(label)}</span>`;
