@@ -1,7 +1,8 @@
 // =========================================================
-// LES PETITS CHEVAUX — PLATEAU FRANÇAIS CLASSIQUE 15x15
-// Équipes flexibles (multi-couleurs, co-op, bots, drop-in/out) + Bouton ℹ️ Règles
+// LES PETITS CHEVAUX V2 — PLATEAU FRANÇAIS 15x15 + DÉ 3D SUR PLATEAU
+// Ordre des tours permanent (Actuel & Prochain) • Sautillement case par case • Plein écran
 // =========================================================
+import { createDice3DOverlay, makeRandomDiceThrow } from "./dice3d.js";
 
 const TEAM_ORDER = ["yellow", "blue", "red", "green"];
 
@@ -67,10 +68,10 @@ const DICE_PIPS = {
   6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]]
 };
 
-function renderDiceSVG(val, rolling = false) {
+function renderMiniDiceSVG(val) {
   const pts = DICE_PIPS[val] || DICE_PIPS[6];
   return `
-    <svg viewBox="0 0 100 100" class="pc-dice-svg ${rolling ? "rolling" : ""}">
+    <svg viewBox="0 0 100 100" class="pc-dice-svg">
       <rect x="6" y="6" width="88" height="88" rx="18" fill="#f8fafc" stroke="#cbd5e1" stroke-width="4"/>
       ${pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9.5" fill="${val === 6 ? "#ef4444" : "#0f172a"}"/>`).join("")}
     </svg>
@@ -100,8 +101,7 @@ function createHorseAudio() {
     o.start(now); o.stop(now + dur + 0.02);
   };
   return {
-    roll: () => [0, 0.06, 0.12, 0.18].forEach((d, i) => beep(240 + i * 70, 180, 0.05, "square", 0.08, d)),
-    move: () => { beep(290, 380, 0.07, "triangle", 0.14, 0); beep(380, 440, 0.07, "triangle", 0.12, 0.07); },
+    hop: (idx = 0) => beep(260 + (idx % 6) * 32, 370 + (idx % 6) * 32, 0.06, "sine", 0.12),
     exit: () => { beep(392, 523, 0.1, "triangle", 0.16, 0); beep(523, 659, 0.14, "triangle", 0.16, 0.08); },
     eat: () => { beep(520, 140, 0.22, "sawtooth", 0.2, 0); beep(240, 90, 0.18, "square", 0.14, 0.14); },
     stair: () => { beep(523, 659, 0.1, "sine", 0.18, 0); beep(659, 784, 0.14, "sine", 0.18, 0.08); },
@@ -114,6 +114,31 @@ function createHorseAudio() {
 // --- MOTEUR DES RÈGLES OFFICIELLES DES PETITS CHEVAUX ---
 function toAbsIdx(teamId, rel) {
   return (TEAMS_META[teamId].startIdx + rel) % 56;
+}
+
+function posToBoardXY(posObj) {
+  if (!posObj) return { x: 7.5, y: 7.5 };
+  if (posObj.state === "stable") {
+    const [sr, sc] = TEAMS_META[posObj.teamId].stableSlots[(posObj.horseIdx || 0) % 4];
+    return { x: sc + 0.5, y: sr + 0.5 };
+  }
+  if (posObj.state === "track") {
+    const [tr, tc] = TRACK[posObj.absIdx % 56];
+    return { x: tc + 0.5, y: tr + 0.5 };
+  }
+  if (posObj.state === "stair") {
+    const [sr, sc] = TEAMS_META[posObj.teamId].stairs[Math.max(0, Math.min(5, (posObj.step || 1) - 1))];
+    return { x: sc + 0.5, y: sr + 0.5 };
+  }
+  const off = { yellow: [-0.22, -0.2], blue: [0.22, -0.2], red: [0.22, 0.22], green: [-0.22, 0.22] }[posObj.teamId] || [0, 0];
+  return { x: 7.5 + off[0], y: 7.5 + off[1] };
+}
+
+function horseToPosObj(tid, hIdx, h) {
+  if (!h || h.state === "stable") return { state: "stable", teamId: tid, horseIdx: hIdx };
+  if (h.state === "track") return { state: "track", teamId: tid, horseIdx: hIdx, absIdx: toAbsIdx(tid, h.rel || 0) };
+  if (h.state === "stair") return { state: "stair", teamId: tid, horseIdx: hIdx, step: h.step || 1 };
+  return { state: "home", teamId: tid, horseIdx: hIdx };
 }
 
 function getHorsesOnTrack(st, absIdx) {
@@ -140,8 +165,7 @@ function isEnemyBarrage(st, myTeamId, absIdx) {
 }
 
 function isFriendlyFull(st, myTeamId, absIdx) {
-  const occ = getHorsesOnTrack(st, absIdx).filter((o) => o.teamId === myTeamId);
-  return occ.length >= 2;
+  return getHorsesOnTrack(st, absIdx).filter((o) => o.teamId === myTeamId).length >= 2;
 }
 
 function hasFriendlyOnStair(st, myTeamId, step, ignoreHorseIdx = -1) {
@@ -169,6 +193,7 @@ function getLegalMoves(st, teamId, dice) {
         destState: "track",
         destRel: 0,
         destAbs: startAbs,
+        path: [{ state: "track", teamId, absIdx: startAbs }],
         captures: enemies,
         formsBarrage: getHorsesOnTrack(st, startAbs).some((o) => o.teamId === teamId),
         label: "Sortir de l'écurie"
@@ -178,7 +203,6 @@ function getLegalMoves(st, teamId, dice) {
 
     // 2. SUR LE PARCOURS EXTÉRIEUR (56 cases)
     if (h.state === "track") {
-      // Pied de l'escalier (rel === 55)
       if (h.rel === 55) {
         if (stairRule === "classic") {
           if (dice === 1 && !hasFriendlyOnStair(st, teamId, 1, idx)) {
@@ -187,22 +211,25 @@ function getLegalMoves(st, teamId, dice) {
               kind: "climb",
               destState: "stair",
               destStep: 1,
+              path: [{ state: "stair", teamId, step: 1 }],
               captures: [],
               label: "Monter sur la marche 1"
             });
           }
         } else {
-          // Mode escalier rapide : entre directement sur la marche [dice] si libre sur le chemin
+          const path = [];
           let blocked = false;
           for (let s = 1; s <= dice; s++) {
             if (hasFriendlyOnStair(st, teamId, s, idx)) { blocked = true; break; }
+            path.push({ state: "stair", teamId, step: s });
           }
-          if (!blocked) {
+          if (!blocked && path.length > 0) {
             moves.push({
               horseIdx: idx,
               kind: "climb",
               destState: "stair",
               destStep: dice,
+              path,
               captures: [],
               label: `Monter sur la marche ${dice}`
             });
@@ -211,7 +238,6 @@ function getLegalMoves(st, teamId, dice) {
         return;
       }
 
-      // Avance normale ou rebond au pied de l'escalier
       const pathRels = [];
       let cur = h.rel;
       let dir = 1;
@@ -221,10 +247,8 @@ function getLegalMoves(st, teamId, dice) {
         pathRels.push(cur);
       }
 
-      // Vérifie qu'aucun Double/Barrage adverse ne bloque le passage (cases intermédiaires)
       for (let i = 0; i < pathRels.length - 1; i++) {
-        const midAbs = toAbsIdx(teamId, pathRels[i]);
-        if (isEnemyBarrage(st, teamId, midAbs)) return;
+        if (isEnemyBarrage(st, teamId, toAbsIdx(teamId, pathRels[i]))) return;
       }
 
       const targetRel = pathRels[pathRels.length - 1];
@@ -239,9 +263,10 @@ function getLegalMoves(st, teamId, dice) {
         destState: "track",
         destRel: targetRel,
         destAbs: targetAbs,
+        path: pathRels.map((r) => ({ state: "track", teamId, absIdx: toAbsIdx(teamId, r) })),
         captures: enemies,
         formsBarrage: getHorsesOnTrack(st, targetAbs).some((o) => o.teamId === teamId),
-        label: bounced ? "Avancer + rebond" : (targetRel === 55 ? "Arriver au pied de l'escalier !" : `Avancer de ${dice}`)
+        label: bounced ? "Avancer + rebond" : (targetRel === 55 ? "Pied de l'escalier !" : `Avancer de ${dice}`)
       });
       return;
     }
@@ -257,6 +282,7 @@ function getLegalMoves(st, teamId, dice) {
               kind: "stair",
               destState: "stair",
               destStep: needed,
+              path: [{ state: "stair", teamId, step: needed }],
               captures: [],
               label: `Monter sur la marche ${needed}`
             });
@@ -266,42 +292,40 @@ function getLegalMoves(st, teamId, dice) {
             horseIdx: idx,
             kind: "home",
             destState: "home",
+            path: [{ state: "home", teamId }],
             captures: [],
             label: "🏆 Rentrer au centre !"
           });
         }
       } else {
-        // Mode escalier rapide
         let cur = h.step;
         let dir = 1;
         let blocked = false;
         let hitHome = false;
+        const path = [];
         for (let s = 0; s < dice; s++) {
           if (cur === 6 && dir === 1) {
-            if (s === dice - 1) { hitHome = true; cur = 7; break; }
-            else dir = -1;
+            if (s === dice - 1) {
+              hitHome = true;
+              path.push({ state: "home", teamId });
+              break;
+            } else {
+              dir = -1;
+            }
           }
           cur += dir;
           if (cur < 1) { cur = 1; dir = 1; }
           if (hasFriendlyOnStair(st, teamId, cur, idx)) { blocked = true; break; }
+          path.push({ state: "stair", teamId, step: cur });
         }
-        if (blocked) return;
+        if (blocked || path.length === 0) return;
         if (hitHome) {
           moves.push({
-            horseIdx: idx,
-            kind: "home",
-            destState: "home",
-            captures: [],
-            label: "🏆 Rentrer au centre !"
+            horseIdx: idx, kind: "home", destState: "home", path, captures: [], label: "🏆 Rentrer au centre !"
           });
         } else if (cur !== h.step) {
           moves.push({
-            horseIdx: idx,
-            kind: "stair",
-            destState: "stair",
-            destStep: cur,
-            captures: [],
-            label: `Marche ${cur}`
+            horseIdx: idx, kind: "stair", destState: "stair", destStep: cur, path, captures: [], label: `Marche ${cur}`
           });
         }
       }
@@ -313,7 +337,6 @@ function getLegalMoves(st, teamId, dice) {
 
 function chooseBotMove(st, teamId, moves) {
   if (!moves || moves.length === 0) return null;
-  // Priorité tactique : rentrer au centre > manger un adversaire > monter l'escalier > sortir d'écurie > avancer le plus proche de l'arrivée
   const scoreMove = (m) => {
     let sc = 0;
     if (m.destState === "home") sc += 500;
@@ -336,16 +359,21 @@ let activeCleanup = null;
 export function mount(container, ctx) {
   const serverNow = () => (typeof ctx.now === "function" ? ctx.now() : Date.now());
   const fx = createHorseAudio();
+  const dice3d = createDice3DOverlay();
 
   let latestState = null;
   let publishedMatchId = null;
   let lastLogIdPlayed = null;
-  let rulesOpen = false;
+  let lastMoveAnimId = null;
   let teamsDrawerOpen = false;
   let hoveredHorseIdx = -1;
-  let diceAnimUntil = 0;
+
+  // État animation sautillement case par case
+  let visualHorseOverrides = {}; // { "yellow_0": { state, teamId, horseIdx, absIdx, step } }
+  let hopAnimRunning = false;
+  let hopRafId = null;
   let botTimer = null;
-  let passTimer = null;
+  let staleThrowTimer = null;
 
   function avatarChipHTML(p, size = 22) {
     if (!p) return "";
@@ -359,21 +387,59 @@ export function mount(container, ctx) {
 
   container.innerHTML = `
     <style>
-      #pc-root { display: flex; flex-direction: column; gap: 13px; position: relative; }
-      .pc-card { display: flex; flex-direction: column; gap: 13px; }
-      .pc-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-
-      .pc-topbar {
-        display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+      .pc-shell {
+        position: relative; width: 100%; display: flex; flex-direction: column; gap: 11px;
       }
+      .pc-shell:fullscreen {
+        background: #060913; padding: 10px 16px; height: 100vh; overflow-y: auto;
+      }
+      .pc-shell:fullscreen .pc-board-shell {
+        max-width: min(74vh, 66vw);
+      }
+
+      #pc-root { display: flex; flex-direction: column; gap: 11px; position: relative; }
+      .pc-card { display: flex; flex-direction: column; gap: 11px; }
+      .pc-row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+      .pc-topbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+
       .pc-info-btn {
-        width: 34px; height: 34px; border-radius: 50%; padding: 0;
+        width: 33px; height: 33px; border-radius: 50%; padding: 0;
         display: inline-flex; align-items: center; justify-content: center;
-        font-weight: 900; font-size: 1rem; font-family: Georgia, serif;
+        font-weight: 900; font-size: 0.98rem; font-family: Georgia, serif;
         background: rgba(56, 189, 248, 0.16); border: 2px solid #38bdf8; color: #ffffff;
         cursor: pointer; transition: 0.14s;
       }
       .pc-info-btn:hover { background: #38bdf8; color: #090b14; transform: scale(1.06); }
+
+      /* BANDEAU PERMANENT DE L'ORDRE DES TOURS (ACTUEL & PROCHAIN) */
+      .pc-order-bar {
+        display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 7px;
+        padding: 8px 11px; border-radius: 13px;
+        background: rgba(8, 12, 24, 0.94); border: 1.5px solid rgba(255,255,255,0.13);
+      }
+      .pc-order-pill {
+        display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px;
+        background: rgba(255,255,255,0.05); border: 1.5px solid rgba(255,255,255,0.14);
+        font-size: 0.78rem; font-weight: 800; color: #cbd5e1; transition: 0.16s;
+      }
+      .pc-order-pill.cur {
+        border-color: var(--tc, #facc15);
+        background: color-mix(in srgb, var(--tc, #facc15) 22%, rgba(10, 14, 26, 0.96));
+        color: #ffffff;
+        box-shadow: 0 0 16px color-mix(in srgb, var(--tc, #facc15) 50%, transparent);
+        transform: scale(1.06);
+      }
+      .pc-order-pill.next {
+        border-color: rgba(0, 212, 255, 0.72);
+        background: rgba(0, 212, 255, 0.12);
+        color: #e0f2fe;
+      }
+      .pc-ord-badge {
+        font-size: 0.63rem; font-weight: 900; padding: 1px 6px; border-radius: 99px; letter-spacing: 0.4px;
+      }
+      .pc-ord-badge.now { background: #facc15; color: #090b14; }
+      .pc-ord-badge.nxt { background: #0ea5e9; color: #ffffff; }
+      .pc-order-arrow { color: #64748b; font-size: 0.76rem; font-weight: 900; }
 
       /* LOBBY ÉQUIPES FLEXIBLES */
       .pc-teams-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
@@ -399,20 +465,21 @@ export function mount(container, ctx) {
 
       /* ZONE DE JEU : PLATEAU + PANNEAU CONTRÔLE */
       .pc-game-layout {
-        display: grid; grid-template-columns: minmax(0, 560px) minmax(240px, 1fr); gap: 14px;
+        display: grid; grid-template-columns: minmax(0, 580px) minmax(250px, 1fr); gap: 14px;
         align-items: start;
       }
       @media (max-width: 860px) { .pc-game-layout { grid-template-columns: 1fr; } }
 
       .pc-board-shell {
-        width: 100%; max-width: 560px; margin: 0 auto; aspect-ratio: 1 / 1;
+        position: relative;
+        width: 100%; max-width: 580px; margin: 0 auto; aspect-ratio: 1 / 1;
         border-radius: 16px; overflow: hidden;
         background: #141926; border: 3px solid rgba(255, 183, 3, 0.55);
         box-shadow: 0 14px 36px rgba(0,0,0,0.55);
       }
       .pc-board-svg { width: 100%; height: 100%; display: block; user-select: none; }
 
-      .pc-horse-group { cursor: default; transition: transform 0.14s ease; }
+      .pc-horse-group { cursor: default; }
       .pc-horse-group.movable { cursor: pointer; }
       .pc-horse-ring {
         fill: none; stroke: #ffffff; stroke-width: 0.12;
@@ -427,18 +494,21 @@ export function mount(container, ctx) {
         cursor: pointer; animation: pcPulse 0.7s infinite alternate;
       }
 
-      /* PANNEAU LATÉRAL (DÉ, TOUR, JOURNAL) */
-      .pc-side {
-        display: flex; flex-direction: column; gap: 11px;
-      }
+      /* PANNEAU LATÉRAL */
+      .pc-side { display: flex; flex-direction: column; gap: 10px; }
       .pc-turn-box {
-        padding: 14px; border-radius: 14px; text-align: center;
+        padding: 13px; border-radius: 14px; text-align: center;
         background: rgba(10, 14, 26, 0.94); border: 2px solid var(--tc, #facc15);
-        display: flex; flex-direction: column; align-items: center; gap: 10px;
+        box-shadow: 0 0 20px color-mix(in srgb, var(--tc, #facc15) 22%, transparent);
+        display: flex; flex-direction: column; align-items: center; gap: 9px;
       }
-      .pc-dice-svg { width: 72px; height: 72px; filter: drop-shadow(0 6px 12px rgba(0,0,0,0.5)); }
-      .pc-dice-svg.rolling { animation: pcSpin 0.25s linear infinite; }
-      @keyframes pcSpin { 0% { transform: rotate(0deg) scale(1.06); } 100% { transform: rotate(360deg) scale(1.06); } }
+      .pc-next-banner {
+        width: 100%; padding: 6px 10px; border-radius: 9px;
+        background: rgba(0, 212, 255, 0.1); border: 1px solid rgba(0, 212, 255, 0.32);
+        font-size: 0.76rem; font-weight: 800; color: #bae6fd;
+        display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      }
+      .pc-dice-svg { width: 62px; height: 62px; filter: drop-shadow(0 5px 10px rgba(0,0,0,0.5)); }
 
       .pc-move-list { display: flex; flex-direction: column; gap: 6px; width: 100%; }
       .pc-move-btn {
@@ -454,23 +524,25 @@ export function mount(container, ctx) {
       }
       .pc-st-row {
         display: flex; justify-content: space-between; align-items: center; gap: 8px;
-        padding: 5px 8px; border-radius: 8px; background: rgba(255,255,255,0.04); font-size: 0.8rem;
+        padding: 5px 8px; border-radius: 8px; background: rgba(255,255,255,0.04); font-size: 0.79rem;
         border-left: 3px solid var(--tc);
       }
       .pc-st-row.cur { background: rgba(255,255,255,0.11); box-shadow: inset 0 0 0 1px var(--tc); }
+      .pc-st-row.nxt { border-right: 3px solid #0ea5e9; }
 
       .pc-log-box {
         background: rgba(6, 9, 18, 0.9); border: 1px solid rgba(255,255,255,0.1);
         border-radius: 10px; padding: 9px 11px; font-size: 0.78rem; color: #cbd5e1;
-        min-height: 44px; line-height: 1.35;
+        min-height: 42px; line-height: 1.35;
       }
 
-      /* MODALES (ℹ️ RÈGLES & 👥 ÉQUIPES EN COURS DE PARTIE) */
+      /* MODALES (DANS .pc-shell POUR LE PLEIN ÉCRAN) */
       .pc-modal-bg {
-        position: fixed; inset: 0; z-index: 980;
+        position: fixed; inset: 0; z-index: 1250;
         background: rgba(4, 7, 16, 0.84); backdrop-filter: blur(6px);
         display: flex; align-items: center; justify-content: center; padding: 16px;
       }
+      .pc-shell:fullscreen .pc-modal-bg { position: absolute; }
       .pc-modal-bg.hidden { display: none; }
       .pc-modal-box {
         width: 100%; max-width: 680px; max-height: 88vh; overflow-y: auto;
@@ -483,79 +555,76 @@ export function mount(container, ctx) {
       .pc-rule-item strong { display: block; color: var(--rc, #38bdf8); margin-bottom: 3px; font-size: 0.9rem; }
     </style>
 
-    <div id="pc-root"></div>
+    <div id="pc-shell" class="pc-shell">
+      <div id="pc-root"></div>
 
-    <!-- MODALE ℹ️ RÈGLES OFFICIELLES -->
-    <div id="pc-rules-modal" class="pc-modal-bg hidden">
-      <div class="card pc-modal-box">
-        <div class="pc-topbar">
-          <h3 style="margin:0;color:#38bdf8;">ℹ️ Règles exactes — Les Petits Chevaux</h3>
-          <button type="button" id="pc-rules-close" class="btn-ghost btn-mini">✕ Fermer</button>
-        </div>
+      <!-- MODALE ℹ️ RÈGLES OFFICIELLES -->
+      <div id="pc-rules-modal" class="pc-modal-bg hidden">
+        <div class="card pc-modal-box">
+          <div class="pc-topbar">
+            <h3 style="margin:0;color:#38bdf8;">ℹ️ Règles exactes — Les Petits Chevaux</h3>
+            <button type="button" id="pc-rules-close" class="btn-ghost btn-mini">✕ Fermer</button>
+          </div>
 
-        <div class="pc-rule-item" style="--rc:#facc15;">
-          <strong>🎲 1. Sortir de l'écurie & Règle du 6</strong>
-          Il faut faire un <strong>6</strong> pour sortir un cheval sur sa case départ (flèche de sa couleur).
-          Tout <strong>6</strong> te permet de <strong>rejouer immédiatement</strong> — sauf si tu fais <strong>3 six d'affilée</strong> : excès de vitesse, ton 3ᵉ lancer est annulé et la main passe !
-        </div>
+          <div class="pc-rule-item" style="--rc:#facc15;">
+            <strong>🎲 1. Lancer 3D, Sortie d'écurie & Règle du 6</strong>
+            Attrape le dé directement sur le plateau et lance-le façon Pokéball (fais des cercles pour mettre de l'effet 🌀) !<br/>
+            Il faut un <strong>6</strong> pour sortir un cheval. Tout <strong>6</strong> te fait <strong>rejouer immédiatement</strong> — sauf <strong>3 six d'affilée</strong> : excès de vitesse, tour passé !
+          </div>
 
-        <div class="pc-rule-item" style="--rc:#22c55e;">
-          <strong>🦘 2. Quand a-t-on le droit de sauter ?</strong>
-          • <strong>Sur le parcours extérieur :</strong> tu peux toujours <strong>sauter par-dessus un cheval isolé</strong> (allié ou adversaire).<br/>
-          • <strong>INTERDIT de sauter</strong> par-dessus un <strong>Double adverse (🛡️ Barrage)</strong> : il bloque complètement la route.<br/>
-          • <strong>Dans l'escalier (marches 1 à 6) :</strong> interdit de sauter par-dessus un de tes propres chevaux déjà sur une marche.
-        </div>
+          <div class="pc-rule-item" style="--rc:#22c55e;">
+            <strong>🦘 2. Quand a-t-on le droit de sauter ?</strong>
+            • <strong>Sur le parcours extérieur :</strong> tu peux toujours <strong>sauter par-dessus un cheval isolé</strong> (allié ou adversaire).<br/>
+            • <strong>INTERDIT de sauter</strong> par-dessus un <strong>Double adverse (🛡️ Barrage)</strong> : il bloque complètement la route.<br/>
+            • <strong>Dans l'escalier (marches 1 à 6) :</strong> interdit de sauter par-dessus un de tes propres chevaux déjà sur une marche.
+          </div>
 
-        <div class="pc-rule-item" style="--rc:#c084fc;">
-          <strong>🛡️ 3. Règle des Doubles (Barrages)</strong>
-          Lorsque <strong>2 chevaux de la même équipe</strong> sont sur la même case du parcours extérieur, ils forment un <strong>🛡️ Barrage</strong> : aucun adversaire ne peut les sauter ni les manger ! (Maximum 2 chevaux de la même couleur par case.)
-        </div>
+          <div class="pc-rule-item" style="--rc:#c084fc;">
+            <strong>🛡️ 3. Règle des Doubles (Barrages)</strong>
+            Lorsque <strong>2 chevaux de la même équipe</strong> sont sur la même case du parcours extérieur, ils forment un <strong>🛡️ Barrage</strong> : aucun adversaire ne peut les sauter ni les manger ! (Max 2 chevaux de la même couleur par case.)
+          </div>
 
-        <div class="pc-rule-item" style="--rc:#ef4444;">
-          <strong>💥 4. Manger un adversaire (Capture)</strong>
-          Si ton cheval atterrit <strong>pile sur un cheval adverse isolé</strong> sur le parcours extérieur (même sur sa case départ ou au pied de son escalier), tu le <strong>manges</strong> : il retourne immédiatement dans son écurie ! Une fois monté sur l'escalier (marches 1 à 6), un cheval est à l'abri.
-        </div>
+          <div class="pc-rule-item" style="--rc:#ef4444;">
+            <strong>💥 4. Manger un adversaire (Capture)</strong>
+            Atterrir <strong>pile sur un cheval adverse isolé</strong> sur le parcours extérieur le renvoie immédiatement à son écurie ! Une fois sur l'escalier (marches 1 à 6), un cheval est à l'abri.
+          </div>
 
-        <div class="pc-rule-item" style="--rc:#00d4ff;">
-          <strong>🏁 5. Comment faire la fin (Pied de l'escalier → Marches 1 à 6 → 🏆 Centre)</strong>
-          • <strong>Arrivée au pied de l'escalier :</strong> il faut tomber <strong>pile</strong> dessus. Si ton dé est trop grand, ton cheval <strong>rebondit en arrière</strong> du surplus (ex. à 2 cases du pied avec un 5 : +2 puis −3).<br/>
-          • <strong>Mode Classique Français (défaut) :</strong> on monte marche par marche au <strong>chiffre exact</strong> : fais <strong>1</strong> pour la marche 1, <strong>2</strong> pour la marche 2, …, <strong>6</strong> pour la marche 6, puis un dernier <strong>6</strong> pour rentrer au centre 🏆 !<br/>
-          • <strong>Mode Escalier Rapide (option lobby) :</strong> n'importe quel dé fait avancer dans l'escalier (rebond si tu dépasses le centre).<br/>
-          La première équipe qui rentre <strong>tous ses chevaux au centre</strong> remporte la partie !
-        </div>
+          <div class="pc-rule-item" style="--rc:#00d4ff;">
+            <strong>🏁 5. Comment faire la fin (Escalier 1 → 6 → 🏆 Centre)</strong>
+            • <strong>Pied de l'escalier :</strong> il faut tomber <strong>pile</strong> dessus, sinon ton cheval <strong>rebondit en arrière</strong> du surplus.<br/>
+            • <strong>Mode Classique Français :</strong> fais <strong>1</strong> pour la marche 1, <strong>2</strong> pour la 2, …, <strong>6</strong> pour la 6, puis un dernier <strong>6</strong> pour rentrer au centre 🏆 !<br/>
+            • <strong>Mode Escalier Rapide :</strong> n'importe quel dé avance dans l'escalier (rebond si tu dépasses le centre).
+          </div>
 
-        <div class="pc-rule-item" style="--rc:#fb923c;">
-          <strong>👥 6. Équipes flexibles (2, 3, 4 ou 5+ joueurs)</strong>
-          Un joueur peut contrôler <strong>plusieurs couleurs</strong> (ex. 2 équipes chacun à 2 joueurs), ou <strong>plusieurs joueurs peuvent partager la même couleur</strong> (chacun peut lancer le dé et bouger les chevaux de son équipe). Le bouton <strong>👥 Équipes</strong> reste utilisable en pleine partie si quelqu'un arrive ou part !
+          <div class="pc-rule-item" style="--rc:#fb923c;">
+            <strong>👥 6. Équipes flexibles (2, 3, 4 ou 5+ joueurs)</strong>
+            Un joueur peut contrôler plusieurs couleurs, ou plusieurs joueurs peuvent partager la même couleur. Le bouton <strong>👥 Équipes</strong> reste utilisable en pleine partie si quelqu'un rejoint ou part !
+          </div>
         </div>
       </div>
-    </div>
 
-    <!-- MODALE 👥 GESTION DES ÉQUIPES EN PLEINE PARTIE -->
-    <div id="pc-teams-modal" class="pc-modal-bg hidden">
-      <div class="card pc-modal-box">
-        <div class="pc-topbar">
-          <h3 style="margin:0;color:#ffb703;">👥 Équipes en direct (Drop-in / Drop-out)</h3>
-          <button type="button" id="pc-teams-close" class="btn-ghost btn-mini">✕ Fermer</button>
+      <!-- MODALE 👥 GESTION DES ÉQUIPES EN PLEINE PARTIE -->
+      <div id="pc-teams-modal" class="pc-modal-bg hidden">
+        <div class="card pc-modal-box">
+          <div class="pc-topbar">
+            <h3 style="margin:0;color:#ffb703;">👥 Équipes en direct (Drop-in / Drop-out)</h3>
+            <button type="button" id="pc-teams-close" class="btn-ghost btn-mini">✕ Fermer</button>
+          </div>
+          <p class="subtitle" style="margin:0;">Rejoins ou quitte n'importe quelle équipe active sans interrompre la partie ! L'hôte peut aussi activer/couper un Bot IA.</p>
+          <div id="pc-teams-modal-body"></div>
         </div>
-        <p class="subtitle" style="margin:0;">Rejoins ou quitte n'importe quelle équipe active sans interrompre la partie ! L'hôte peut aussi activer/couper un Bot IA si quelqu'un est parti.</p>
-        <div id="pc-teams-modal-body"></div>
       </div>
     </div>
   `;
 
+  const shellEl = container.querySelector("#pc-shell");
   const root = container.querySelector("#pc-root");
   const rulesModal = container.querySelector("#pc-rules-modal");
   const teamsModal = container.querySelector("#pc-teams-modal");
   const teamsModalBody = container.querySelector("#pc-teams-modal-body");
 
-  container.querySelector("#pc-rules-close").addEventListener("click", () => {
-    rulesOpen = false;
-    rulesModal.classList.add("hidden");
-  });
-  rulesModal.addEventListener("click", (e) => {
-    if (e.target === rulesModal) { rulesOpen = false; rulesModal.classList.add("hidden"); }
-  });
+  container.querySelector("#pc-rules-close").addEventListener("click", () => rulesModal.classList.add("hidden"));
+  rulesModal.addEventListener("click", (e) => { if (e.target === rulesModal) rulesModal.classList.add("hidden"); });
 
   container.querySelector("#pc-teams-close").addEventListener("click", () => {
     teamsDrawerOpen = false;
@@ -565,18 +634,85 @@ export function mount(container, ctx) {
     if (e.target === teamsModal) { teamsDrawerOpen = false; teamsModal.classList.add("hidden"); }
   });
 
-  function openRules() {
-    rulesOpen = true;
-    rulesModal.classList.remove("hidden");
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) shellEl.requestFullscreen?.().catch(() => {});
+    else document.exitFullscreen?.().catch(() => {});
   }
 
+  function openRules() { rulesModal.classList.remove("hidden"); }
   function openTeamsDrawer() {
     teamsDrawerOpen = true;
     renderTeamsModal();
     teamsModal.classList.remove("hidden");
   }
 
-  // --- CONFIGURATION INITIALE AUTO DES ÉQUIPES SELON LE NOMBRE DE JOUEURS ---
+  // --- ANIMATION SAUTILLEMENT CASE PAR CASE EN ARC DE CERCLE ---
+  function stopHopAnimation() {
+    cancelAnimationFrame(hopRafId);
+    hopRafId = null;
+    hopAnimRunning = false;
+    visualHorseOverrides = {};
+  }
+
+  function runHorseHopSequence(moveInfo, onDone) {
+    stopHopAnimation();
+    if (!moveInfo || !moveInfo.teamId || !Array.isArray(moveInfo.path) || moveInfo.path.length === 0) {
+      if (onDone) onDone();
+      return;
+    }
+
+    const hKey = `${moveInfo.teamId}_${moveInfo.horseIdx}`;
+    const horseEl = root.querySelector(`[data-horse-key="${hKey}"]`);
+    if (!horseEl) {
+      if (onDone) onDone();
+      return;
+    }
+
+    // Place le cheval tout au-dessus des autres pendant le sautillement
+    horseEl.parentElement?.appendChild(horseEl);
+
+    const points = [posToBoardXY(moveInfo.from), ...moveInfo.path.map((stObj) => posToBoardXY(stObj))];
+    const stepMs = points.length <= 2 ? 220 : Math.max(135, Math.min(185, Math.round(920 / (points.length - 1))));
+    hopAnimRunning = true;
+
+    let segIdx = 0;
+    let segStart = performance.now();
+
+    function frame(now) {
+      const u = Math.min(1, (now - segStart) / stepMs);
+      const a = points[segIdx];
+      const b = points[segIdx + 1];
+      const ease = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+      const x = a.x + (b.x - a.x) * ease;
+      const y = a.y + (b.y - a.y) * ease - Math.sin(u * Math.PI) * 0.44;
+      const sc = 1 + Math.sin(u * Math.PI) * 0.24;
+
+      horseEl.setAttribute("transform", `translate(${x.toFixed(3)}, ${y.toFixed(3)}) scale(${sc.toFixed(3)})`);
+
+      if (u < 1) {
+        hopRafId = requestAnimationFrame(frame);
+        return;
+      }
+
+      fx.hop(segIdx);
+      segIdx++;
+      if (segIdx < points.length - 1) {
+        segStart = performance.now();
+        hopRafId = requestAnimationFrame(frame);
+      } else {
+        hopAnimRunning = false;
+        visualHorseOverrides = {};
+        if (moveInfo.endSound && typeof fx[moveInfo.endSound] === "function") {
+          fx[moveInfo.endSound]();
+        }
+        if (onDone) onDone();
+      }
+    }
+
+    hopRafId = requestAnimationFrame(frame);
+  }
+
+  // --- CONFIGURATION INITIALE AUTO DES ÉQUIPES ---
   function buildDefaultLobbyTeams() {
     const humans = Object.values(ctx.getPlayers());
     const teams = {
@@ -592,7 +728,6 @@ export function mount(container, ctx) {
       teams.red.enabled = true;
       teams.red.isBot = true;
     } else if (humans.length === 2) {
-      // 2 joueurs : face à face (Jaune vs Rouge)
       teams.yellow.enabled = true;
       teams.yellow.members[humans[0].id] = true;
       teams.red.enabled = true;
@@ -603,9 +738,7 @@ export function mount(container, ctx) {
       teams.red.enabled = true;    teams.red.members[humans[2].id] = true;
     } else {
       TEAM_ORDER.forEach((tid) => { teams[tid].enabled = true; });
-      humans.forEach((p, idx) => {
-        teams[TEAM_ORDER[idx % 4]].members[p.id] = true;
-      });
+      humans.forEach((p, idx) => { teams[TEAM_ORDER[idx % 4]].members[p.id] = true; });
     }
     return teams;
   }
@@ -616,7 +749,7 @@ export function mount(container, ctx) {
     await ctx.setData("", {
       phase: "setup",
       horsesPerTeam: 4,
-      stairRule: "classic", // "classic" | "fast"
+      stairRule: "classic",
       teams: buildDefaultLobbyTeams()
     });
   }
@@ -637,7 +770,6 @@ export function mount(container, ctx) {
     }
 
     if (preset === "two_each" && humans.length === 2) {
-      // À 2 joueurs : chacun contrôle 2 couleurs en diagonale !
       teams.yellow = { enabled: true, isBot: false, members: { [humans[0].id]: true } };
       teams.red    = { enabled: true, isBot: false, members: { [humans[0].id]: true } };
       teams.blue   = { enabled: true, isBot: false, members: { [humans[1].id]: true } };
@@ -662,15 +794,26 @@ export function mount(container, ctx) {
     return Object.keys(m).filter((pid) => m[pid] && online[pid]).map((pid) => online[pid]);
   }
 
+  function teamDisplayLabel(st, tid) {
+    if (st?.teams?.[tid]?.isBot) return "🤖 Bot";
+    const mem = getOnlineMembersOfTeam(st, tid);
+    return mem.map((p) => p.name).join(", ") || "Libre";
+  }
+
   function canIControlTeam(st, tid) {
     if (!st || !tid) return false;
     const t = st.teams?.[tid];
     if (!t || !t.enabled) return false;
     if (t.members?.[ctx.myId]) return true;
-    // Si l'équipe n'a plus aucun membre humain connecté et n'est pas en Bot, l'hôte peut la jouer pour ne jamais bloquer !
-    const onlineMembers = getOnlineMembersOfTeam(st, tid);
-    if (!t.isBot && onlineMembers.length === 0 && ctx.isHost()) return true;
+    if (!t.isBot && getOnlineMembersOfTeam(st, tid).length === 0 && ctx.isHost()) return true;
     return false;
+  }
+
+  function nextActiveTeam(st, currentTid) {
+    const active = getActiveTeamIds(st);
+    if (active.length === 0) return currentTid;
+    const idx = active.indexOf(currentTid);
+    return active[(idx + 1) % active.length];
   }
 
   // --- LANCEMENT DE LA PARTIE ---
@@ -686,16 +829,16 @@ export function mount(container, ctx) {
     const stairRule = latestState.stairRule || "classic";
     const horses = {};
     TEAM_ORDER.forEach((tid) => {
-      if (!latestState.teams?.[tid]?.enabled) {
-        horses[tid] = [];
-        return;
-      }
+      if (!latestState.teams?.[tid]?.enabled) { horses[tid] = []; return; }
       horses[tid] = Array.from({ length: horsesPerTeam }, () => ({ state: "stable", rel: 0, step: 0 }));
     });
 
     const firstTeam = activeTeams[Math.floor(Math.random() * activeTeams.length)];
     const now = serverNow();
     publishedMatchId = null;
+    lastMoveAnimId = null;
+    stopHopAnimation();
+    dice3d.hide();
 
     await ctx.setData("", {
       matchId: now,
@@ -705,8 +848,10 @@ export function mount(container, ctx) {
       teams: latestState.teams,
       horses,
       turnTeam: firstTeam,
-      turnStep: "roll", // "roll" | "move"
+      turnStep: "roll",
       dice: null,
+      activeThrow: null,
+      lastMove: null,
       consecutiveSixes: 0,
       winnerTeam: null,
       lastLog: {
@@ -717,31 +862,25 @@ export function mount(container, ctx) {
     });
   }
 
-  function nextActiveTeam(st, currentTid) {
-    const active = getActiveTeamIds(st);
-    if (active.length === 0) return currentTid;
-    const idx = active.indexOf(currentTid);
-    return active[(idx + 1) % active.length];
-  }
-
-  // --- ACTIONS DE TOUR : LANCER LE DÉ & DÉPLACER UN CHEVAL ---
-  async function rollDice(forcedByBot = false) {
+  // --- APPLICATION DU RÉSULTAT UNE FOIS LE DÉ 3D RETOMBÉ ---
+  async function applyRollOutcome(throwPayload, forcedByBot = false) {
     const st = latestState;
     if (!st || st.phase !== "playing" || st.turnStep !== "roll") return;
     const tid = st.turnTeam;
     if (!forcedByBot && !canIControlTeam(st, tid)) return;
     if (forcedByBot && !ctx.isHost()) return;
 
-    const val = 1 + Math.floor(Math.random() * 6);
+    const val = throwPayload?.values?.[0] || (1 + Math.floor(Math.random() * 6));
     const tMeta = TEAMS_META[tid];
     const now = serverNow();
-    const actorName = forcedByBot ? `🤖 Bot ${tMeta.name}` : ctx.myPseudo;
+    const actorName = throwPayload?.rollerName || (forcedByBot ? `🤖 Bot ${tMeta.name}` : ctx.myPseudo);
 
     // Règle des 3 six d'affilée
     if (val === 6 && (st.consecutiveSixes || 0) >= 2) {
       const nxt = nextActiveTeam(st, tid);
       await ctx.updateData("", {
         dice: 6,
+        activeThrow: null,
         turnTeam: nxt,
         turnStep: "roll",
         consecutiveSixes: 0,
@@ -759,6 +898,7 @@ export function mount(container, ctx) {
       const nxt = nextActiveTeam(st, tid);
       await ctx.updateData("", {
         dice: val,
+        activeThrow: null,
         turnTeam: nxt,
         turnStep: "roll",
         consecutiveSixes: 0,
@@ -773,19 +913,49 @@ export function mount(container, ctx) {
 
     await ctx.updateData("", {
       dice: val,
+      activeThrow: null,
       turnStep: "move",
       consecutiveSixes: val === 6 ? (st.consecutiveSixes || 0) + 1 : 0,
       lastLog: {
         id: `log_${now}`,
-        sound: "roll",
+        sound: "",
         text: `🎲 ${actorName} (${tMeta.icon}) fait ${val} ! Choisis un cheval à déplacer.`
       }
     });
   }
 
+  // Ouvre le lancer Pokéball 3D directement sur le plateau !
+  function openInteractive3DRoll() {
+    const st = latestState;
+    if (!st || st.phase !== "playing" || st.turnStep !== "roll" || st.activeThrow || hopAnimRunning) return;
+    const tid = st.turnTeam;
+    if (!canIControlTeam(st, tid)) return;
+    const tMeta = TEAMS_META[tid];
+
+    const boardEl = root.querySelector("#pc-board-shell");
+    if (boardEl) dice3d.attach(boardEl);
+
+    dice3d.promptThrow({
+      count: 1,
+      title: `👆 ${ctx.myPseudo} (${tMeta.icon}) : attrape le dé et lance-le sur le plateau !`,
+      accentColor: tMeta.color,
+      rollerName: ctx.myPseudo,
+      rollerColor: tMeta.color,
+      onRelease: (throwPayload) => {
+        ctx.updateData("", {
+          activeThrow: { ...throwPayload, teamId: tid, ts: serverNow() }
+        });
+      },
+      onComplete: (throwPayload) => {
+        applyRollOutcome(throwPayload, false);
+      }
+    });
+  }
+
+  // --- EXÉCUTION D'UN COUP + SAUVEGARDE DU TRAJET CASE PAR CASE ---
   async function executeMove(move, forcedByBot = false) {
     const st = latestState;
-    if (!st || st.phase !== "playing" || st.turnStep !== "move" || !move) return;
+    if (!st || st.phase !== "playing" || st.turnStep !== "move" || !move || hopAnimRunning) return;
     const tid = st.turnTeam;
     if (!forcedByBot && !canIControlTeam(st, tid)) return;
     if (forcedByBot && !ctx.isHost()) return;
@@ -795,19 +965,19 @@ export function mount(container, ctx) {
     const h = tHorses[move.horseIdx];
     if (!h) return;
 
+    const fromObj = horseToPosObj(tid, move.horseIdx, h);
     const tMeta = TEAMS_META[tid];
     const actorName = forcedByBot ? `🤖 Bot ${tMeta.name}` : ctx.myPseudo;
     const now = serverNow();
-    let sound = "move";
+    let endSound = "";
     let msg = "";
 
-    // Applique la destination
     if (move.destState === "track") {
       h.state = "track";
       h.rel = move.destRel;
       h.step = 0;
       if (move.kind === "exit") {
-        sound = "exit";
+        endSound = "exit";
         msg = `🐴 ${actorName} (${tMeta.icon}) sort un cheval de l'écurie !`;
       } else if (move.kind === "bounce") {
         msg = `↩️ ${actorName} (${tMeta.icon}) rebondit devant l'escalier !`;
@@ -817,47 +987,63 @@ export function mount(container, ctx) {
     } else if (move.destState === "stair") {
       h.state = "stair";
       h.step = move.destStep;
-      sound = "stair";
+      endSound = "stair";
       msg = `🪜 ${actorName} (${tMeta.icon}) grimpe sur la marche ${move.destStep} !`;
     } else if (move.destState === "home") {
       h.state = "home";
       h.step = 7;
-      sound = "home";
+      endSound = "home";
       msg = `🏆 ${actorName} (${tMeta.icon}) rentre un cheval au centre !`;
     }
 
-    // Applique les captures éventuelles
+    const capturedVisuals = [];
     if (move.captures && move.captures.length > 0) {
       move.captures.forEach((cap) => {
-        if (horses[cap.teamId]?.[cap.horseIdx]) {
+        const prevH = horses[cap.teamId]?.[cap.horseIdx];
+        if (prevH) {
+          capturedVisuals.push({
+            key: `${cap.teamId}_${cap.horseIdx}`,
+            prevPos: horseToPosObj(cap.teamId, cap.horseIdx, prevH)
+          });
           horses[cap.teamId][cap.horseIdx] = { state: "stable", rel: 0, step: 0 };
         }
       });
       const victimMeta = TEAMS_META[move.captures[0].teamId];
-      sound = "eat";
+      endSound = "eat";
       msg = `💥 ${actorName} (${tMeta.icon}) MANGE un cheval ${victimMeta.icon} ${victimMeta.name} ! Retour à l'écurie !`;
     } else if (move.formsBarrage) {
       msg += ` 🛡️ Barrage formé !`;
     }
 
-    // Vérifie si l'équipe vient de rentrer tous ses chevaux !
+    const lastMove = {
+      id: `mv_${now}_${Math.random().toString(36).slice(2, 5)}`,
+      teamId: tid,
+      horseIdx: move.horseIdx,
+      from: fromObj,
+      path: move.path || [],
+      capturedVisuals,
+      endSound,
+      ts: now
+    };
+
     const allHome = tHorses.length > 0 && tHorses.every((x) => x.state === "home");
     if (allHome) {
+      lastMove.endSound = "win";
       await ctx.updateData("", {
         horses,
+        lastMove,
         phase: "ended",
         winnerTeam: tid,
         turnStep: "roll",
         lastLog: {
           id: `log_${now}`,
-          sound: "win",
+          sound: "",
           text: `🏆 VICTOIRE DE L'ÉQUIPE ${tMeta.icon} ${tMeta.name.toUpperCase()} !`
         }
       });
       return;
     }
 
-    // Si dé === 6 -> l'équipe rejoue ! Sinon on passe à l'équipe suivante.
     const replay = st.dice === 6;
     const nxtTeam = replay ? tid : nextActiveTeam(st, tid);
     if (replay) msg += ` 🎲 6 = ${tMeta.icon} rejoue !`;
@@ -865,10 +1051,11 @@ export function mount(container, ctx) {
     hoveredHorseIdx = -1;
     await ctx.updateData("", {
       horses,
+      lastMove,
       turnTeam: nxtTeam,
       turnStep: "roll",
       consecutiveSixes: replay ? (st.consecutiveSixes || 1) : 0,
-      lastLog: { id: `log_${now}`, sound, text: msg }
+      lastLog: { id: `log_${now}`, sound: "", text: msg }
     });
   }
 
@@ -890,11 +1077,8 @@ export function mount(container, ctx) {
         const p = online[pid];
         const isWin = Boolean(winMembers[pid]);
         playersPayload.push({
-          name: p.name,
-          color: p.color,
-          pts: isWin ? 1 : 0,
-          wins: isWin ? 1 : 0,
-          games: 1
+          name: p.name, color: p.color,
+          pts: isWin ? 1 : 0, wins: isWin ? 1 : 0, games: 1
         });
       });
     });
@@ -910,26 +1094,27 @@ export function mount(container, ctx) {
     });
   }
 
-  // --- RENDU SVG DU PLATEAU 15x15 CLASSIQUE ---
+  // --- RENDU SVG DU PLATEAU 15x15 (AVEC CHEVAUX POSITIONNÉS PAR TRANSFORM POUR SAUTILLER !) ---
   function renderBoardSVG(st, legalMoves, canAct) {
     const legalByHorse = new Map();
     legalMoves.forEach((m) => legalByHorse.set(m.horseIdx, m));
 
     let svg = `<svg viewBox="0 0 15 15" class="pc-board-svg">`;
-    // Fond boisé sombre élégant
     svg += `<rect x="0" y="0" width="15" height="15" fill="#182032"/>`;
 
     // 1. Les 4 écuries dans les coins (6x6)
     TEAM_ORDER.forEach((tid) => {
       const tm = TEAMS_META[tid];
       const active = Boolean(st.teams?.[tid]?.enabled);
+      const isTurnTeam = st.phase === "playing" && st.turnTeam === tid;
       const { r, c } = tm.stableBox;
       svg += `
         <rect x="${c + 0.15}" y="${r + 0.15}" width="5.7" height="5.7" rx="0.55"
-          fill="${tm.color}" fill-opacity="${active ? "0.22" : "0.06"}"
-          stroke="${tm.color}" stroke-opacity="${active ? "0.95" : "0.28"}" stroke-width="0.12"/>
+          fill="${tm.color}" fill-opacity="${isTurnTeam ? "0.32" : (active ? "0.2" : "0.05")}"
+          stroke="${isTurnTeam ? "#ffffff" : tm.color}" stroke-opacity="${active ? "0.95" : "0.28"}"
+          stroke-width="${isTurnTeam ? "0.18" : "0.11"}"/>
         <text x="${c + 3}" y="${r + 0.85}" text-anchor="middle" fill="${tm.light}" fill-opacity="${active ? "0.95" : "0.35"}" font-size="0.52" font-weight="900" font-family="sans-serif">
-          ${tm.name.toUpperCase()}
+          ${tm.name.toUpperCase()}${isTurnTeam ? " 🎯" : ""}
         </text>
       `;
       tm.stableSlots.forEach(([sr, sc]) => {
@@ -980,22 +1165,19 @@ export function mount(container, ctx) {
       <text x="7.5" y="7.71" text-anchor="middle" font-size="0.62">🏆</text>
     `;
 
-    // 5. Surbrillance de la case de destination du coup légal (au survol ou s'il n'y a qu'un seul coup)
+    // 5. Surbrillance de destination du coup légal
     const previewMove = canAct && st.turnStep === "move"
       ? (legalByHorse.get(hoveredHorseIdx) || (legalMoves.length === 1 ? legalMoves[0] : null))
       : null;
 
     if (previewMove) {
       let dr = 7, dc = 7;
-      if (previewMove.destState === "track") {
-        [dr, dc] = TRACK[previewMove.destAbs];
-      } else if (previewMove.destState === "stair") {
-        [dr, dc] = TEAMS_META[st.turnTeam].stairs[previewMove.destStep - 1];
-      }
+      if (previewMove.destState === "track") [dr, dc] = TRACK[previewMove.destAbs];
+      else if (previewMove.destState === "stair") [dr, dc] = TEAMS_META[st.turnTeam].stairs[previewMove.destStep - 1];
       svg += `<rect class="pc-dest-hint" data-exec-horse="${previewMove.horseIdx}" x="${dc + 0.05}" y="${dr + 0.05}" width="0.9" height="0.9" rx="0.2"/>`;
     }
 
-    // 6. Regroupement des chevaux par case pour décaler proprement les Doubles (🛡️)
+    // 6. Regroupement des chevaux par case (en tenant compte de visualHorseOverrides pendant un sautillement)
     const cellGroups = new Map();
     const addToCell = (key, item) => {
       if (!cellGroups.has(key)) cellGroups.set(key, []);
@@ -1003,28 +1185,21 @@ export function mount(container, ctx) {
     };
 
     TEAM_ORDER.forEach((tid) => {
-      const tm = TEAMS_META[tid];
       const arr = st.horses?.[tid] || [];
       arr.forEach((h, hIdx) => {
         if (!h) return;
-        if (h.state === "stable") {
-          const [sr, sc] = tm.stableSlots[hIdx % 4];
-          addToCell(`st_${tid}_${hIdx}`, { tid, hIdx, h, cx: sc + 0.5, cy: sr + 0.5 });
-        } else if (h.state === "track") {
-          const absIdx = toAbsIdx(tid, h.rel);
-          const [tr, tc] = TRACK[absIdx];
-          addToCell(`tr_${absIdx}`, { tid, hIdx, h, cx: tc + 0.5, cy: tr + 0.5 });
-        } else if (h.state === "stair") {
-          const [sr, sc] = tm.stairs[Math.max(0, Math.min(5, (h.step || 1) - 1))];
-          addToCell(`sr_${tid}_${h.step}`, { tid, hIdx, h, cx: sc + 0.5, cy: sr + 0.5 });
-        } else if (h.state === "home") {
-          const off = { yellow: [-0.22, -0.2], blue: [0.22, -0.2], red: [0.22, 0.22], green: [-0.22, 0.22] }[tid];
-          addToCell(`hm_${tid}`, { tid, hIdx, h, cx: 7.5 + off[0], cy: 7.5 + off[1] });
-        }
+        const hKey = `${tid}_${hIdx}`;
+        const posObj = visualHorseOverrides[hKey] || horseToPosObj(tid, hIdx, h);
+        const { x: cx, y: cy } = posToBoardXY(posObj);
+        let cellKey = `st_${hKey}`;
+        if (posObj.state === "track") cellKey = `tr_${posObj.absIdx}`;
+        else if (posObj.state === "stair") cellKey = `sr_${tid}_${posObj.step}`;
+        else if (posObj.state === "home") cellKey = `hm_${tid}`;
+        addToCell(cellKey, { tid, hIdx, hKey, cx, cy, posObj });
       });
     });
 
-    // Dessin de tous les chevaux (avec badge 🛡️ si Double/Barrage sur le parcours !)
+    svg += `<g id="pc-horses-layer">`;
     cellGroups.forEach((items, key) => {
       const isTrackCell = key.startsWith("tr_");
       const isBarrage = isTrackCell && items.length >= 2 && items[0].tid === items[1].tid;
@@ -1041,31 +1216,70 @@ export function mount(container, ctx) {
           oy = idx === 0 ? -0.12 : 0.12;
         }
 
-        const isMovable = canAct && st.turnStep === "move" && it.tid === st.turnTeam && legalByHorse.has(it.hIdx);
-        const px = (it.cx + ox).toFixed(2);
-        const py = (it.cy + oy).toFixed(2);
+        const isMovable = !hopAnimRunning && canAct && st.turnStep === "move" && it.tid === st.turnTeam && legalByHorse.has(it.hIdx);
+        const px = (it.cx + ox).toFixed(3);
+        const py = (it.cy + oy).toFixed(3);
 
         svg += `
-          <g class="pc-horse-group ${isMovable ? "movable" : ""}" ${isMovable ? `data-pick-horse="${it.hIdx}"` : ""}>
-            ${isMovable ? `<circle class="pc-horse-ring" cx="${px}" cy="${py}" r="${(rad + 0.13).toFixed(2)}"/>` : ""}
-            <circle cx="${px}" cy="${py}" r="${rad}" fill="${tm.color}" stroke="#090b14" stroke-width="0.08"/>
-            <circle cx="${px}" cy="${py}" r="${(rad * 0.78).toFixed(2)}" fill="none" stroke="#ffffff" stroke-opacity="0.65" stroke-width="0.04"/>
-            <text x="${px}" y="${(Number(py) + rad * 0.42).toFixed(2)}" text-anchor="middle" font-size="${(rad * 1.18).toFixed(2)}">🐴</text>
+          <g class="pc-horse-group ${isMovable ? "movable" : ""}"
+             data-horse-key="${it.hKey}"
+             ${isMovable ? `data-pick-horse="${it.hIdx}"` : ""}
+             transform="translate(${px}, ${py})">
+            ${isMovable ? `<circle class="pc-horse-ring" cx="0" cy="0" r="${(rad + 0.13).toFixed(2)}"/>` : ""}
+            <circle cx="0" cy="0" r="${rad}" fill="${tm.color}" stroke="#090b14" stroke-width="0.08"/>
+            <circle cx="0" cy="0" r="${(rad * 0.78).toFixed(2)}" fill="none" stroke="#ffffff" stroke-opacity="0.65" stroke-width="0.04"/>
+            <text x="0" y="${(rad * 0.42).toFixed(2)}" text-anchor="middle" font-size="${(rad * 1.18).toFixed(2)}">🐴</text>
           </g>
         `;
       });
 
       if (isBarrage) {
-        const cx = items[0].cx, cy = items[0].cy;
-        svg += `<text x="${cx}" y="${(cy - 0.32).toFixed(2)}" text-anchor="middle" font-size="0.34">🛡️</text>`;
+        svg += `<text x="${items[0].cx}" y="${(items[0].cy - 0.32).toFixed(2)}" text-anchor="middle" font-size="0.34">🛡️</text>`;
       }
     });
+    svg += `</g>`;
 
     svg += `</svg>`;
     return svg;
   }
 
-  // --- MODALE DE GESTION DES ÉQUIPES EN COURS DE PARTIE ---
+  // --- PILOTAGE DES BOTS IA (LANCENT EUX AUSSI LE DÉ 3D SUR LE PLATEAU !) ---
+  function scheduleBotIfNeeded(st) {
+    clearTimeout(botTimer);
+    if (!ctx.isHost() || !st || st.phase !== "playing") return;
+    if (st.activeThrow || dice3d.isOpen() || hopAnimRunning) return;
+
+    const turnTid = st.turnTeam;
+    const turnTeamObj = st.teams?.[turnTid];
+    if (!turnTeamObj || !turnTeamObj.isBot) return;
+
+    const tMeta = TEAMS_META[turnTid];
+    botTimer = setTimeout(() => {
+      const s = latestState;
+      if (!s || s.phase !== "playing" || s.turnTeam !== turnTid || s.activeThrow || dice3d.isOpen() || hopAnimRunning) return;
+
+      if (s.turnStep === "roll") {
+        const botThrow = {
+          ...makeRandomDiceThrow(1, `🤖 Bot ${tMeta.name}`, tMeta.color),
+          teamId: turnTid,
+          ts: serverNow()
+        };
+        const boardEl = root.querySelector("#pc-board-shell");
+        if (boardEl) dice3d.attach(boardEl);
+        ctx.updateData("", { activeThrow: botThrow });
+        dice3d.playThrow(botThrow, {
+          title: `🎲 🤖 Bot ${tMeta.name} lance le dé...`,
+          onComplete: () => applyRollOutcome(botThrow, true)
+        });
+      } else if (s.turnStep === "move") {
+        const bMoves = getLegalMoves(s, turnTid, s.dice);
+        const pick = chooseBotMove(s, turnTid, bMoves);
+        if (pick) executeMove(pick, true);
+      }
+    }, st.turnStep === "roll" ? 720 : 820);
+  }
+
+  // --- MODALE ÉQUIPES EN COURS DE PARTIE ---
   function renderTeamsModal() {
     if (!teamsDrawerOpen || !latestState) return;
     const st = latestState;
@@ -1112,9 +1326,7 @@ export function mount(container, ctx) {
         const tid = btn.dataset.liveToggleMe;
         const amIn = Boolean(latestState?.teams?.[tid]?.members?.[ctx.myId]);
         const patch = { [`teams/${tid}/members/${ctx.myId}`]: amIn ? null : true };
-        if (!amIn && latestState?.teams?.[tid]?.isBot) {
-          patch[`teams/${tid}/isBot`] = false;
-        }
+        if (!amIn && latestState?.teams?.[tid]?.isBot) patch[`teams/${tid}/isBot`] = false;
         ctx.updateData("", patch);
       });
     });
@@ -1133,12 +1345,10 @@ export function mount(container, ctx) {
     const st = latestState;
     const isHost = ctx.isHost();
 
-    // Joue le bruitage associé au dernier événement
     if (st?.lastLog?.id && st.lastLog.id !== lastLogIdPlayed) {
       lastLogIdPlayed = st.lastLog.id;
       const snd = st.lastLog.sound;
-      if (snd === "roll") { diceAnimUntil = performance.now() + 260; fx.roll(); }
-      else if (snd && typeof fx[snd] === "function") fx[snd]();
+      if (snd && typeof fx[snd] === "function") fx[snd]();
     }
 
     if (teamsDrawerOpen) renderTeamsModal();
@@ -1146,7 +1356,10 @@ export function mount(container, ctx) {
     // PHASE 1 : LOBBY DE CONFIGURATION FLEXIBLE
     if (!st || !st.phase || st.phase === "setup") {
       clearTimeout(botTimer);
-      clearTimeout(passTimer);
+      clearTimeout(staleThrowTimer);
+      stopHopAnimation();
+      dice3d.hide();
+
       const online = ctx.getPlayers();
       const onlineList = Object.values(online);
       const teams = st?.teams || buildDefaultLobbyTeams();
@@ -1158,10 +1371,13 @@ export function mount(container, ctx) {
         <div class="card pc-card">
           <div class="pc-topbar">
             <div>
-              <strong style="color:#facc15;font-size:1.1rem;">🐴 LES PETITS CHEVAUX — CLASSIQUE FRANÇAIS</strong>
+              <strong style="color:#facc15;font-size:1.1rem;">🐴 LES PETITS CHEVAUX — CLASSIQUE FRANÇAIS & DÉ 3D</strong>
               <div style="font-size:0.78rem;color:#94a3b8;">2, 3, 4 ou 5+ joueurs : prends 1 ou 2 couleurs, ou mettez-vous à plusieurs dans la même équipe !</div>
             </div>
-            <button type="button" id="pc-btn-rules" class="pc-info-btn" title="Voir les règles exactes">i</button>
+            <div class="pc-row">
+              <button type="button" id="pc-fs-btn" class="btn-ghost btn-mini">⛶ Plein écran</button>
+              <button type="button" id="pc-btn-rules" class="pc-info-btn" title="Voir les règles exactes">i</button>
+            </div>
           </div>
 
           ${isHost ? `
@@ -1227,12 +1443,13 @@ export function mount(container, ctx) {
             </div>
 
             <button type="button" id="pc-start" class="btn-primary" style="background:linear-gradient(135deg,#f59e0b,#ef4444);" ${activeCount < 2 ? "disabled" : ""}>
-              ${activeCount < 2 ? "ACTIVE AU MOINS 2 ÉQUIPES" : `🐴 LANCER LA PARTIE (${activeCount} ÉCURIES • ${horsesPerTeam} CHEVAUX)`}
+              ${activeCount < 2 ? "ACTIVE AU MOINS 2 ÉQUIPES" : `🐴 LANCER LA PARTIE (${activeCount} ÉCURIES • DÉ 3D)`}
             </button>
           ` : `<p class="hint" style="text-align:center;">Rejoins une ou plusieurs couleurs ci-dessus ! En attente de l'hôte (👑)...</p>`}
         </div>
       `;
 
+      root.querySelector("#pc-fs-btn")?.addEventListener("click", toggleFullscreen);
       root.querySelector("#pc-btn-rules")?.addEventListener("click", openRules);
 
       root.querySelectorAll("[data-join-team]").forEach((btn) => {
@@ -1268,49 +1485,75 @@ export function mount(container, ctx) {
       return;
     }
 
+    // =========================================================
     // PHASE 2 & 3 : PARTIE EN COURS OU TERMINÉE
+    // =========================================================
     const isEnded = st.phase === "ended";
     if (isEnded) publishWinToHub(st);
 
-    const turnTid = st.turnTeam || getActiveTeamIds(st)[0] || "yellow";
-    const turnMeta = TEAMS_META[turnTid];
-    const turnTeamObj = st.teams?.[turnTid] || {};
-    const turnMembers = getOnlineMembersOfTeam(st, turnTid);
-    const canAct = !isEnded && !turnTeamObj.isBot && canIControlTeam(st, turnTid);
-    const legalMoves = (!isEnded && st.turnStep === "move" && st.dice) ? getLegalMoves(st, turnTid, st.dice) : [];
-    const activeTeams = getActiveTeamIds(st);
-
-    // Pilotage automatique des Bots IA côté Hôte
-    clearTimeout(botTimer);
-    if (!isEnded && isHost && turnTeamObj.isBot) {
-      botTimer = setTimeout(() => {
-        if (!latestState || latestState.phase !== "playing" || latestState.turnTeam !== turnTid) return;
-        if (latestState.turnStep === "roll") {
-          rollDice(true);
-        } else if (latestState.turnStep === "move") {
-          const bMoves = getLegalMoves(latestState, turnTid, latestState.dice);
-          const pick = chooseBotMove(latestState, turnTid, bMoves);
-          if (pick) executeMove(pick, true);
-        }
-      }, st.turnStep === "roll" ? 750 : 900);
+    // Détection d'un nouveau déplacement à animer case par case !
+    let newMoveToAnim = null;
+    if (st.lastMove?.id && st.lastMove.id !== lastMoveAnimId) {
+      lastMoveAnimId = st.lastMove.id;
+      if (serverNow() - (st.lastMove.ts || 0) < 9000 && st.lastMove.path?.length > 0) {
+        newMoveToAnim = st.lastMove;
+        visualHorseOverrides[`${st.lastMove.teamId}_${st.lastMove.horseIdx}`] = st.lastMove.from;
+        (st.lastMove.capturedVisuals || []).forEach((cv) => {
+          visualHorseOverrides[cv.key] = cv.prevPos;
+        });
+      }
     }
 
+    const activeTeams = getActiveTeamIds(st);
+    const turnTid = st.turnTeam || activeTeams[0] || "yellow";
+    const nextTid = nextActiveTeam(st, turnTid);
+    const turnMeta = TEAMS_META[turnTid];
+    const nextMeta = TEAMS_META[nextTid];
+    const turnTeamObj = st.teams?.[turnTid] || {};
+    const turnMembers = getOnlineMembersOfTeam(st, turnTid);
+    const isRollingNow = Boolean(st.activeThrow);
+    const canAct = !isEnded && !isRollingNow && !turnTeamObj.isBot && canIControlTeam(st, turnTid);
+    const legalMoves = (!isEnded && st.turnStep === "move" && st.dice) ? getLegalMoves(st, turnTid, st.dice) : [];
+
+    // Bandeau permanent de l'ordre des tours (À JOUER + PROCHAIN)
+    const orderBarHtml = activeTeams.map((tid, idx) => {
+      const tm = TEAMS_META[tid];
+      const isCur = !isEnded && tid === turnTid;
+      const isNxt = !isEnded && tid === nextTid && nextTid !== turnTid;
+      const lbl = teamDisplayLabel(st, tid);
+      const arrow = idx < activeTeams.length - 1 ? `<span class="pc-order-arrow">➔</span>` : "";
+      return `
+        <span class="pc-order-pill ${isCur ? "cur" : ""} ${isNxt ? "next" : ""}" style="--tc:${tm.color};">
+          <span>${tm.icon}</span>
+          <strong style="color:${tm.color};">${tm.name}</strong>
+          <small style="color:#94a3b8;max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">(${ctx.esc(lbl)})</small>
+          ${isCur ? `<span class="pc-ord-badge now">🎯 À JOUER</span>` : ""}
+          ${isNxt ? `<span class="pc-ord-badge nxt">⏭️ PROCHAIN</span>` : ""}
+        </span>${arrow}
+      `;
+    }).join("");
+
     root.innerHTML = `
-      <div class="card pc-card">
+      <div class="card pc-card" style="padding:11px 13px;">
         <div class="pc-topbar">
           <div class="pc-row">
             <strong style="color:#facc15;">🐴 Les Petits Chevaux</strong>
             <span class="role-badge" style="font-size:0.72rem;">${st.stairRule === "fast" ? "⚡ Escalier rapide" : "🪜 Règle classique 1→6"}</span>
           </div>
           <div class="pc-row">
+            <button type="button" id="pc-fs-btn" class="btn-ghost btn-mini">⛶ ${document.fullscreenElement === shellEl ? "Quitter plein écran" : "Plein écran"}</button>
             <button type="button" id="pc-btn-teams" class="btn-ghost btn-mini">👥 Équipes</button>
             <button type="button" id="pc-btn-rules" class="pc-info-btn" title="Règles exactes">i</button>
             ${isHost ? `<button type="button" id="pc-to-setup" class="btn-ghost btn-mini">⚙️ Lobby</button>` : ""}
           </div>
         </div>
 
+        <div class="pc-order-bar">
+          ${orderBarHtml}
+        </div>
+
         <div class="pc-game-layout">
-          <div class="pc-board-shell">
+          <div id="pc-board-shell" class="pc-board-shell">
             ${renderBoardSVG(st, legalMoves, canAct)}
           </div>
 
@@ -1335,25 +1578,27 @@ export function mount(container, ctx) {
               `;
             })() : `
               <div class="pc-turn-box" style="--tc:${turnMeta.color};">
-                <div style="font-size:0.78rem;color:#94a3b8;font-weight:800;letter-spacing:1px;">TOUR EN COURS</div>
-                <div style="font-size:1.2rem;font-weight:900;color:${turnMeta.color};">
+                <div style="font-size:0.74rem;color:#94a3b8;font-weight:900;letter-spacing:1px;">🎯 TOUR EN COURS</div>
+                <div style="font-size:1.18rem;font-weight:900;color:${turnMeta.color};">
                   ${turnMeta.icon} Équipe ${turnMeta.name} ${turnTeamObj.isBot ? "🤖" : ""}
                 </div>
                 ${turnMembers.length > 0 ? `
                   <div class="pc-row" style="justify-content:center;">
                     ${turnMembers.map((p) => `<span class="pc-member-pill">${avatarChipHTML(p, 18)} ${ctx.esc(p.name)}</span>`).join("")}
                   </div>
-                ` : (!turnTeamObj.isBot ? `<small style="color:#fca5a5;">Aucun joueur connecté dans cette équipe — clique sur 👥 Équipes !</small>` : "")}
+                ` : (!turnTeamObj.isBot ? `<small style="color:#fca5a5;">Aucun joueur connecté — clique sur 👥 Équipes !</small>` : "")}
 
-                ${renderDiceSVG(st.dice || 6, performance.now() < diceAnimUntil)}
+                ${renderMiniDiceSVG(st.dice || 6)}
 
-                ${st.turnStep === "roll" ? (
+                ${isRollingNow ? `
+                  <div style="font-size:0.84rem;color:#facc15;font-weight:900;">🎲 Lancer 3D en cours sur le plateau...</div>
+                ` : (st.turnStep === "roll" ? (
                   canAct
-                    ? `<button type="button" id="pc-roll-btn" class="btn-primary" style="width:100%;background:linear-gradient(135deg,${turnMeta.color},#fb5607);color:#090b14;">🎲 LANCER LE DÉ</button>`
-                    : `<div style="font-size:0.84rem;color:#94a3b8;font-weight:700;">${turnTeamObj.isBot ? "🤖 Le Bot réfléchit..." : "⏳ En attente du lancer..."}</div>`
+                    ? `<button type="button" id="pc-roll-btn" class="btn-primary" style="width:100%;background:linear-gradient(135deg,${turnMeta.color},#fb5607);color:#090b14;">🎲 LANCER LE DÉ (3D)</button>`
+                    : `<div style="font-size:0.82rem;color:#94a3b8;font-weight:700;">${turnTeamObj.isBot ? "🤖 Le Bot prépare son lancer..." : "⏳ En attente du lancer 3D..."}</div>`
                 ) : (
                   canAct ? `
-                    <div style="font-size:0.82rem;color:#facc15;font-weight:800;">Clique sur un cheval brillant ou choisis ici :</div>
+                    <div style="font-size:0.8rem;color:#facc15;font-weight:800;">Dé : <strong>${st.dice}</strong> — clique sur un cheval brillant :</div>
                     <div class="pc-move-list">
                       ${legalMoves.map((m) => `
                         <button type="button" class="pc-move-btn" style="--tc:${turnMeta.color};" data-exec-horse="${m.horseIdx}">
@@ -1362,11 +1607,16 @@ export function mount(container, ctx) {
                         </button>
                       `).join("")}
                     </div>
-                  ` : `<div style="font-size:0.84rem;color:#94a3b8;font-weight:700;">Dé : <strong>${st.dice}</strong> — choix du cheval...</div>`
-                )}
+                  ` : `<div style="font-size:0.82rem;color:#94a3b8;font-weight:700;">Dé : <strong>${st.dice}</strong> — choix du cheval...</div>`
+                ))}
 
-                ${isHost && !turnTeamObj.isBot && !canAct ? `
-                  <button type="button" id="pc-skip-turn" class="btn-ghost btn-mini" style="margin-top:2px;">⏭️ Passer le tour (AFK)</button>
+                <div class="pc-next-banner">
+                  <span>⏭️ Prochain : <strong style="color:${nextMeta.color};">${nextMeta.icon} ${nextMeta.name}</strong></span>
+                  <small style="color:#94a3b8;">${ctx.esc(teamDisplayLabel(st, nextTid))}</small>
+                </div>
+
+                ${isHost && !turnTeamObj.isBot && !canAct && !isRollingNow ? `
+                  <button type="button" id="pc-skip-turn" class="btn-ghost btn-mini">⏭️ Passer le tour (AFK)</button>
                 ` : ""}
               </div>
             `}
@@ -1382,11 +1632,13 @@ export function mount(container, ctx) {
                 const arr = st.horses?.[tid] || [];
                 const homeCnt = arr.filter((h) => h.state === "home").length;
                 const stairCnt = arr.filter((h) => h.state === "stair").length;
-                const mem = getOnlineMembersOfTeam(st, tid);
-                const label = st.teams[tid]?.isBot ? "🤖 Bot" : (mem.map((p) => p.name).join(", ") || "Libre");
+                const lbl = teamDisplayLabel(st, tid);
                 return `
-                  <div class="pc-st-row ${tid === turnTid && !isEnded ? "cur" : ""}" style="--tc:${tm.color};">
-                    <span><strong style="color:${tm.color};">${tm.icon} ${tm.name}</strong> <small style="color:#94a3b8;">(${ctx.esc(label)})</small></span>
+                  <div class="pc-st-row ${!isEnded && tid === turnTid ? "cur" : ""} ${!isEnded && tid === nextTid && nextTid !== turnTid ? "nxt" : ""}" style="--tc:${tm.color};">
+                    <span>
+                      <strong style="color:${tm.color};">${tm.icon} ${tm.name}</strong>
+                      <small style="color:#94a3b8;">(${ctx.esc(lbl)})</small>
+                    </span>
                     <strong style="color:#facc15;">🏆 ${homeCnt}/${arr.length}${stairCnt > 0 ? ` • 🪜${stairCnt}` : ""}</strong>
                   </div>
                 `;
@@ -1397,24 +1649,59 @@ export function mount(container, ctx) {
       </div>
     `;
 
+    // Attache (ou ré-attache sans coupure) la surcouche de dé 3D sur le plateau
+    const boardEl = root.querySelector("#pc-board-shell");
+    if (boardEl) dice3d.attach(boardEl);
+
+    // Rejoue en direct le lancer 3D d'un autre joueur ou d'un Bot
+    clearTimeout(staleThrowTimer);
+    if (st.activeThrow && st.activeThrow.id && !dice3d.hasSeen(st.activeThrow.id)) {
+      const age = serverNow() - (st.activeThrow.ts || 0);
+      if (age < 8000) {
+        dice3d.playThrow(st.activeThrow, {
+          title: `🎲 ${st.activeThrow.rollerName || "Joueur"} lance le dé...`
+        });
+      }
+    }
+    // Sécurité hôte si un joueur coupe son onglet en plein lancer 3D
+    if (isHost && st.activeThrow && st.turnStep === "roll") {
+      staleThrowTimer = setTimeout(() => {
+        if (latestState?.activeThrow?.id === st.activeThrow.id) {
+          applyRollOutcome(latestState.activeThrow, true);
+        }
+      }, 6500);
+    }
+
+    // Déclenche le sautillement case par case dès qu'un coup arrive !
+    if (newMoveToAnim) {
+      runHorseHopSequence(newMoveToAnim, () => {
+        render();
+        scheduleBotIfNeeded(latestState);
+      });
+    } else {
+      scheduleBotIfNeeded(st);
+    }
+
+    // Événements
+    root.querySelector("#pc-fs-btn")?.addEventListener("click", toggleFullscreen);
     root.querySelector("#pc-btn-rules")?.addEventListener("click", openRules);
     root.querySelector("#pc-btn-teams")?.addEventListener("click", openTeamsDrawer);
     root.querySelector("#pc-to-setup")?.addEventListener("click", () => ctx.updateData("", { phase: "setup" }));
     root.querySelector("#pc-end-setup")?.addEventListener("click", () => ctx.updateData("", { phase: "setup" }));
     root.querySelector("#pc-replay")?.addEventListener("click", startGame);
-    root.querySelector("#pc-roll-btn")?.addEventListener("click", () => rollDice(false));
+    root.querySelector("#pc-roll-btn")?.addEventListener("click", openInteractive3DRoll);
     root.querySelector("#pc-skip-turn")?.addEventListener("click", () => {
       const nxt = nextActiveTeam(st, turnTid);
       ctx.updateData("", {
         turnTeam: nxt,
         turnStep: "roll",
+        activeThrow: null,
         consecutiveSixes: 0,
         lastLog: { id: `log_${serverNow()}`, sound: "nope", text: `⏭️ Tour passé par l'hôte — à ${TEAMS_META[nxt].icon} ${TEAMS_META[nxt].name} !` }
       });
     });
 
-    // Clic sur un cheval brillant sur le plateau OU sur le bouton de coup
-    if (canAct && st.turnStep === "move") {
+    if (canAct && st.turnStep === "move" && !hopAnimRunning) {
       const byIdx = new Map(legalMoves.map((m) => [m.horseIdx, m]));
       root.querySelectorAll("[data-pick-horse]").forEach((el) => {
         const hIdx = Number(el.dataset.pickHorse);
@@ -1439,22 +1726,29 @@ export function mount(container, ctx) {
     }
   }
 
-  // --- ÉCOUTES FIREBASE ---
-  const unsubPlayers = ctx.onPlayersChange?.(() => {
-    render();
-  });
+  const onFsChange = () => render();
+  document.addEventListener("fullscreenchange", onFsChange);
+  const unsubPlayers = ctx.onPlayersChange?.(() => render());
 
   ctx.listenData("", (data) => {
     latestState = data;
     if (!data || !data.teams) {
       ensureSetupStateOnHost();
     }
+    if (!data || !data.phase || data.phase === "setup") {
+      lastMoveAnimId = null;
+      publishedMatchId = null;
+    }
     render();
   });
 
   activeCleanup = () => {
     clearTimeout(botTimer);
-    clearTimeout(passTimer);
+    clearTimeout(staleThrowTimer);
+    stopHopAnimation();
+    dice3d.destroy();
+    document.removeEventListener("fullscreenchange", onFsChange);
+    if (document.fullscreenElement === shellEl) { try { document.exitFullscreen(); } catch {} }
     if (typeof unsubPlayers === "function") unsubPlayers();
   };
 
@@ -1462,8 +1756,5 @@ export function mount(container, ctx) {
 }
 
 export function unmount() {
-  if (activeCleanup) {
-    activeCleanup();
-    activeCleanup = null;
-  }
+  if (activeCleanup) { activeCleanup(); activeCleanup = null; }
 }
