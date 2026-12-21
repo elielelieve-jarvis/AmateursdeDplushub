@@ -175,7 +175,7 @@ const GAMES_CATALOG = [
     title: "Course de Trail",
     icon: "🏃‍♂️",
     desc: "Martèle ton clavier façon Biscotte pour avaler le D+ et appuie sur les 2 touches pour sauter les obstacles.",
-    ready: false,
+    ready: true,
     scoreMeta: { unit: "victoires", mode: "high" }
   },
   {
