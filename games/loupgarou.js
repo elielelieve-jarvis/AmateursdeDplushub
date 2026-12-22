@@ -1,5 +1,5 @@
 // =========================================================
-// LOUP-GAROU 3D — version 0.16 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
+// LOUP-GAROU 3D — version 0.16.1 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
 // Monde ouvert à la première personne, vocal de proximité, cycle jour/nuit, vote.
 // Règles de référence : document « Loup-garou — règles de référence ».
 // =========================================================
@@ -4076,6 +4076,13 @@ export function mount(container, ctx) {
     return out;
   }
   let SHELTERS = null;
+  // objets de rôle : uniquement les points choisis par Val, un seul objet par quart de carte
+  const LABY = [104.48,10.14,24.05], LABY_CHANCE = 0.2; // centre du labyrinthe : hors des quarts, une partie sur cinq
+  const QPTS = [[-198.68,7.55,117.19],[-211.98,13.84,191.01],[-258.56,13.84,129.24],[-232.79,13.84,64.57],[-184.38,41.91,-175.57],[-191.72,51.08,-169.81],[-209.74,46.93,-159.91],[-187.55,46.93,-183.89],[-125.73,23.77,-158.27],[-93.85,15.63,-174.01],[132.04,65.2,-86.14],[273.61,78.33,-59.04],[258.26,123.43,-131],[225.03,134.81,-170.77],[183.79,34,-108.38],[99.46,3,-117.93],[97.02,3,-142.69],[115.93,46.2,-147.48],[262.35,11.32,182.81],[255.29,2.35,120.05],[226.56,2.2,199.14],[146.47,8.67,124.61]];
+  const quartDe = (p) => (p[0] < (BX0 + BX1) / 2 ? 0 : 1) + (p[2] < (BZ0 + BZ1) / 2 ? 0 : 2); // 0 nord-ouest, 1 nord-est, 2 sud-ouest, 3 sud-est
+  const QUARTS = [0, 1, 2, 3].map((q) => QPTS.filter((p) => quartDe(p) === q));
+  // emplacements dégagés à l'intérieur des bâtiments, étages compris (un tableau par bâtiment), pour les ressources et les potions
+  const DEDANS = [[[61.77,2.18,135.88],[55.3,2.18,131.91],[61.17,2.18,132.88],[64.77,2.18,130.48],[56.37,2.18,136.48],[63.17,2.18,128.01],[64.17,2.18,139.48],[55.17,2.18,138.88],[65.37,2.18,132.88],[55.77,2.18,134.08]],[[-32.5,1.94,101.6],[-31.9,1.94,106.4],[-33.7,1.94,98],[-35.5,1.94,101.6],[-33.7,1.94,109.4],[-30.1,1.94,101],[-30.1,1.94,98],[-28.3,1.94,104.6],[-28.9,1.94,107]],[[-16.54,2.25,107.6],[-17.14,2.25,102.8],[-11.28,2.25,101.52],[-12.48,2.25,106.92],[-11.88,2.25,104.52],[-14.74,2.25,102.8],[-18.94,2.25,108.8],[-10.08,2.25,107.52],[-20.74,2.25,103.4]],[[13.12,4.81,96.03],[4.79,7.93,102.71],[3.74,4.81,96.37],[11.39,7.93,91.91],[19.72,4.81,96.63],[8.45,4.81,104.65],[16.19,7.93,96.11],[16.72,4.81,94.23],[13.79,7.93,96.11]],[[-56.91,3.61,97.52],[-54.51,3.61,98.12],[-55.11,3.61,95.72],[-56.91,3.61,93.92],[-57.51,3.61,99.92]],[[-44.01,1.73,92.43],[-43.41,1.73,96.03],[-46.41,1.73,94.83],[-41.01,1.73,91.83]],[[-67.51,4.94,92.2],[-70.51,4.94,92.2],[-68.11,4.94,88.6],[-68.11,4.94,95.2]],[[34.07,3.25,89.19],[31.07,3.25,90.39],[31.67,3.25,86.79],[35.87,3.25,91.59],[36.47,3.25,89.19]],[[-25.8,1.94,85.91],[-28.2,1.94,84.11],[-23.4,1.94,84.11],[-20.4,1.94,90.11],[-24.72,1.94,81.02],[-25.2,1.94,90.11],[-27.12,1.94,79.22],[-28.8,1.94,86.51],[-28.2,1.94,90.71]],[[-56,4.91,80.9],[-54.2,4.91,76.7],[-59,4.91,81.5],[-60.7,4.91,83.22],[-55.4,4.91,83.3],[-56.6,4.91,77.9],[-50,4.91,80.9]],[[-36.79,2.43,70.68],[-36.19,5.55,67.68],[-34.99,2.43,67.08],[-39.79,2.43,68.88],[-42.19,5.55,73.08],[-40.99,2.43,77.88],[-33.19,2.43,70.68],[-36.19,2.43,73.08],[-39.79,5.55,69.48],[-36.19,2.43,76.08]],[[23.19,2.92,71.3],[26.19,2.92,67.7],[28.59,2.92,71.9],[20.69,2.92,64.37],[24.99,2.92,73.1],[23.69,2.92,62.57],[23.79,2.92,68.9],[18.89,2.92,66.17],[22.49,2.92,66.17]],[[0.3,2.97,67.3],[2.7,2.97,66.7],[0.97,2.97,71.09],[-2.1,2.97,66.7],[-2.7,2.97,63.7],[-2.03,2.97,72.89],[2.7,2.97,61.9]],[[80.92,3.68,69],[70.62,6.8,77.46],[77.22,6.8,73.86],[72.42,6.8,67.86],[76.12,3.68,69],[80.22,6.8,82.26],[80.56,3.68,81.84],[79.02,6.8,78.06],[74.4,3.68,81.2],[76.02,3.68,76.26]],[[-18.51,3.86,66.59],[-23.31,3.86,64.79],[-21.51,3.86,69.59],[-18.19,3.86,61.86],[-19.39,3.86,59.46],[-19.11,3.86,68.99],[-16.71,3.86,69.59],[-20.59,3.86,63.66]],[[-43.41,5.11,53.02],[-38.3,5.11,51.33],[-44.01,5.11,56.62],[-45.21,5.11,50.02],[-40.1,5.11,46.53],[-47.61,5.11,52.42],[-39.21,5.11,54.82],[-41.61,5.11,54.82],[-35.9,5.11,51.93],[-40.1,5.11,48.93]],[[-2.21,2.98,49.87],[-1.61,2.98,45.07],[-5.21,2.98,49.87],[1.99,2.98,55.87],[0.19,2.98,49.27],[-5.21,2.98,52.87],[0.79,2.98,46.87],[-1.61,2.98,55.87],[-5.21,2.98,55.27]],[[-23.77,6.46,48.8],[-24.97,6.46,45.8],[-21.97,6.46,51.2],[-17.77,6.46,51.8],[-29.15,6.46,46.33],[-21.37,6.46,46.4],[-25.57,6.46,52.4],[-19.57,6.46,49.4],[-20.17,6.46,44]],[[16.62,2.24,43.87],[13.02,5.36,42.67],[14.82,2.24,40.87],[14.82,5.36,51.07],[22.02,2.24,50.47],[14.22,2.24,43.27],[17.22,5.36,50.47],[17.22,5.36,46.87],[16.62,2.24,49.87]],[[36.69,5.46,44.19],[36.09,5.46,47.79],[33.69,5.46,43.59],[38.49,5.46,47.19],[37.29,5.46,41.79]],[[48.3,7.57,41.5],[44.1,7.57,39.1],[47.7,7.57,36.7],[50.7,7.57,40.9],[45.9,7.57,42.7],[50.75,7.57,44.75],[48.3,7.57,45.1],[53.75,7.57,43.55]],[[-2.53,4.43,31.66],[-6.89,4.43,38.85],[-4.93,4.43,29.26],[-6.73,4.43,34.66],[-3.29,4.44,38.85],[-4.33,4.43,34.06],[-1.49,4.43,36.45],[-0.89,4.43,38.85]],[[-18.02,8.05,33.3],[-16.22,8.05,30.9],[-15.62,8.05,34.5],[-21.02,8.05,32.7],[-18.62,8.05,30.9]],[[-41.18,4.9,-5.96],[-40.58,4.9,-2.36],[-35.37,4.9,-2.25],[-36.57,4.9,-5.25],[-37.58,4.9,-8.36],[-45.98,4.9,-5.36],[-44.18,4.9,-10.16],[-41.18,4.9,-8.36]],[[50.28,5.31,-7.88],[49.08,8.43,-7.28],[52.08,5.31,-4.28],[52.08,8.43,-5.48],[43.68,8.43,-9.08],[44.28,5.31,-12.08],[43.08,8.43,-6.68],[43.08,5.31,-9.68]],[[54.8,9.88,-32.93],[52.4,9.88,-34.73],[57.8,9.88,-34.13],[52.53,9.88,-28.74],[56.13,9.88,-28.14],[55.4,9.88,-37.13],[54.2,9.88,-30.53],[50.13,9.88,-28.14],[51.2,9.88,-37.73],[58.4,9.88,-29.93]],[[56.5,14.24,-53.6],[53.63,14.24,-58.18],[54.7,14.24,-50],[58.9,14.24,-53],[56.63,14.24,-56.98],[59.5,14.24,-48.8],[54.1,14.24,-53],[54.1,14.24,-56],[59.03,14.24,-57.58]],[[80.12,12.94,-55.86],[77.12,12.94,-51.66],[77.12,12.94,-55.26],[80.12,12.94,-51.66],[74.17,12.94,-57.8],[74.17,12.95,-55.4],[82.52,12.94,-55.86],[82.52,12.94,-50.46],[82.52,12.94,-53.46]],[[92.59,17.71,-61.11],[96.19,17.71,-63.51],[96.19,17.71,-59.31],[88.02,17.71,-60.81],[93.19,17.71,-58.71],[92.59,17.71,-63.51],[88.99,17.71,-62.91],[88.62,17.71,-57.21],[98.59,17.71,-59.31]],[[59.88,16.88,-76.18],[59,20,-73.93],[64.08,16.88,-80.38],[56.88,16.88,-76.78],[65.6,16.88,-82.33],[63.2,20,-86.53],[55.4,20,-80.53]],[[3.29,4.34,-81.15],[5.09,4.34,-83.55],[5.69,4.34,-81.15],[2.69,4.34,-84.75],[4.49,4.34,-78.75]],[[18.48,8.84,-82.4],[17.28,8.84,-79.4],[20.88,8.84,-83],[20.28,8.84,-80],[19.08,8.84,-85.4],[16.68,8.84,-84.2]],[[-56.9,3.17,19.93],[-53.9,3.17,14.53],[-53.9,3.17,18.73],[-52.7,3.17,23.53],[-49.65,3.17,21.3],[-56.9,3.17,22.33],[-50.25,3.17,18.9],[-59.9,3.17,18.73],[-52.05,3.17,21.3],[-56.3,3.17,17.53]],[[0.25,10.9,-48],[14.65,10.9,-45.06],[-12.95,10.9,-51.6],[-5.15,10.9,-49.2],[14.05,10.9,-42.66],[20.65,10.9,-47.46],[10.45,10.9,-46.4],[-13.55,14.05,-54],[2.05,10.9,-52.8]],[[130.06,3.74,195.62],[142.66,3.74,189.62],[117.46,3.74,196.22],[134.86,3.74,190.82],[135.46,3.74,195.02],[139.66,3.74,199.22],[139.06,3.74,195.02],[124.66,3.74,195.62],[119.86,3.74,190.22],[139.66,3.74,189.62]],[[118.32,4.39,109],[117.12,4.39,106],[118.32,4.39,111.4],[124.32,4.39,112],[118.14,4.39,117.2],[123.72,4.39,108.4],[115.92,4.39,110.2],[122.52,4.39,105.4],[120.54,4.4,115.4]],[[115,3.67,142],[130.6,3.67,147.4],[113.8,3.67,132.4],[112.6,3.67,154.6],[140.2,3.67,144.4],[122.8,3.67,154],[107.8,3.67,127.6],[121.6,3.67,146.2],[121.6,3.67,149.2],[139.6,3.67,140.2]],[[-202,2.42,132.96],[-204.4,2.42,132.96],[-200.3,2.42,135.93],[-200.2,2.42,131.16],[-202.6,2.42,130.56],[-199.6,2.42,133.56],[-200.2,2.42,128.76],[-204.5,2.42,137.13],[-205.6,2.42,129.36]],[[-167.82,2.29,117.75],[-166.02,2.29,123.15],[-166.02,2.29,119.55],[-167.22,2.29,115.35],[-169.62,2.29,115.35],[-170.82,2.29,121.35],[-170.82,2.29,118.35],[-168.42,2.29,123.15],[-168.42,2.29,120.15]],[[-196.99,4.43,109.58],[-200.59,7.55,99.98],[-197.59,4.43,117.98],[-194.59,4.43,105.38],[-196.46,4.43,95.06],[-191.59,4.44,110.78],[-199.39,4.43,108.38],[-193.39,7.55,98.18],[-202.39,4.43,102.98],[-199.39,7.55,114.38]],[[-213.96,2.42,88.99],[-217.59,2.43,88.27],[-212.16,2.48,90.79],[-209.76,2.42,90.19],[-213.96,2.42,85.99],[-216.39,2.42,92.47],[-211.56,2.42,85.99]],[[-253.76,21.55,-136.78],[-258.56,21.55,-140.38],[-259.16,21.55,-134.38],[-254.96,21.55,-134.38],[-253.16,21.55,-139.78],[-252.56,21.55,-134.38],[-256.16,21.55,-140.38]],[[273.87,77.54,-66.25],[272.07,77.54,-68.65],[276.87,77.54,-67.45],[270.33,77.54,-58.91],[275.13,77.54,-57.11],[272.07,77.54,-64.45],[279.87,77.54,-67.45],[279.27,77.54,-65.05]],[[126.34,44.98,-96.55],[124.54,44.98,-100.75],[128.14,44.98,-100.75],[128.14,44.98,-94.75],[127.54,44.98,-90.55],[123.34,44.98,-92.95],[123.34,44.98,-98.35],[125.14,44.98,-91.15],[126.34,45,-98.95],[125.74,44.98,-94.15]],[[151,44.98,-97],[149.8,44.98,-101.8],[152.2,44.98,-101.8],[152.2,44.98,-99.4],[148.6,44.98,-96.4],[149.8,44.98,-91],[152.8,44.98,-95.2],[152.2,44.98,-91.6],[148,44.98,-94],[149.2,44.98,-98.8]],[[136.08,9.89,-24],[137.88,9.89,-19.2],[123.2,9.89,-15.76],[131.28,9.89,-20.4],[129.9,9.89,-14],[118.8,9.89,-21.8],[137.31,9.89,-14.6],[138.48,9.89,-24]]];
   // plusieurs exemplaires possibles : fusil, fusil_2, fusil_3
   const copies = (n) => QIDS.flatMap((q) => Array.from({ length: (n && n[q]) ?? 1 }, (_, i) => [i ? `${q}_${i + 1}` : q, q]));
   function genLoot(seed, nPl, nObj, ptsS) {
@@ -4093,26 +4100,20 @@ export function mount(container, ctx) {
         res.push(Math.abs(y2 - y) < 0.7 && !insideSolid(x2, y2 + 0.4, z2) ? [x2, y2, z2] : [x + (R() - 0.5) * 0.5, y, z + (R() - 0.5) * 0.5]);
       }
     }
+    // dans les bâtiments d'abord : on fait le tour des bâtiments, un emplacement à la fois, pour que chacun en ait
+    const dedans = DEDANS.map((L) => { L = L.slice(); for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; } return L; });
+    const tour = []; const piece = () => { for (let k = 0; k < 200; k++) { if (!tour.length) { const n = dedans.map((L, i) => i).filter((i) => dedans[i].length); if (!n.length) return null; while (n.length) tour.push(n.splice(Math.floor(R() * n.length), 1)[0]); } const L = dedans[tour.pop()]; if (L.length) return L.pop().slice(); } return null; };
+    const nPotD = Math.round(Math.max(8, Math.min(16, 6 + nPl)) * 0.8), potD = Array.from({ length: nPotD }, piece); // 8 potions sur 10 à l'intérieur
+    for (let i = 0; i < 125 && res.length < RES_N; i++) { const p = piece(); if (p) res.push(p); } // 125 ressources sur 175 à l'intérieur
     while (res.length < RES_N) res.push(ground(12));
-    // objets de rôle : loin de la place et loin les uns des autres, dans une maison, sur un mirador ou au sol
-    const quests = {};
-    for (const [oid, q] of copies(nObj)) {
-      if (sac.q.length) { quests[oid] = sac.q.pop(); continue; }
-      let best = null;
-      for (let k = 0; k < 60; k++) {
-        const fixed = QSPAWN[q] && QSPAWN[q].length ? QSPAWN[q] : null;
-        if (fixed) { best = { c: fixed[Math.floor(R() * fixed.length)], d: 0 }; break; }
-        const c = R() < 0.6 ? pick(SHELTERS) : ground(80);
-        if (Math.hypot(c[0], c[2]) < 75) continue;
-        const dmin = Math.min(1e9, ...Object.values(quests).map((o) => Math.hypot(o[0] - c[0], o[2] - c[2])));
-        if (!best || dmin > best.d) best = { c, d: dmin };
-        if (dmin > 120) break;
-      }
-      quests[oid] = best.c.slice(0, 3);
-    }
+    // objets de rôle : chacun dans un quart tiré au sort, sur un des points de ce quart ; une fois sur cinq, l'un d'eux est dans le labyrinthe et son quart reste vide
+    const quests = {}, mel = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    { const objs = mel(copies(nObj).map(([oid]) => oid)), quarts = mel([0, 1, 2, 3]), libres = QUARTS.map(mel);
+      if (R() < LABY_CHANCE && objs.length) quests[objs.pop()] = LABY.slice();
+      objs.forEach((oid, i) => { const L = libres[quarts[i % 4]]; quests[oid] = (L.pop() || pick(QPTS)).slice(); }); } // plus de 4 exemplaires : on repasse par les quarts, sur d'autres points
     const items = [], nPot = Math.max(8, Math.min(16, 6 + nPl)), nTrap = Math.max(5, Math.min(10, 3 + nPl)), nFum = Math.max(5, Math.min(10, nPl));
     const spot = () => (R() < 0.35 ? pick(SHELTERS).slice(0, 3) : ground(20));
-    for (let i = 0; i < nPot; i++) items.push({ id: "p" + i, k: "pot", p: GROUND_POTS[i % GROUND_POTS.length], at: sac.p.pop() || spot() });
+    for (let i = 0; i < nPot; i++) items.push({ id: "p" + i, k: "pot", p: GROUND_POTS[i % GROUND_POTS.length], at: sac.p.pop() || potD.pop() || ground(20) });
     for (let i = 0; i < nTrap; i++) items.push({ id: "t" + i, k: "trap", at: sac.t.pop() || spot() });
     for (let i = 0; i < nFum; i++) items.push({ id: "f" + i, k: "fum", at: sac.f.pop() || spot() });
     const cols = POT_COLORS.slice(); for (let i = cols.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [cols[i], cols[j]] = [cols[j], cols[i]]; }
@@ -4684,10 +4685,19 @@ export function mount(container, ctx) {
   function hostItems() {
     if (!ctx.isHost() || !running() || !loot) return;
     const pl = players(), up = {};
-    for (const [id, s] of Object.entries(itS || {})) if (s && s.h && (!pl[s.h] || isDead(s.h))) { const d = deadData && deadData[s.h]; up[id] = d && d.x != null ? { x: d.x, y: d.y, z: d.z } : ailleurs(null, "q"); } // mort : l'objet reste près du corps ; pendu ou parti : il réapparaît ailleurs
+    for (const [id, s] of Object.entries(itS || {})) if (s && s.h && (!pl[s.h] || isDead(s.h))) { const d = deadData && deadData[s.h]; up[id] = d && d.x != null ? { x: d.x, y: d.y, z: d.z } : ailleursRole(null, id); } // mort : l'objet reste près du corps ; pendu ou parti : il réapparaît ailleurs
     if (Object.keys(up).length) ctx.updateData("it", up);
   }
   // une nouvelle place loin de l'ancienne : parmi les points de Val s'il y en a, sinon un abri ou un coin de nature
+  const quartsPris = new Set(); // quarts attribués pendant la même vague de réapparition
+  function ailleursRole(o, soi) {
+    const occ = new Set(quartsPris); // un objet au sol, ailleurs que dans le labyrinthe, occupe son quart
+    for (const id of itemObj.keys()) { if (!id.startsWith("q_") || id === soi) continue; const s = itS && itS[id]; if (s && s.x != null && !s.n) continue; const p = itemPos(id); if (p && Math.hypot(p[0] - LABY[0], p[2] - LABY[2]) > 3) occ.add(quartDe(p)); }
+    let L = QPTS.filter((p) => !occ.has(quartDe(p))); if (!L.length) L = QPTS;
+    const pris = [...itemObj.keys()].filter((id) => id.startsWith("q_") && id !== soi).map(itemPos).filter(Boolean), l2 = L.filter((p) => (!o || Math.hypot(p[0] - o.x, p[2] - o.z) > 25) && pris.every((q) => Math.hypot(p[0] - q[0], p[2] - q[2]) > 3)); if (l2.length) L = l2;
+    const q = L[Math.floor(Math.random() * L.length)]; quartsPris.add(quartDe(q)); setTimeout(() => quartsPris.clear(), 1500);
+    return { x: q[0], y: q[1], z: q[2], n: 1 };
+  }
   function ailleurs(o, c) {
     if (!SHELTERS) SHELTERS = shelterSpots();
     let L = []; try { L = ((st.loot.pts ? JSON.parse(st.loot.pts) : POINTS)[c]) || []; } catch {}
@@ -4702,7 +4712,7 @@ export function mount(container, ctx) {
   }
   function hostObjetsAilleurs() {
     if (!ctx.isHost() || !loot) return;
-    const up = {}; for (const [id, s] of Object.entries(itS || {})) if (s && s.x != null && !s.n && id.startsWith("q_")) up[id] = ailleurs(s, "q");
+    const up = {}; for (const [id, s] of Object.entries(itS || {})) if (s && s.x != null && !s.n && id.startsWith("q_")) up[id] = ailleursRole(s, id);
     if (Object.keys(up).length) ctx.updateData("it", up);
     const ud = {}; let i = 0; // potions, pièges et fumigènes lâchés
     for (const [k, d] of Object.entries(drS || {})) if (d && d.x != null && !d.n) { ud[k] = null; ud[now().toString(36) + "n" + i++] = { ...d, ...ailleurs(d, { pot: "p", trap: "t", fum: "f" }[d.k] || "p") }; }
@@ -5897,7 +5907,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
   raf = requestAnimationFrame(loop);
   renderOverlay(true);
   if (ctx.debug) window.__lgI = { isDead, genLoot, get loot() { return loot; }, inv, fxL, interaction, itemPos, eKeyDown, selectSlot, useSelected, objCraft, cancelCraft, drinkPotion, dropCarried, deposit, startGame, rayFree, shoot, get myXp() { return myXp; }, setXp, get itS() { return itS; }, get drS() { return drS; }, get ocS() { return ocS; }, get trapS() { return trapS; }, get craft() { return craft; }, get potMenu() { return potMenu; } };
-  if (ctx.debug) window.__lg = { ailleurs, peers, updateVoices, camShake: () => camShake, genLoot, mesPts, V3: THREE.Vector3, BATS, batSol, others, sim(ks, sec, yaw) { if (yaw != null) P.yaw = yaw; for (const k of ks) keys[k] = true; for (let i = 0; i < sec * 60; i++) { step(1 / 60); } for (const k of ks) keys[k] = false; return [+P.x.toFixed(2), +P.y.toFixed(2), +P.z.toFixed(2), P.ground, P.climb]; }, HB, R, scene, W, MINE, groundAt, solids, toLoc, ladders, cam, collide, applyLook, get lookKey() { return lookKey; }, P, peers, others, doors, openMenu, toggleDoor, get settings() { return settings; }, quickAttack, chargedAttack, teleport, get st() { return st; }, get dead() { return deadData; }, get actx() { return actx; } };
+  if (ctx.debug) window.__lg = { ailleursRole, quartDe, LABY, DEDANS, ailleurs, insideSolid, peers, updateVoices, camShake: () => camShake, genLoot, mesPts, V3: THREE.Vector3, BATS, batSol, others, sim(ks, sec, yaw) { if (yaw != null) P.yaw = yaw; for (const k of ks) keys[k] = true; for (let i = 0; i < sec * 60; i++) { step(1 / 60); } for (const k of ks) keys[k] = false; return [+P.x.toFixed(2), +P.y.toFixed(2), +P.z.toFixed(2), P.ground, P.climb]; }, HB, R, scene, W, MINE, groundAt, solids, toLoc, ladders, cam, collide, applyLook, get lookKey() { return lookKey; }, P, peers, others, doors, openMenu, toggleDoor, get settings() { return settings; }, quickAttack, chargedAttack, teleport, get st() { return st; }, get dead() { return deadData; }, get actx() { return actx; } };
   on(card, "click", () => { ensureAudio(); });
 
   activeCleanup = () => {
