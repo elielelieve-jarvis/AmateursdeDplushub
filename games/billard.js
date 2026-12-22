@@ -1,6 +1,6 @@
 // =========================================================
-// BILLARD 8-BALL — CLASSIQUE FLASH MULTIJOUEUR (1v1 À 2v2)
-// Jusqu'à 4 joueurs (2 par équipe max) • Visée live • Effets (Spin) • Bot IA
+// BILLARD 8-BALL V2 — VISÉE VERROUILLÉE & POCHES RÉALISTES
+// Jusqu'à 4 joueurs (2 par équipe max) • Mâchoires réelles • Effets (Spin) • Bot IA
 // =========================================================
 
 const W = 900;
@@ -14,27 +14,48 @@ const FOOT_SPOT_X = 665;
 const FOOT_SPOT_Y = H / 2;
 const MAX_POWER = 24.5;
 
+// Poches encastrées dans les bandes :
+// visR = ouverture noire visible | lipR = bord de l'ardoise | dropR = bascule réelle dans le trou
 const POCKETS = [
-  { x: 4,     y: 4,     r: 25.0 },
-  { x: W / 2, y: -5,    r: 24.5 },
-  { x: W - 4, y: 4,     r: 25.0 },
-  { x: 4,     y: H - 4, r: 25.0 },
-  { x: W / 2, y: H + 5, r: 24.5 },
-  { x: W - 4, y: H - 4, r: 25.0 }
+  { x: -2,    y: -2,    visR: 23.5, lipR: 22.0, dropR: 18.0 },
+  { x: W / 2, y: -9,    visR: 21.5, lipR: 20.5, dropR: 16.8 },
+  { x: W + 2, y: -2,    visR: 23.5, lipR: 22.0, dropR: 18.0 },
+  { x: -2,    y: H + 2, visR: 23.5, lipR: 22.0, dropR: 18.0 },
+  { x: W / 2, y: H + 9, visR: 21.5, lipR: 20.5, dropR: 16.8 },
+  { x: W + 2, y: H + 2, visR: 23.5, lipR: 22.0, dropR: 18.0 }
 ];
 
-const JAW_R = 5.0;
-const JAWS = [
-  { x: 38, y: 0 }, { x: W / 2 - 28, y: 0 }, { x: W / 2 + 28, y: 0 }, { x: W - 38, y: 0 },
-  { x: 38, y: H }, { x: W / 2 - 28, y: H }, { x: W / 2 + 28, y: H }, { x: W - 38, y: H },
-  { x: 0, y: 38 }, { x: 0, y: H - 38 },
-  { x: W, y: 38 }, { x: W, y: H - 38 }
+// Géométrie exacte des 6 bandes + 12 mâchoires biseautées (identique physique & dessin)
+const CM = 33; // ouverture coin le long de la bande
+const SM = 25; // demi-ouverture poche centrale
+const CUSHION_SEGMENTS = [
+  // 6 bandes principales
+  [CM, 0, W / 2 - SM, 0],
+  [W / 2 + SM, 0, W - CM, 0],
+  [CM, H, W / 2 - SM, H],
+  [W / 2 + SM, H, W - CM, H],
+  [0, CM, 0, H - CM],
+  [W, CM, W, H - CM],
+
+  // 12 mâchoires inclinées menant aux poches
+  [CM, 0, 14, -14],
+  [0, CM, -14, 14],
+  [W - CM, 0, W - 14, -14],
+  [W, CM, W + 14, 14],
+  [CM, H, 14, H + 14],
+  [0, H - CM, -14, H - 14],
+  [W - CM, H, W - 14, H + 14],
+  [W, H - CM, W + 14, H - 14],
+  [W / 2 - SM, 0, W / 2 - 19, -15],
+  [W / 2 + SM, 0, W / 2 + 19, -15],
+  [W / 2 - SM, H, W / 2 - 19, H + 15],
+  [W / 2 + SM, H, W / 2 + 19, H + 15]
 ];
 
 const FELT_THEMES = {
-  green: { id: "green", name: "Vert Classique", c1: "#1c7c48", c2: "#125731", rail: "#0d4024", wood1: "#6b3a19", wood2: "#3f200c" },
-  blue:  { id: "blue",  name: "Bleu Tournoi",   c1: "#1d6fa5", c2: "#134970", rail: "#0d3552", wood1: "#334155", wood2: "#1e293b" },
-  red:   { id: "red",   name: "Rouge Bar",      c1: "#99242d", c2: "#6b151c", rail: "#4d0e13", wood1: "#5c2e14", wood2: "#361909" }
+  green: { id: "green", name: "Vert Classique", c1: "#1c7c48", c2: "#125731", rail: "#0f4b2a", railEdge: "#27995c", wood1: "#6b3a19", wood2: "#3f200c" },
+  blue:  { id: "blue",  name: "Bleu Tournoi",   c1: "#1d6fa5", c2: "#134970", rail: "#0d3958", railEdge: "#2e8bc7", wood1: "#334155", wood2: "#1e293b" },
+  red:   { id: "red",   name: "Rouge Bar",      c1: "#99242d", c2: "#6b151c", rail: "#531016", railEdge: "#b9333e", wood1: "#5c2e14", wood2: "#361909" }
 };
 
 const BALL_COLORS = {
@@ -58,7 +79,6 @@ function groupLabelFr(g) {
   return "Table ouverte";
 }
 
-// Triangle officiel 15 billes (8 au centre, 1 pleine & 1 rayée aux coins arrière)
 function buildInitialRack() {
   const balls = [{ id: 0, x: HEAD_LINE_X - 18, y: H / 2, vx: 0, vy: 0, pocketed: false }];
   const rackNums = [
@@ -126,23 +146,31 @@ function findSafeSpot(balls, prefX, prefY, ignoreId = 0, breakOnly = false) {
   return { x: HEAD_LINE_X - 30, y: H / 2 };
 }
 
+function closestPointOnSegment(px, py, x1, y1, x2, y2) {
+  const vx = x2 - x1;
+  const vy = y2 - y1;
+  const lenSq = vx * vx + vy * vy;
+  if (lenSq < 1e-8) return { x: x1, y: y1 };
+  const t = Math.max(0, Math.min(1, ((px - x1) * vx + (py - y1) * vy) / lenSq));
+  return { x: x1 + t * vx, y: y1 + t * vy };
+}
+
 // =========================================================
-// MOTEUR PHYSIQUE 2D DÉTERMINISTE (IDENTIQUE CHEZ TOUS LES JOUEURS)
+// MOTEUR PHYSIQUE 2D DÉTERMINISTE (BANDES + MÂCHOIRES + BORD RÉEL)
 // =========================================================
-function stepPoolSubstep(balls, simState, fx = null) {
-  const SUB_DT = 0.25; // 4 sous-pas par frame 60Hz -> zéro tunneling même à pleine puissance
+function stepPoolSubstep(balls, simState, fx = null, onBallDrop = null) {
+  const SUB_DT = 0.25;
   const FRICTION = 0.9964;
   const LINEAR_DRAG = 0.0042;
-  const RAIL_REST = 0.80;
+  const RAIL_REST = 0.78;
   const BALL_REST = 0.96;
 
   let anyMoving = false;
 
-  // 1. Intégration position + poches + bandes + mâchoires
+  // 1. Intégration position + poches réalistes + collisions bandes/mâchoires
   for (const b of balls) {
     if (b.pocketed) continue;
 
-    // Effet rétro / coulé progressif sur la blanche juste après le 1er impact
     if (b.id === 0 && simState.cueFollowTicks > 0) {
       b.vx += simState.cueFollowAx;
       b.vy += simState.cueFollowAy;
@@ -154,12 +182,14 @@ function stepPoolSubstep(balls, simState, fx = null) {
     b.x += b.vx * SUB_DT;
     b.y += b.vy * SUB_DT;
 
-    // Vérification capture dans les 6 poches AVANT les bandes
+    // Vérification chute dans les 6 poches (UNIQUEMENT si le centre passe vraiment le bord !)
     let dropped = false;
     for (let pi = 0; pi < POCKETS.length; pi++) {
       const pk = POCKETS[pi];
       const dist = Math.hypot(b.x - pk.x, b.y - pk.y);
-      if (dist < pk.r) {
+
+      if (dist < pk.dropR) {
+        const dropSnap = { id: b.id, x: b.x, y: b.y, vx: b.vx, vy: b.vy, pkX: pk.x, pkY: pk.y };
         b.pocketed = true;
         b.vx = 0;
         b.vy = 0;
@@ -167,101 +197,75 @@ function stepPoolSubstep(balls, simState, fx = null) {
         b.y = pk.y;
         simState.pocketedOrder.push(b.id);
         fx?.pocket(b.id === 0);
+        onBallDrop?.(dropSnap);
         dropped = true;
         break;
+      } else if (dist < pk.lipR) {
+        // Légère gravité de bascule UNIQUEMENT quand le centre a déjà franchi la lèvre noire
+        const ux = (pk.x - b.x) / Math.max(0.01, dist);
+        const uy = (pk.y - b.y) / Math.max(0.01, dist);
+        const frac = 1 - (dist - pk.dropR) / Math.max(0.1, pk.lipR - pk.dropR);
+        const pull = 0.025 * frac;
+        b.vx += ux * pull;
+        b.vy += uy * pull;
       }
     }
     if (dropped) continue;
 
-    // Rebonds sur les bandes solides (en dehors des bouches de poches)
-    const inCornerMouthX = b.x < 38 || b.x > W - 38;
-    const inSideMouthX = Math.abs(b.x - W / 2) < 28;
-    const inCornerMouthY = b.y < 38 || b.y > H - 38;
-
-    let hitRail = false;
-    let railImpact = 0;
-
-    if (!inCornerMouthX && !inSideMouthX) {
-      if (b.y < R) {
-        b.y = R;
-        railImpact = Math.abs(b.vy);
-        b.vy = Math.abs(b.vy) * RAIL_REST;
-        if (b.id === 0 && Math.abs(simState.spinX) > 0.05) {
-          b.vx += simState.spinX * Math.min(3.5, railImpact * 0.25);
-          simState.spinX *= 0.45;
-        }
-        hitRail = true;
-      } else if (b.y > H - R) {
-        b.y = H - R;
-        railImpact = Math.abs(b.vy);
-        b.vy = -Math.abs(b.vy) * RAIL_REST;
-        if (b.id === 0 && Math.abs(simState.spinX) > 0.05) {
-          b.vx -= simState.spinX * Math.min(3.5, railImpact * 0.25);
-          simState.spinX *= 0.45;
-        }
-        hitRail = true;
-      }
-    }
-
-    if (!inCornerMouthY) {
-      if (b.x < R) {
-        b.x = R;
-        railImpact = Math.max(railImpact, Math.abs(b.vx));
-        b.vx = Math.abs(b.vx) * RAIL_REST;
-        if (b.id === 0 && Math.abs(simState.spinX) > 0.05) {
-          b.vy -= simState.spinX * Math.min(3.5, railImpact * 0.25);
-          simState.spinX *= 0.45;
-        }
-        hitRail = true;
-      } else if (b.x > W - R) {
-        b.x = W - R;
-        railImpact = Math.max(railImpact, Math.abs(b.vx));
-        b.vx = -Math.abs(b.vx) * RAIL_REST;
-        if (b.id === 0 && Math.abs(simState.spinX) > 0.05) {
-          b.vy += simState.spinX * Math.min(3.5, railImpact * 0.25);
-          simState.spinX *= 0.45;
-        }
-        hitRail = true;
-      }
-    }
-
-    if (hitRail) {
-      simState.railHit = true;
-      if (railImpact > 0.6) fx?.rail(Math.min(1, railImpact / 14));
-    }
-
-    // Collisions avec les 12 mâchoires arrondies des poches
-    for (const jaw of JAWS) {
-      const dx = b.x - jaw.x;
-      const dy = b.y - jaw.y;
+    // Collisions exactes contre les 6 bandes et les 12 mâchoires biseautées
+    let maxRailImpact = 0;
+    for (let si = 0; si < CUSHION_SEGMENTS.length; si++) {
+      const seg = CUSHION_SEGMENTS[si];
+      const cp = closestPointOnSegment(b.x, b.y, seg[0], seg[1], seg[2], seg[3]);
+      const dx = b.x - cp.x;
+      const dy = b.y - cp.y;
       const dist = Math.hypot(dx, dy);
-      const minD = R + JAW_R;
-      if (dist > 0.0001 && dist < minD) {
+      if (dist > 0.0001 && dist < R) {
         const nx = dx / dist;
         const ny = dy / dist;
-        b.x = jaw.x + nx * minD;
-        b.y = jaw.y + ny * minD;
+        b.x = cp.x + nx * R;
+        b.y = cp.y + ny * R;
         const vn = b.vx * nx + b.vy * ny;
         if (vn < 0) {
           b.vx -= (1 + RAIL_REST) * vn * nx;
           b.vy -= (1 + RAIL_REST) * vn * ny;
+          // Effet latéral sur les bandes principales (segments 0..5)
+          if (b.id === 0 && si < 6 && Math.abs(simState.spinX) > 0.05) {
+            const tx = -ny;
+            const ty = nx;
+            const kick = simState.spinX * Math.min(3.4, Math.abs(vn) * 0.25);
+            b.vx += tx * kick;
+            b.vy += ty * kick;
+            simState.spinX *= 0.45;
+          }
           simState.railHit = true;
-          if (Math.abs(vn) > 0.6) fx?.rail(Math.min(1, Math.abs(vn) / 14));
+          maxRailImpact = Math.max(maxRailImpact, Math.abs(vn));
         }
       }
     }
+    if (maxRailImpact > 0.6) fx?.rail(Math.min(1, maxRailImpact / 14));
 
-    // Garde-fou externe si une bille sort de la bouche de poche à très haute vitesse
-    if (b.x < -12 || b.x > W + 12 || b.y < -12 || b.y > H + 12) {
+    // Garde-fou externe si une bille file au fond d'une poche à très haute vitesse
+    if (b.x < -14 || b.x > W + 14 || b.y < -14 || b.y > H + 14) {
+      let nearest = POCKETS[0];
+      let bestD = Infinity;
+      for (const pk of POCKETS) {
+        const d = Math.hypot(b.x - pk.x, b.y - pk.y);
+        if (d < bestD) { bestD = d; nearest = pk; }
+      }
+      const dropSnap = { id: b.id, x: b.x, y: b.y, vx: b.vx, vy: b.vy, pkX: nearest.x, pkY: nearest.y };
       b.pocketed = true;
       b.vx = 0;
       b.vy = 0;
+      b.x = nearest.x;
+      b.y = nearest.y;
       simState.pocketedOrder.push(b.id);
       fx?.pocket(b.id === 0);
+      onBallDrop?.(dropSnap);
       continue;
     }
 
-    // Frottement du tapis (exponentiel + arrêt sec propre)
+    // Frottement du tapis
     const spd = Math.hypot(b.vx, b.vy);
     if (spd > 0.045) {
       const nextSpd = Math.max(0, spd * FRICTION - LINEAR_DRAG);
@@ -307,12 +311,10 @@ function stepPoolSubstep(balls, simState, fx = null) {
           b.vy += imp * ny;
           anyMoving = true;
 
-          // Enregistre le 1er contact de la bille blanche + applique le rétro / coulé !
           if ((a.id === 0 || b.id === 0) && simState.firstHitId === null) {
             const other = a.id === 0 ? b : a;
             simState.firstHitId = other.id;
 
-            // spinY > 0 = coulé (avance après impact), spinY < 0 = rétro (recule après impact)
             if (Math.abs(simState.spinY) > 0.06) {
               const shotMag = Math.min(18, simState.shotSpeed || 10);
               const dirX = simState.shotDirX || 0;
@@ -334,20 +336,17 @@ function stepPoolSubstep(balls, simState, fx = null) {
   return anyMoving;
 }
 
-// Raycast précis pour la ligne de visée façon Miniclip (point d'impact + bille fantôme + trajectoire cible)
 function computeAimRay(balls, cueX, cueY, angle) {
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
   let bestT = 2000;
   let hitBall = null;
 
-  // 1. Intersection avec les 4 bandes intérieures
   if (dx > 0.0001) bestT = Math.min(bestT, (W - R - cueX) / dx);
   else if (dx < -0.0001) bestT = Math.min(bestT, (R - cueX) / dx);
   if (dy > 0.0001) bestT = Math.min(bestT, (H - R - cueY) / dy);
   else if (dy < -0.0001) bestT = Math.min(bestT, (R - cueY) / dy);
 
-  // 2. Intersection avec les 15 billes (rayon combiné = 2*R)
   const radSum = R * 2;
   const radSumSq = radSum * radSum;
   for (const b of balls) {
@@ -378,7 +377,6 @@ function computeAimRay(balls, cueX, cueY, angle) {
     const ux = nx / nLen;
     const uy = ny / nLen;
     targetDir = { x: ux, y: uy };
-    // Direction tangente de la bille blanche après impact
     const dot = dx * ux + dy * uy;
     const tx = dx - dot * ux;
     const ty = dy - dot * uy;
@@ -390,7 +388,7 @@ function computeAimRay(balls, cueX, cueY, angle) {
 }
 
 // =========================================================
-// IA BOT BILLARD (VISE LA MEILLEURE POCHE PAR GHOST-BALL)
+// IA BOT BILLARD
 // =========================================================
 function computeBotShot(balls, requiredGroup) {
   const cue = balls.find((b) => b.id === 0);
@@ -406,7 +404,6 @@ function computeBotShot(balls, requiredGroup) {
 
   if (candidates.length === 0) return { angle: 0, power: 0.65, spinX: 0, spinY: 0 };
 
-  // Si c'est la casse (15 billes en place) -> grosse casse en plein milieu !
   const aliveCount = balls.filter((b) => b.id !== 0 && !b.pocketed).length;
   if (aliveCount === 15) {
     const apex = balls.find((b) => b.id === 1) || candidates[0];
@@ -442,7 +439,6 @@ function computeBotShot(balls, requiredGroup) {
       const ux = toPkX / dPk;
       const uy = toPkY / dPk;
 
-      // Point fantôme où la blanche doit frapper
       const gx = target.x - ux * (R * 2);
       const gy = target.y - uy * (R * 2);
       if (gx < R || gx > W - R || gy < R || gy > H - R) continue;
@@ -453,7 +449,7 @@ function computeBotShot(balls, requiredGroup) {
       if (dCue < 1) continue;
 
       const dot = (toGx / dCue) * ux + (toGy / dCue) * uy;
-      if (dot < 0.28) continue; // angle de coupe trop fermé (> ~73°)
+      if (dot < 0.30) continue;
 
       const clear1 = isPathClear(cue.x, cue.y, gx, gy, [0, target.id]);
       const clear2 = isPathClear(target.x, target.y, pk.x, pk.y, [0, target.id]);
@@ -462,9 +458,9 @@ function computeBotShot(balls, requiredGroup) {
       const score = dot * 120 - (dCue + dPk) * 0.11;
       if (score > bestScore) {
         bestScore = score;
-        const pwr = Math.max(0.36, Math.min(0.86, 0.34 + (dCue + dPk) / 1300 + (1 - dot) * 0.22));
+        const pwr = Math.max(0.38, Math.min(0.86, 0.36 + (dCue + dPk) / 1280 + (1 - dot) * 0.22));
         bestShot = {
-          angle: Math.atan2(toGy, toGx) + (Math.random() - 0.5) * 0.022,
+          angle: Math.atan2(toGy, toGx) + (Math.random() - 0.5) * 0.02,
           power: pwr,
           spinX: 0,
           spinY: 0
@@ -475,17 +471,16 @@ function computeBotShot(balls, requiredGroup) {
 
   if (bestShot) return bestShot;
 
-  // Coup de défense / contact si aucune poche dégagée
   const pick = candidates[Math.floor(Math.random() * candidates.length)];
   return {
     angle: Math.atan2(pick.y - cue.y, pick.x - cue.x) + (Math.random() - 0.5) * 0.06,
-    power: 0.52,
+    power: 0.54,
     spinX: 0,
     spinY: 0
   };
 }
 
-// --- BRUITAGES WEB AUDIO (QUEUE, BILLES, BANDES, POCHES) ---
+// --- BRUITAGES WEB AUDIO ---
 function createPoolAudio() {
   let ac = null;
   let lastClack = 0;
@@ -538,8 +533,8 @@ function createPoolAudio() {
         beep(220, 95, 0.18, "sawtooth", 0.18, 0);
         beep(160, 75, 0.22, "sawtooth", 0.16, 0.12);
       } else {
-        beep(310, 140, 0.09, "triangle", 0.16, 0);
-        beep(480, 260, 0.08, "triangle", 0.13, 0.08);
+        beep(260, 115, 0.11, "triangle", 0.16, 0.04);
+        beep(420, 220, 0.09, "triangle", 0.12, 0.11);
       }
     },
     foul: () => { beep(210, 130, 0.2, "sawtooth", 0.16, 0); },
@@ -557,34 +552,36 @@ export function mount(container, ctx) {
   let allRecords = {};
   let publishedMatchId = null;
 
-  // État local de rendu & interaction canvas
   let canvasEl = null;
   let c2d = null;
   let rafId = null;
   let botTimer = null;
   let staleShotTimer = null;
 
-  // Visée & tir
+  // Visée & verrouillage strict d'axe
   let aimAngle = 0;
-  let aimPower = 0; // 0..1 pendant le chargement
-  let spinX = 0;    // -1..1 (gauche/droite)
-  let spinY = 0;    // -1..1 (rétro/coulé)
-  let isDraggingShot = false;
+  let lockedAimAngle = 0;
+  let hasMouseAimed = false;
+  let aimPower = 0;
+  let spinX = 0;
+  let spinY = 0;
+  let isDraggingShot = false;      // souris : axe verrouillé + recul droit
+  let isTouchAiming = false;       // tactile : rotation douce de l'angle
   let dragAnchor = null;
   let isPowerSliderDragging = false;
   let isDraggingWhite = false;
-  let whitePreview = null; // { x, y, valid }
+  let whitePreview = null;
   let lastAimPushMs = 0;
 
-  // Simulation locale d'un tir en cours
+  // Simulation locale d'un tir + animation visuelle des billes qui tombent dans les poches
   let simActive = false;
   let simShotId = null;
   let simBalls = null;
   let simMeta = null;
   let simShooterIsMeOrHost = false;
   let lastSeenShotId = null;
+  let fallingVisuals = []; // { id, startX, startY, pkX, pkY, startT, dur }
 
-  // Remontée visuelle des billes empochées
   function miniBallPillHTML(num, pocketed = false) {
     const col = BALL_COLORS[num] || "#fff";
     const isStripe = num >= 9 && num <= 15;
@@ -642,7 +639,6 @@ export function mount(container, ctx) {
       }
       .bl-av-bot { font-size: 0.86rem; border-color: #a855f7; background: rgba(168, 85, 247, 0.25); }
 
-      /* LOBBY ÉQUIPES (MAX 2 PAR ÉQUIPE, 4 JOUEURS MAX) */
       .bl-teams-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
       .bl-team-box {
         background: rgba(10, 14, 26, 0.94); border: 2px solid var(--tc);
@@ -657,7 +653,6 @@ export function mount(container, ctx) {
       }
       .bl-slot-row.empty { border-style: dashed; color: #64748b; }
 
-      /* === HUD DE SCORE DES 2 ÉQUIPES AU-DESSUS DU BILLARD === */
       .bl-hud {
         display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center;
       }
@@ -701,7 +696,6 @@ export function mount(container, ctx) {
         font-weight: 900; font-size: 0.8rem; color: #facc15;
       }
 
-      /* === ZONE DE TABLE + JAUGE DE PUISSANCE + EFFET === */
       .bl-stage-wrap {
         display: flex; align-items: stretch; justify-content: center; gap: 12px;
         width: 100%;
@@ -720,7 +714,6 @@ export function mount(container, ctx) {
         width: 100%; height: 100%; display: block; cursor: crosshair;
       }
 
-      /* Barre latérale Flash : Jauge de queue verticale + Widget Effet (Spin) */
       .bl-controls-side {
         width: 82px; flex-shrink: 0;
         display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 10px;
@@ -753,11 +746,8 @@ export function mount(container, ctx) {
         border: 1px solid #090b14; pointer-events: none;
         box-shadow: 0 2px 6px rgba(0,0,0,0.8);
       }
-      @media (max-width: 760px) {
-        .bl-power-track { height: 120px; }
-      }
+      @media (max-width: 760px) { .bl-power-track { height: 120px; } }
 
-      /* Widget Effet (Spin) sur la bille blanche */
       .bl-spin-pad {
         position: relative; width: 58px; height: 58px; border-radius: 50%;
         background: radial-gradient(circle at 35% 30%, #ffffff 0%, #e2e8f0 70%, #94a3b8 100%);
@@ -793,7 +783,6 @@ export function mount(container, ctx) {
         font-size: 0.84rem; padding: 5px 9px; border-radius: 8px; background: rgba(255,255,255,0.04);
       }
 
-      /* MODALE ℹ️ RÈGLES */
       .bl-modal-bg {
         position: fixed; inset: 0; z-index: 1260;
         background: rgba(4, 7, 16, 0.84); backdrop-filter: blur(6px);
@@ -831,15 +820,15 @@ export function mount(container, ctx) {
           </div>
 
           <div class="bl-rule-item" style="--rc:#38bdf8;">
-            <strong>🎯 2. Commandes (façon jeu Flash)</strong>
-            • <strong>Viser :</strong> bouge la souris (ou ton doigt) sur la table pour aligner la ligne de visée.<br/>
-            • <strong>Tirer :</strong> clique et tire en arrière sur la table puis lâche — <em>ou</em> utilise la <strong>jauge de queue verticale</strong> à droite pour une précision millimétrée.<br/>
-            • <strong>Effets (Spin) :</strong> déplace le point rouge sur la mini-bille blanche à droite (haut = coulé, bas = rétro, gauche/droite = effet sur les bandes).
+            <strong>🎯 2. Commandes (Verrouillage instantané)</strong>
+            • <strong>À la souris :</strong> bouge pour viser. Dès que tu <strong>cliques gauche</strong>, l'axe est immédiatement <strong>🔒 verrouillé</strong> — tire droit en arrière pour charger la puissance, puis relâche ! <em>(Clic droit, Échap ou revenir à 0 % annule le tir.)</em><br/>
+            • <strong>Sur tactile / précision :</strong> ajuste ton angle sur le tapis puis glisse la <strong>jauge FORCE</strong> à droite.<br/>
+            • <strong>Effets (Spin) :</strong> déplace le point rouge sur la bille blanche à droite (haut = coulé, bas = rétro, côtés = effet bande).
           </div>
 
           <div class="bl-rule-item" style="--rc:#ef4444;">
             <strong>🚨 3. Fautes & Bille en main</strong>
-            Il y a faute si tu empoches la <strong>bille blanche</strong>, si tu ne touches <strong>aucune bille</strong>, ou si tu touches d'abord une bille adverse (ou la 8 avant d'avoir fini ta famille). L'adversaire récupère alors <strong>Bille en main</strong> et peut replacer la blanche où il veut sur le tapis !<br/>
+            Il y a faute si tu empoches la <strong>bille blanche</strong>, si tu ne touches <strong>aucune bille</strong>, ou si tu touches d'abord une bille adverse (ou la 8 trop tôt). L'adversaire récupère alors <strong>Bille en main</strong>.<br/>
             • Empocher la <strong>8</strong> trop tôt ou faire faute sur la 8 = <strong>défaite immédiate</strong>.
           </div>
 
@@ -864,7 +853,6 @@ export function mount(container, ctx) {
     else document.exitFullscreen?.().catch(() => {});
   }
 
-  // --- HELPERS ÉQUIPES (MAX 2 PAR ÉQUIPE, 4 TOTAL) ---
   function getTeamMembers(st, teamKey) {
     const arr = Array.isArray(st?.teams?.[teamKey]?.members) ? st.teams[teamKey].members : [];
     return arr.filter(Boolean).slice(0, 2);
@@ -894,7 +882,6 @@ export function mount(container, ctx) {
     const shooter = getActiveShooter(st);
     if (!shooter || shooter.isBot) return false;
     if (shooter.id === ctx.myId) return true;
-    // Sécurité si un joueur quitte en pleine partie : son coéquipier ou l'hôte peut débloquer
     const online = ctx.getPlayers();
     if (!online[shooter.id]) {
       const myTeam = findMyTeam(st);
@@ -905,13 +892,12 @@ export function mount(container, ctx) {
 
   function requiredGroupForTeam(st, teamKey) {
     const grp = st.teamGroups?.[teamKey] || null;
-    if (!grp) return null; // table ouverte
+    if (!grp) return null;
     const balls = st.balls || [];
     const remaining = balls.filter((b) => !b.pocketed && ballGroup(b.id) === grp).length;
     return remaining === 0 ? "eight" : grp;
   }
 
-  // --- CONFIGURATION DU LOBBY ---
   async function ensureSetupState() {
     if (!ctx.isHost()) return;
     if (latestState && latestState.teams) return;
@@ -976,7 +962,10 @@ export function mount(container, ctx) {
     simActive = false;
     simShotId = null;
     simBalls = null;
+    fallingVisuals = [];
     aimAngle = 0;
+    lockedAimAngle = 0;
+    hasMouseAimed = false;
     aimPower = 0;
     spinX = 0;
     spinY = 0;
@@ -1002,13 +991,12 @@ export function mount(container, ctx) {
     });
   }
 
-  // --- ENVOI D'UN TIR VERS FIREBASE (SIMULATION SYNCHRONISÉE) ---
   async function fireShot(angle, power, sx, sy, byBot = false) {
     const st = latestState;
     if (!st || st.phase !== "playing" || simActive || st.activeShot) return;
     if (!byBot && !canIShoot(st)) return;
 
-    const pwr = Math.max(0.06, Math.min(1, Number(power) || 0));
+    const pwr = Math.max(0.04, Math.min(1, Number(power) || 0));
     const speed = pwr * MAX_POWER;
     const shooter = getActiveShooter(st);
     const now = serverNow();
@@ -1031,7 +1019,11 @@ export function mount(container, ctx) {
 
     aimPower = 0;
     isDraggingShot = false;
+    isTouchAiming = false;
     isPowerSliderDragging = false;
+    dragAnchor = null;
+    syncPowerSliderUI();
+
     await ctx.updateData("", {
       activeShot: shotPayload,
       ballInHand: false,
@@ -1044,6 +1036,7 @@ export function mount(container, ctx) {
     lastSeenShotId = shot.id;
     simShotId = shot.id;
     simActive = true;
+    fallingVisuals = [];
     simBalls = cloneBalls(shot.ballsBefore || latestState?.balls || buildInitialRack());
 
     const cue = simBalls.find((b) => b.id === 0);
@@ -1074,7 +1067,6 @@ export function mount(container, ctx) {
     fx.strike(shot.power || 0.7);
   }
 
-  // --- RÉSOLUTION DES RÈGLES 8-BALL EN FIN DE TIR ---
   async function commitShotResolution() {
     const st0 = latestState;
     if (!st0 || st0.phase !== "playing" || !simMeta || !simBalls) return;
@@ -1119,7 +1111,6 @@ export function mount(container, ctx) {
       }
     }
 
-    // Replace la blanche si elle est tombée
     const finalBalls = cloneBalls(simBalls);
     if (cueScratched) {
       const cue = finalBalls.find((b) => b.id === 0);
@@ -1133,10 +1124,8 @@ export function mount(container, ctx) {
       }
     }
 
-    // 1. GESTION DE LA BILLE NOIRE N°8
     if (eightPocketed) {
       if (isBreak && !foul) {
-        // Règle fair : 8 empochée sur une casse légale -> remise au point de mouche !
         const b8 = finalBalls.find((b) => b.id === 8);
         if (b8) {
           const spot8 = findSafeSpot(finalBalls, FOOT_SPOT_X, FOOT_SPOT_Y, 8, false);
@@ -1170,7 +1159,6 @@ export function mount(container, ctx) {
       }
     }
 
-    // 2. ATTRIBUTION PLEINES / RAYÉES (table ouverte hors casse, si pas de faute)
     let assignedMsg = "";
     if (!isBreak && !foul && !teamGroups.A && !teamGroups.B) {
       const firstColorId = pocketed.find((id) => id !== 0 && id !== 8);
@@ -1182,7 +1170,6 @@ export function mount(container, ctx) {
       }
     }
 
-    // 3. QUI GARDE LA MAIN ?
     let ownPocketed = false;
     if (!foul) {
       if (isBreak || !teamGroups[myTeam]) {
@@ -1229,7 +1216,6 @@ export function mount(container, ctx) {
     });
   }
 
-  // --- PILOTAGE BOT IA ---
   function scheduleBotIfNeeded(st) {
     clearTimeout(botTimer);
     if (!ctx.isHost() || !st || st.phase !== "playing" || simActive || st.activeShot) return;
@@ -1243,7 +1229,6 @@ export function mount(container, ctx) {
       if (!curS || !curS.isBot) return;
 
       const balls = cloneBalls(s.balls || buildInitialRack());
-      // Si le Bot a bille en main, il place la blanche proprement
       if (s.ballInHand) {
         const spot = findSafeSpot(balls, HEAD_LINE_X + 60, H / 2 + (Math.random() - 0.5) * 140, 0, false);
         const cue = balls.find((b) => b.id === 0);
@@ -1258,7 +1243,6 @@ export function mount(container, ctx) {
     }, 880);
   }
 
-  // --- PUBLICATION DES SCORES AU HUB ---
   function publishWinScore(st) {
     if (!ctx.isHost() || !st?.matchId || !st.winnerTeam || publishedMatchId === st.matchId) return;
     publishedMatchId = st.matchId;
@@ -1303,71 +1287,105 @@ export function mount(container, ctx) {
   }
 
   // =========================================================
-  // RENDU CANVAS 60 FPS (TABLE, BILLES 3D-LIKE, VISÉE & QUEUE)
+  // RENDU CANVAS 60 FPS (BANDES BISEAUTÉES, CHUTE DANS POCHES, VISÉE VERROUILLÉE)
   // =========================================================
-  function drawBall(g, b) {
-    if (b.pocketed) return;
+  function drawBall(g, b, scale = 1, alpha = 1, darken = 0) {
+    if (b.pocketed && scale === 1) return;
     const x = PAD + b.x;
     const y = PAD + b.y;
+    const rad = R * scale;
     const col = BALL_COLORS[b.id] || "#ffffff";
     const isStripe = b.id >= 9 && b.id <= 15;
 
-    // Ombre douce sur le tapis
-    g.fillStyle = "rgba(0, 0, 0, 0.36)";
-    g.beginPath();
-    g.ellipse(x + 2.5, y + 3.5, R * 0.96, R * 0.88, 0, 0, Math.PI * 2);
-    g.fill();
+    g.save();
+    g.globalAlpha = alpha;
+
+    if (scale > 0.85) {
+      g.fillStyle = "rgba(0, 0, 0, 0.36)";
+      g.beginPath();
+      g.ellipse(x + 2.5, y + 3.5, rad * 0.96, rad * 0.88, 0, 0, Math.PI * 2);
+      g.fill();
+    }
 
     g.save();
     g.beginPath();
-    g.arc(x, y, R, 0, Math.PI * 2);
+    g.arc(x, y, rad, 0, Math.PI * 2);
     g.clip();
 
     if (isStripe) {
       g.fillStyle = "#f8fafc";
-      g.fillRect(x - R, y - R, R * 2, R * 2);
+      g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
       g.fillStyle = col;
-      g.fillRect(x - R, y - R * 0.56, R * 2, R * 1.12);
+      g.fillRect(x - rad, y - rad * 0.56, rad * 2, rad * 1.12);
     } else {
       g.fillStyle = col;
-      g.fillRect(x - R, y - R, R * 2, R * 2);
+      g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
 
-    // Pastille numérotée (billes 1..15)
     if (b.id > 0) {
       g.fillStyle = "#fffdf8";
       g.beginPath();
-      g.arc(x, y, R * 0.48, 0, Math.PI * 2);
+      g.arc(x, y, rad * 0.48, 0, Math.PI * 2);
       g.fill();
       g.fillStyle = "#0f172a";
-      g.font = "900 9.5px sans-serif";
+      g.font = `900 ${Math.max(6, Math.round(9.5 * scale))}px sans-serif`;
       g.textAlign = "center";
       g.textBaseline = "middle";
       g.fillText(String(b.id), x, y + 0.5);
     } else {
-      // Petit point rouge d'effet sur la bille blanche
       g.fillStyle = "rgba(220, 38, 38, 0.72)";
       g.beginPath();
-      g.arc(x + spinX * R * 0.45, y - spinY * R * 0.45, 2.2, 0, Math.PI * 2);
+      g.arc(x + spinX * rad * 0.45, y - spinY * rad * 0.45, 2.2 * scale, 0, Math.PI * 2);
       g.fill();
     }
 
-    // Volume sphérique (ombrage + reflet brillant)
-    const shade = g.createRadialGradient(x - R * 0.36, y - R * 0.38, R * 0.1, x, y, R * 1.08);
+    const shade = g.createRadialGradient(x - rad * 0.36, y - rad * 0.38, rad * 0.1, x, y, rad * 1.08);
     shade.addColorStop(0, "rgba(255, 255, 255, 0.52)");
     shade.addColorStop(0.28, "rgba(255, 255, 255, 0.08)");
     shade.addColorStop(0.75, "rgba(0, 0, 0, 0.14)");
     shade.addColorStop(1, "rgba(0, 0, 0, 0.48)");
     g.fillStyle = shade;
-    g.fillRect(x - R, y - R, R * 2, R * 2);
+    g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+
+    if (darken > 0) {
+      g.fillStyle = `rgba(0, 0, 0, ${Math.min(0.85, darken)})`;
+      g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
     g.restore();
 
-    // Contour net anti-aliasing
     g.strokeStyle = "rgba(0, 0, 0, 0.35)";
     g.lineWidth = 0.9;
     g.beginPath();
-    g.arc(x, y, R - 0.3, 0, Math.PI * 2);
+    g.arc(x, y, Math.max(1, rad - 0.3), 0, Math.PI * 2);
     g.stroke();
+    g.restore();
+  }
+
+  function drawCushionPolygons(g, theme) {
+    // 6 bandes trapézoïdales alignées au pixel près sur CUSHION_SEGMENTS !
+    const rails = [
+      // Haut gauche & haut droite
+      [[PAD + 14, PAD - 14], [PAD + W / 2 - 19, PAD - 15], [PAD + W / 2 - SM, PAD], [PAD + CM, PAD]],
+      [[PAD + W / 2 + 19, PAD - 15], [PAD + W - 14, PAD - 14], [PAD + W - CM, PAD], [PAD + W / 2 + SM, PAD]],
+      // Bas gauche & bas droite
+      [[PAD + CM, PAD + H], [PAD + W / 2 - SM, PAD + H], [PAD + W / 2 - 19, PAD + H + 15], [PAD + 14, PAD + H + 14]],
+      [[PAD + W / 2 + SM, PAD + H], [PAD + W - CM, PAD + H], [PAD + W - 14, PAD + H + 14], [PAD + W / 2 + 19, PAD + H + 15]],
+      // Gauche & droite
+      [[PAD - 14, PAD + 14], [PAD, PAD + CM], [PAD, PAD + H - CM], [PAD - 14, PAD + H - 14]],
+      [[PAD + W, PAD + CM], [PAD + W + 14, PAD + 14], [PAD + W + 14, PAD + H - 14], [PAD + W, PAD + H - CM]]
+    ];
+
+    rails.forEach((pts) => {
+      g.beginPath();
+      g.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+      g.closePath();
+      g.fillStyle = theme.rail;
+      g.fill();
+      g.strokeStyle = theme.railEdge;
+      g.lineWidth = 1.4;
+      g.stroke();
+    });
   }
 
   function drawPoolFrame() {
@@ -1375,12 +1393,22 @@ export function mount(container, ctx) {
     const g = c2d;
     const st = latestState;
     const theme = FELT_THEMES[st.felt] || FELT_THEMES.green;
+    const nowPerf = performance.now();
 
-    // Avance la physique si un tir est en cours
     if (simActive && simBalls) {
       let moving = false;
       for (let s = 0; s < 4; s++) {
-        if (stepPoolSubstep(simBalls, simMeta, fx)) moving = true;
+        if (stepPoolSubstep(simBalls, simMeta, fx, (drop) => {
+          fallingVisuals.push({
+            id: drop.id,
+            startX: drop.x,
+            startY: drop.y,
+            pkX: drop.pkX,
+            pkY: drop.pkY,
+            startT: nowPerf,
+            dur: 220
+          });
+        })) moving = true;
       }
       simMeta.ticks++;
       if (!moving || simMeta.ticks > 900) {
@@ -1391,7 +1419,7 @@ export function mount(container, ctx) {
 
     const balls = simActive && simBalls ? simBalls : (st.balls || []);
 
-    // 1. Cadre bois avec coins arrondis et chanfrein
+    // 1. Cadre bois
     g.clearRect(0, 0, CW, CH);
     const woodGrad = g.createLinearGradient(0, 0, CW, CH);
     woodGrad.addColorStop(0, theme.wood1);
@@ -1402,25 +1430,45 @@ export function mount(container, ctx) {
     g.roundRect(0, 0, CW, CH, 22);
     g.fill();
 
-    // Bandes caoutchouc sombres autour du tapis
-    g.fillStyle = theme.rail;
+    // Bordure sombre sous les bandes
+    g.fillStyle = "#080c12";
     g.beginPath();
-    g.roundRect(PAD - 10, PAD - 10, W + 20, H + 20, 10);
+    g.roundRect(PAD - 15, PAD - 15, W + 30, H + 30, 14);
     g.fill();
 
-    // 2. Tapis feutre éclairé au centre
+    // 2. Tapis feutre étendu jusqu'aux entrées de poches
     const feltGrad = g.createRadialGradient(PAD + W / 2, PAD + H / 2, 40, PAD + W / 2, PAD + H / 2, W * 0.65);
     feltGrad.addColorStop(0, theme.c1);
     feltGrad.addColorStop(1, theme.c2);
     g.fillStyle = feltGrad;
-    g.fillRect(PAD, PAD, W, H);
+    g.fillRect(PAD - 12, PAD - 12, W + 24, H + 24);
 
-    // Ombre intérieure des bandes sur le tapis
-    g.strokeStyle = "rgba(0, 0, 0, 0.34)";
-    g.lineWidth = 6;
-    g.strokeRect(PAD + 3, PAD + 3, W - 6, H - 6);
+    // 3. Les 6 poches noires réalistes (dessinées AVANT les bandes biseautées)
+    POCKETS.forEach((pk) => {
+      const px = PAD + pk.x;
+      const py = PAD + pk.y;
 
-    // Ligne de casse (baulk line) + points de mouche
+      // Collerette laiton côté cadre bois
+      g.fillStyle = "#a16207";
+      g.beginPath();
+      g.arc(px, py, pk.visR + 3, 0, Math.PI * 2);
+      g.fill();
+
+      // Gouffre noir du trou (rayon exact = visR)
+      const pkGrad = g.createRadialGradient(px, py, 3, px, py, pk.visR);
+      pkGrad.addColorStop(0, "#000000");
+      pkGrad.addColorStop(0.84, "#05070c");
+      pkGrad.addColorStop(1, "#1e293b");
+      g.fillStyle = pkGrad;
+      g.beginPath();
+      g.arc(px, py, pk.visR, 0, Math.PI * 2);
+      g.fill();
+    });
+
+    // 4. Les 6 bandes biseautées (mâchoires exactes)
+    drawCushionPolygons(g, theme);
+
+    // Ligne de casse + demi-cercle D + mouches
     g.strokeStyle = "rgba(255, 255, 255, 0.22)";
     g.lineWidth = 1.6;
     g.beginPath();
@@ -1428,7 +1476,6 @@ export function mount(container, ctx) {
     g.lineTo(PAD + HEAD_LINE_X, PAD + H - 2);
     g.stroke();
 
-    // Demi-cercle D et point de mouche
     g.beginPath();
     g.arc(PAD + HEAD_LINE_X, PAD + H / 2, 68, Math.PI * 0.5, Math.PI * 1.5);
     g.stroke();
@@ -1439,41 +1486,34 @@ export function mount(container, ctx) {
     g.arc(PAD + HEAD_LINE_X, PAD + H / 2, 3.5, 0, Math.PI * 2);
     g.fill();
 
-    // Diamants de repère dorés sur les 4 cadres en bois
+    // Diamants dorés sur le cadre bois
     g.fillStyle = "#e5c28d";
-    const diamondX = [W * 0.125, W * 0.25, W * 0.375, W * 0.625, W * 0.75, W * 0.875];
-    diamondX.forEach((dx) => {
-      [PAD / 2, CH - PAD / 2].forEach((dy) => {
+    [W * 0.125, W * 0.25, W * 0.375, W * 0.625, W * 0.75, W * 0.875].forEach((dx) => {
+      [PAD / 2 - 4, CH - PAD / 2 + 4].forEach((dy) => {
         g.beginPath(); g.arc(PAD + dx, dy, 3.2, 0, Math.PI * 2); g.fill();
       });
     });
-    const diamondY = [H * 0.25, H * 0.5, H * 0.75];
-    diamondY.forEach((dy) => {
-      [PAD / 2, CW - PAD / 2].forEach((dx) => {
+    [H * 0.25, H * 0.5, H * 0.75].forEach((dy) => {
+      [PAD / 2 - 4, CW - PAD / 2 + 4].forEach((dx) => {
         g.beginPath(); g.arc(dx, PAD + dy, 3.2, 0, Math.PI * 2); g.fill();
       });
     });
 
-    // 3. Les 6 poches avec collerettes dorées
-    POCKETS.forEach((pk) => {
-      const px = PAD + pk.x;
-      const py = PAD + pk.y;
-      g.fillStyle = "#b45309";
-      g.beginPath();
-      g.arc(px, py, pk.r + 3.5, 0, Math.PI * 2);
-      g.fill();
+    // 5. Animation des billes qui tombent dans le fond noir de la poche
+    for (let i = fallingVisuals.length - 1; i >= 0; i--) {
+      const fv = fallingVisuals[i];
+      const u = (nowPerf - fv.startT) / fv.dur;
+      if (u >= 1) {
+        fallingVisuals.splice(i, 1);
+        continue;
+      }
+      const ease = u * u;
+      const fxPos = fv.startX + (fv.pkX - fv.startX) * ease;
+      const fyPos = fv.startY + (fv.pkY - fv.startY) * ease;
+      drawBall(g, { id: fv.id, x: fxPos, y: fyPos, pocketed: false }, 1 - ease * 0.42, 1 - ease * 0.85, ease * 0.75);
+    }
 
-      const pkGrad = g.createRadialGradient(px, py, 4, px, py, pk.r);
-      pkGrad.addColorStop(0, "#000000");
-      pkGrad.addColorStop(0.82, "#070a10");
-      pkGrad.addColorStop(1, "#1e293b");
-      g.fillStyle = pkGrad;
-      g.beginPath();
-      g.arc(px, py, pk.r, 0, Math.PI * 2);
-      g.fill();
-    });
-
-    // 4. Zone Bille en main (si active)
+    // 6. Zone Bille en main
     const iCanShoot = canIShoot(st);
     if (st.phase === "playing" && st.ballInHand && !simActive) {
       g.save();
@@ -1486,13 +1526,12 @@ export function mount(container, ctx) {
       g.restore();
     }
 
-    // 5. Dessin des 16 billes
+    // 7. Dessin des billes en jeu
     for (const b of balls) {
       if (b.id === 0 && isDraggingWhite && whitePreview) continue;
       drawBall(g, b);
     }
 
-    // Aperçu de la blanche en cours de placement (Bille en main)
     if (isDraggingWhite && whitePreview) {
       drawBall(g, { id: 0, x: whitePreview.x, y: whitePreview.y, pocketed: false });
       g.strokeStyle = whitePreview.valid ? "#4ade80" : "#ef4444";
@@ -1502,14 +1541,14 @@ export function mount(container, ctx) {
       g.stroke();
     }
 
-    // 6. Ligne de visée & Queue de billard (pour le joueur actif OU en synchro live chez les autres !)
+    // 8. Ligne de visée & Queue de billard
     const cue = balls.find((b) => b.id === 0);
     if (st.phase === "playing" && !simActive && !st.activeShot && !st.ballInHand && cue && !cue.pocketed) {
-      const dispAngle = iCanShoot ? aimAngle : (st.liveAim?.angle ?? 0);
+      const axisLocked = iCanShoot && (isDraggingShot || isPowerSliderDragging);
+      const dispAngle = iCanShoot ? (isDraggingShot ? lockedAimAngle : aimAngle) : (st.liveAim?.angle ?? 0);
       const dispPower = iCanShoot ? aimPower : (st.liveAim?.power ?? 0);
       const shooter = getActiveShooter(st);
 
-      // Ligne de visée + bille fantôme
       const ray = computeAimRay(balls, cue.x, cue.y, dispAngle);
       const reqGrp = requiredGroupForTeam(st, st.turnTeam);
       const hitWrongBall = Boolean(
@@ -1522,25 +1561,25 @@ export function mount(container, ctx) {
       );
 
       g.save();
-      g.strokeStyle = hitWrongBall ? "rgba(239, 68, 68, 0.82)" : "rgba(255, 255, 255, 0.78)";
-      g.lineWidth = 2;
-      g.setLineDash([6, 6]);
+      g.strokeStyle = hitWrongBall
+        ? "rgba(239, 68, 68, 0.85)"
+        : (axisLocked ? "rgba(254, 240, 138, 0.92)" : "rgba(255, 255, 255, 0.76)");
+      g.lineWidth = axisLocked ? 2.4 : 1.9;
+      g.setLineDash(axisLocked ? [] : [6, 6]);
       g.beginPath();
       g.moveTo(PAD + cue.x, PAD + cue.y);
       g.lineTo(PAD + ray.gx, PAD + ray.gy);
       g.stroke();
 
-      // Cercle bille fantôme au point d'impact
       g.setLineDash([]);
-      g.strokeStyle = hitWrongBall ? "#ef4444" : "#fef08a";
-      g.lineWidth = 2;
+      g.strokeStyle = hitWrongBall ? "#ef4444" : (axisLocked ? "#facc15" : "#fef08a");
+      g.lineWidth = axisLocked ? 2.4 : 1.9;
       g.beginPath();
       g.arc(PAD + ray.gx, PAD + ray.gy, R, 0, Math.PI * 2);
       g.stroke();
 
-      // Flèche directionnelle de la bille visée !
       if (ray.hitBall && ray.targetDir) {
-        const lineLen = hitWrongBall ? 45 : 105;
+        const lineLen = hitWrongBall ? 45 : 112;
         g.strokeStyle = hitWrongBall ? "rgba(239, 68, 68, 0.85)" : "#4ade80";
         g.lineWidth = 2.6;
         g.beginPath();
@@ -1548,7 +1587,6 @@ export function mount(container, ctx) {
         g.lineTo(PAD + ray.hitBall.x + ray.targetDir.x * lineLen, PAD + ray.hitBall.y + ray.targetDir.y * lineLen);
         g.stroke();
 
-        // Petit trait de déviation de la blanche
         if (ray.cueDeflectDir) {
           const dLen = 42 * ray.cueDeflectDir.strength;
           g.strokeStyle = "rgba(255, 255, 255, 0.45)";
@@ -1561,14 +1599,13 @@ export function mount(container, ctx) {
       }
       g.restore();
 
-      // Dessin de la queue de billard (recule selon la puissance chargée !)
-      const pullback = 16 + dispPower * 92;
+      // Queue de billard
+      const pullback = 16 + dispPower * 96;
       const cueLen = 285;
       g.save();
       g.translate(PAD + cue.x, PAD + cue.y);
       g.rotate(dispAngle + Math.PI);
 
-      // Ombre de la queue
       g.strokeStyle = "rgba(0, 0, 0, 0.4)";
       g.lineWidth = 9;
       g.lineCap = "round";
@@ -1577,13 +1614,12 @@ export function mount(container, ctx) {
       g.lineTo(pullback + cueLen, 6);
       g.stroke();
 
-      // Corps bois & manche coloré de la queue
       const qGrad = g.createLinearGradient(pullback, 0, pullback + cueLen, 0);
-      qGrad.addColorStop(0, "#00d4ff");     // procédé bleu craie
-      qGrad.addColorStop(0.025, "#f8fafc"); // virole blanche
-      qGrad.addColorStop(0.055, "#f3d5a5"); // flèche érable
+      qGrad.addColorStop(0, "#00d4ff");
+      qGrad.addColorStop(0.025, "#f8fafc");
+      qGrad.addColorStop(0.055, "#f3d5a5");
       qGrad.addColorStop(0.55, "#d49b62");
-      qGrad.addColorStop(0.56, shooter?.color || "#fb5607"); // grip couleur joueur
+      qGrad.addColorStop(0.56, shooter?.color || "#fb5607");
       qGrad.addColorStop(0.95, "#2b1608");
       qGrad.addColorStop(1, "#0f172a");
 
@@ -1600,7 +1636,7 @@ export function mount(container, ctx) {
       g.stroke();
       g.restore();
 
-      // Jauge de puissance arc près de la blanche pendant un tir direct
+      // Arc de puissance autour de la blanche pendant la charge
       if (dispPower > 0.02) {
         const pCol = dispPower < 0.45 ? "#22c55e" : (dispPower < 0.78 ? "#eab308" : "#ef4444");
         g.save();
@@ -1623,7 +1659,7 @@ export function mount(container, ctx) {
     rafId = requestAnimationFrame(loop);
   }
 
-  // --- INTERACTIONS CANVAS & JAUGE VERTICALE ---
+  // --- INTERACTIONS CANVAS : VERROUILLAGE IMMÉDIAT DE L'AXE AU CLIC ---
   function getTableCoords(e) {
     if (!canvasEl) return { x: 0, y: 0 };
     const rect = canvasEl.getBoundingClientRect();
@@ -1638,9 +1674,10 @@ export function mount(container, ctx) {
     const now = performance.now();
     if (!force && now - lastAimPushMs < 95) return;
     lastAimPushMs = now;
+    const ang = isDraggingShot ? lockedAimAngle : aimAngle;
     ctx.updateData("", {
       liveAim: {
-        angle: Math.round(aimAngle * 1000) / 1000,
+        angle: Math.round(ang * 1000) / 1000,
         power: Math.round(aimPower * 100) / 100,
         spinX: Math.round(spinX * 100) / 100,
         spinY: Math.round(spinY * 100) / 100,
@@ -1653,20 +1690,53 @@ export function mount(container, ctx) {
     const mask = root.querySelector("#bl-pwr-mask");
     const cueEl = root.querySelector("#bl-pwr-cue");
     const pctEl = root.querySelector("#bl-pwr-pct");
+    const lockTag = root.querySelector("#bl-lock-tag");
     const pct = Math.round(aimPower * 100);
     if (mask) mask.style.top = `${pct}%`;
     if (cueEl) cueEl.style.top = `${pct * 0.72}%`;
     if (pctEl) pctEl.textContent = `${pct}%`;
+    if (lockTag) lockTag.style.display = (isDraggingShot || isPowerSliderDragging) ? "inline-flex" : "none";
   }
+
+  function cancelArmedShot() {
+    if (!isDraggingShot && !isPowerSliderDragging) return;
+    isDraggingShot = false;
+    isPowerSliderDragging = false;
+    dragAnchor = null;
+    aimPower = 0;
+    syncPowerSliderUI();
+    pushLiveAim(true);
+  }
+
+  const onKeyDown = (e) => {
+    if (e.key === "Escape") cancelArmedShot();
+  };
+  window.addEventListener("keydown", onKeyDown);
 
   function wireCanvasEvents() {
     canvasEl = root.querySelector("#bl-canvas");
     if (!canvasEl) return;
     c2d = canvasEl.getContext("2d");
 
+    canvasEl.addEventListener("contextmenu", (e) => {
+      if (isDraggingShot) {
+        e.preventDefault();
+        cancelArmedShot();
+      }
+    });
+
     canvasEl.addEventListener("pointerdown", (e) => {
       const st = latestState;
       if (!canIShoot(st)) return;
+
+      // Clic droit pendant qu'on charge -> annule proprement le tir !
+      if (e.button === 2) {
+        e.preventDefault();
+        cancelArmedShot();
+        return;
+      }
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+
       e.preventDefault();
       try { canvasEl.setPointerCapture(e.pointerId); } catch {}
       const pt = getTableCoords(e);
@@ -1674,7 +1744,6 @@ export function mount(container, ctx) {
       const cue = balls.find((b) => b.id === 0);
       if (!cue) return;
 
-      // Mode Bille en main -> glisser pour poser la blanche !
       if (st.ballInHand) {
         isDraggingWhite = true;
         const valid = isSpotClear(balls, pt.x, pt.y, 0, Boolean(st.breakRestricted));
@@ -1682,13 +1751,24 @@ export function mount(container, ctx) {
         return;
       }
 
-      // Clic sur le tapis -> oriente la visée + arme le tir si on tire en arrière
-      aimAngle = Math.atan2(pt.y - cue.y, pt.x - cue.x);
-      isDraggingShot = true;
-      dragAnchor = { x: pt.x, y: pt.y };
-      aimPower = 0;
-      syncPowerSliderUI();
-      pushLiveAim(true);
+      if (e.pointerType === "mouse") {
+        // VERROUILLAGE INSTANTANÉ : garde l'angle exact déjà visé au survol, ZÉRO décalage !
+        if (!hasMouseAimed) {
+          aimAngle = Math.atan2(pt.y - cue.y, pt.x - cue.x);
+          hasMouseAimed = true;
+        }
+        lockedAimAngle = aimAngle;
+        isDraggingShot = true;
+        dragAnchor = { x: pt.x, y: pt.y };
+        aimPower = 0;
+        syncPowerSliderUI();
+        pushLiveAim(true);
+      } else {
+        // Sur tactile : glisser sur le tapis règle l'angle proprement (et la jauge FORCE tire)
+        isTouchAiming = true;
+        aimAngle = Math.atan2(pt.y - cue.y, pt.x - cue.x);
+        pushLiveAim(true);
+      }
     });
 
     canvasEl.addEventListener("pointermove", (e) => {
@@ -1708,25 +1788,26 @@ export function mount(container, ctx) {
       }
 
       if (isDraggingShot && dragAnchor) {
-        // Projection du glissement vers l'arrière le long de l'axe de visée -> charge la puissance !
+        // Axe 100 % VERROUILLÉ : le mouvement ne change JAMAIS l'angle, uniquement le recul de la queue !
         const dx = pt.x - dragAnchor.x;
         const dy = pt.y - dragAnchor.y;
-        const pullBack = -(dx * Math.cos(aimAngle) + dy * Math.sin(aimAngle));
-        if (pullBack > 14) {
-          aimPower = Math.min(1, (pullBack - 14) / 145);
-        } else {
-          // Permet d'ajuster finement l'angle tant qu'on n'a pas tiré en arrière
-          aimPower = 0;
-          aimAngle = Math.atan2(pt.y - cue.y, pt.x - cue.x);
-        }
+        const pullBack = -(dx * Math.cos(lockedAimAngle) + dy * Math.sin(lockedAimAngle));
+        aimPower = Math.max(0, Math.min(1, pullBack / 165));
         syncPowerSliderUI();
         pushLiveAim(false);
         return;
       }
 
-      // Survol libre à la souris -> oriente la queue en douceur
+      if (isTouchAiming) {
+        aimAngle = Math.atan2(pt.y - cue.y, pt.x - cue.x);
+        pushLiveAim(false);
+        return;
+      }
+
+      // Survol souris libre -> oriente la queue en continu
       if (e.pointerType === "mouse" && !isPowerSliderDragging && !st.ballInHand) {
         aimAngle = Math.atan2(pt.y - cue.y, pt.x - cue.x);
+        hasMouseAimed = true;
         pushLiveAim(false);
       }
     });
@@ -1749,12 +1830,19 @@ export function mount(container, ctx) {
         return;
       }
 
+      if (isTouchAiming) {
+        isTouchAiming = false;
+        pushLiveAim(true);
+        return;
+      }
+
       if (isDraggingShot) {
         const pwr = aimPower;
+        const ang = lockedAimAngle;
         isDraggingShot = false;
         dragAnchor = null;
-        if (pwr >= 0.06) {
-          fireShot(aimAngle, pwr, spinX, spinY, false);
+        if (pwr >= 0.04) {
+          fireShot(ang, pwr, spinX, spinY, false);
         } else {
           aimPower = 0;
           syncPowerSliderUI();
@@ -1766,13 +1854,12 @@ export function mount(container, ctx) {
     canvasEl.addEventListener("pointerup", finishPointer);
     canvasEl.addEventListener("pointercancel", finishPointer);
 
-    // Jauge de queue verticale à droite (tir de précision façon Miniclip !)
+    // Jauge verticale FORCE à droite
     const pwrTrack = root.querySelector("#bl-power-track");
     if (pwrTrack) {
       const updateFromSlider = (e) => {
         const r = pwrTrack.getBoundingClientRect();
-        const ratio = Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height)));
-        aimPower = ratio;
+        aimPower = Math.max(0, Math.min(1, (e.clientY - r.top) / Math.max(1, r.height)));
         syncPowerSliderUI();
         pushLiveAim(false);
       };
@@ -1781,6 +1868,7 @@ export function mount(container, ctx) {
         e.preventDefault();
         try { pwrTrack.setPointerCapture(e.pointerId); } catch {}
         isPowerSliderDragging = true;
+        lockedAimAngle = aimAngle;
         updateFromSlider(e);
       });
       pwrTrack.addEventListener("pointermove", (e) => {
@@ -1792,14 +1880,14 @@ export function mount(container, ctx) {
         isPowerSliderDragging = false;
         try { pwrTrack.releasePointerCapture(e.pointerId); } catch {}
         const pwr = aimPower;
-        if (pwr >= 0.06) fireShot(aimAngle, pwr, spinX, spinY, false);
+        if (pwr >= 0.04) fireShot(lockedAimAngle, pwr, spinX, spinY, false);
         else { aimPower = 0; syncPowerSliderUI(); }
       };
       pwrTrack.addEventListener("pointerup", releaseSlider);
       pwrTrack.addEventListener("pointercancel", releaseSlider);
     }
 
-    // Widget d'effet (Spin) sur la bille blanche
+    // Widget d'effet (Spin)
     const spinPad = root.querySelector("#bl-spin-pad");
     const spinDot = root.querySelector("#bl-spin-dot");
     if (spinPad && spinDot) {
@@ -1845,7 +1933,6 @@ export function mount(container, ctx) {
     const st = latestState;
     const isHost = ctx.isHost();
 
-    // PHASE 1 : LOBBY ÉQUIPES (MAX 2 PAR ÉQUIPE = 4 JOUEURS)
     if (!st || !st.phase || st.phase === "setup") {
       renderedPhase = "setup";
       cancelAnimationFrame(rafId);
@@ -1853,6 +1940,7 @@ export function mount(container, ctx) {
       clearTimeout(botTimer);
       clearTimeout(staleShotTimer);
       simActive = false;
+      fallingVisuals = [];
 
       const teams = st?.teams || {
         A: { name: "Équipe 1", color: "#fb5607", isBot: false, members: [] },
@@ -1907,7 +1995,7 @@ export function mount(container, ctx) {
           <div class="bl-topbar">
             <div>
               <strong style="color:#22c55e;font-size:1.15rem;">🎱 BILLARD 8-BALL — 1v1 À 2v2</strong>
-              <div style="font-size:0.78rem;color:#94a3b8;">Jusqu'à 4 joueurs (2 par équipe max) • Visée précise, effets & physique Flash classique !</div>
+              <div style="font-size:0.78rem;color:#94a3b8;">Jusqu'à 4 joueurs (2 par équipe max) • Axe verrouillé au clic & poches réalistes !</div>
             </div>
             <div class="bl-row">
               <button type="button" id="bl-fs-btn" class="btn-ghost btn-mini">⛶ Plein écran</button>
@@ -1965,11 +2053,9 @@ export function mount(container, ctx) {
       return;
     }
 
-    // PHASE 2 & 3 : TABLE EN DIRECT (ON NE DÉTRUIT PAS LE CANVAS PENDANT UN TIR !)
     const isEnded = st.phase === "ended";
     if (isEnded) publishWinScore(st);
 
-    // Construit le squelette de jeu une seule fois lors du passage en playing/ended
     if (renderedPhase !== "table") {
       renderedPhase = "table";
       root.innerHTML = `
@@ -1978,6 +2064,7 @@ export function mount(container, ctx) {
             <div class="bl-row">
               <strong style="color:#22c55e;font-size:1.05rem;">🎱 Billard 8-Ball</strong>
               <span id="bl-spec-badge" class="role-badge" style="color:#7dd3fc;display:none;">👀 SPECTATEUR</span>
+              <span id="bl-lock-tag" class="role-badge" style="color:#fef08a;border-color:#facc15;background:rgba(250,204,21,0.18);display:none;">🔒 AXE VERROUILLÉ</span>
             </div>
             <div class="bl-row">
               <button type="button" id="bl-fs-btn" class="btn-ghost btn-mini">⛶ Plein écran</button>
@@ -2027,7 +2114,6 @@ export function mount(container, ctx) {
       startRenderLoop();
     }
 
-    // Met à jour uniquement le HUD, les billes restantes et les bandeaux (zéro clignotement du canvas !)
     const specEl = root.querySelector("#bl-spec-badge");
     if (specEl) specEl.style.display = findMyTeam(st) ? "none" : "";
 
@@ -2093,7 +2179,7 @@ export function mount(container, ctx) {
             : (iCanShoot
                 ? (st.ballInHand
                     ? "✋ BILLE EN MAIN : glisse la blanche où tu veux sur le tapis !"
-                    : "🎯 C'EST À TOI : vise sur le tapis et tire en arrière (ou via la jauge Force à droite) !")
+                    : "🎯 Vise au survol, clique pour verrouiller l'axe et tire droit en arrière (clic droit / Échap = annuler)")
                 : `⏳ Tour de ${shooter?.name || "..."}`));
       statusBar.innerHTML = `
         <span>${ctx.esc(st.lastLog || "")}</span>
@@ -2128,12 +2214,10 @@ export function mount(container, ctx) {
       }
     }
 
-    // Déclenche la simulation physique dès qu'un tir arrive de Firebase
     clearTimeout(staleShotTimer);
     if (st.activeShot && st.activeShot.id && st.activeShot.id !== lastSeenShotId) {
       startLocalSimulation(st.activeShot);
     }
-    // Sécurité anti-blocage hôte si le tireur coupe son onglet en plein tir
     if (isHost && st.activeShot && !simActive) {
       staleShotTimer = setTimeout(() => {
         if (latestState?.activeShot?.id === st.activeShot.id && !simActive) {
@@ -2165,6 +2249,7 @@ export function mount(container, ctx) {
       publishedMatchId = null;
       lastSeenShotId = null;
       simActive = false;
+      fallingVisuals = [];
     }
     renderUI();
   });
@@ -2173,6 +2258,7 @@ export function mount(container, ctx) {
     cancelAnimationFrame(rafId);
     clearTimeout(botTimer);
     clearTimeout(staleShotTimer);
+    window.removeEventListener("keydown", onKeyDown);
     document.removeEventListener("fullscreenchange", onFsChange);
     if (document.fullscreenElement === shellEl) { try { document.exitFullscreen(); } catch {} }
     if (typeof unsubPlayers === "function") unsubPlayers();
