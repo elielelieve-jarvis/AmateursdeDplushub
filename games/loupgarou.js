@@ -1,5 +1,5 @@
 // =========================================================
-// LOUP-GAROU 3D — version 0.13 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
+// LOUP-GAROU 3D — version 0.14 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
 // Monde ouvert à la première personne, vocal de proximité, cycle jour/nuit, vote.
 // Règles de référence : document « Loup-garou — règles de référence ».
 // =========================================================
@@ -75,7 +75,10 @@ function creerBatiments(THREE, KITD, BAT, EMPRISES, MBD, envMats) {
     const t = new THREE.Texture(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
     if (!k.endsWith("N")) t.colorSpace = THREE.SRGBColorSpace;
     const im = new Image(); im.onload = () => {
-      if (grey) { const cv = document.createElement("canvas"); cv.width = im.width; cv.height = im.height; const x = cv.getContext("2d"); x.filter = "grayscale(1) contrast(1.15)"; x.drawImage(im, 0, 0); t.image = cv; }
+      if (grey) { const cv = document.createElement("canvas"); cv.width = im.width; cv.height = im.height; const x = cv.getContext("2d"); x.drawImage(im, 0, 0); // gris calculé pixel par pixel : Safari ignore les filtres de canvas
+        const D = x.getImageData(0, 0, cv.width, cv.height), a = D.data;
+        for (let i = 0; i < a.length; i += 4) a[i] = a[i + 1] = a[i + 2] = (0.2126 * a[i] + 0.7152 * a[i + 1] + 0.0722 * a[i + 2] - 127.5) * 1.15 + 127.5;
+        x.putImageData(D, 0, 0); t.image = cv; }
       else t.image = im;
       t.needsUpdate = true;
     };
@@ -2851,6 +2854,9 @@ export function mount(container, ctx) {
       }
       const tex = new THREE.CanvasTexture(cv);
       const wm = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide, color: 0xffffff }); wm.userData.base = new THREE.Color(0xffffff); envMats.push(wm);
+      { const c2 = document.createElement("canvas"); c2.width = cv.width; c2.height = cv.height; const D = g.getImageData(0, 0, cv.width, cv.height), a = D.data; // version grise pour les loups
+        for (let i = 0; i < a.length; i += 4) a[i] = a[i + 1] = a[i + 2] = 0.2126 * a[i] + 0.7152 * a[i + 1] + 0.0722 * a[i + 2];
+        c2.getContext("2d").putImageData(D, 0, 0); wm.userData.mapC = tex; wm.userData.mapG = new THREE.CanvasTexture(c2); }
       return wm;
     };
     const tuftGeo = (H) => { const pl = (a) => new THREE.PlaneGeometry(1.1, H).translate(0, H / 2, 0).rotateY(a); return mergeGeosUV([pl(0), pl(Math.PI / 3), pl((2 * Math.PI) / 3)]); };
@@ -2996,7 +3002,7 @@ export function mount(container, ctx) {
   }
 
   // ---------------- ÉTAT LOCAL ----------------
-  const P = { x: 0, y: 0, z: 6, vy: 0, yaw: 0, pitch: 0, ground: true, apex: 0, hv: new THREE.Vector2(), take: 0, st: 1, wind: 0, hp: 100, crouch: false, climb: false, kb: 0, kbv: new THREE.Vector2(), frozenUntil: 0 };
+  const P = { x: 0, y: 0, z: 6, vy: 0, yaw: 0, pitch: 0, ground: true, apex: 0, hv: new THREE.Vector2(), take: 0, st: 1, wind: 0, hp: 100, crouch: false, climb: false, ech: null, echNon: 0, echGarde: false, echEsp: false, echBouge: false, kb: 0, kbv: new THREE.Vector2(), frozenUntil: 0 };
   let st = null;           // état partagé (phase, rôles…)
   let posData = {};        // positions des autres
   let deadData = {};       // morts
@@ -3154,24 +3160,37 @@ export function mount(container, ctx) {
     const g0 = groundAt(P.x, P.z, P.y);
     const swim = !tf0 && W.inWater(P.x, P.z) && WATER - terrainH(P.x, P.z) > 0.9 && P.y <= WATER - 1.1 && g0 < WATER - 0.9;
 
-    P.climb = false;
-    if (!frozen && !fxL.obese) for (const L of ladders) { // énorme : plus d'échelle
+    // échelles : avancer en regardant en haut (ou à l'horizontale) monte, en regardant vers le bas descend ;
+    // sans rien toucher on reste accroché ; reculer ou aller sur le côté décroche, Espace saute en arrière
+    P.climb = false; P.echBouge = false; let ech = null;
+    const bute = ml > 0 && Math.hypot(P.x - (P.px ?? 1e9), P.z - (P.pz ?? 1e9)) < 0.01; P.px = P.x; P.pz = P.z; // un rebord ou un garde-corps nous arrête
+    if (P.ground && !fxL.obese && !frozen && fwd > 0 && P.pitch < -0.6) for (const L of ladders) { // du palier : avancer vers l'échelle en regardant en bas pour s'y engager
+      if (Math.abs(P.y - L.y1) > 0.35) continue;
+      const dx = L.x + L.nx * 0.5 - P.x, dz = L.z + L.nz * 0.5 - P.z, d = Math.hypot(dx, dz);
+      if (d > (bute ? 2.3 : 1.15) || (d > 0.35 && (dx * mx + dz * mz) / d < 0.6)) continue;
+      P.x += dx; P.z += dz; P.y = L.y1 - 0.6; P.vy = 0; P.ground = false; P.ech = L; P.echGarde = true; P.echEsp = !!keys.Space; P.echNon = 0; break;
+    }
+    if (!fxL.obese && t >= P.echNon) for (const L of ladders) { // énorme : plus d'échelle
       const rx = P.x - L.x, rz = P.z - L.z, a = rx * L.nx + rz * L.nz, b = Math.abs(rx * -L.nz + rz * L.nx);
       if (!(a > -0.15 && a < 1.1 && b < 0.6 && P.y >= L.y0 - 0.3 && P.y < L.y1 + 0.05)) continue;
-      const toward = mx * -L.nx + mz * -L.nz;
-      if (ml && toward > 0.3 && P.y < L.y1 + 0.1) { // on monte (aussi depuis le haut de l'échelle)
-        P.climb = true; P.y += SPEED.ladder * speedMul() * dt; P.vy = 0; P.ground = false; P.apex = P.y; P.hv.set(0, 0);
-        if (P.y >= L.y1 - 0.05) { P.x = L.lx ?? L.x - L.nx * L.inset; P.z = L.lz ?? L.z - L.nz * L.inset; P.y = L.y1 + 0.02; P.ground = true; }
-        break;
+      const vers = mx * -L.nx + mz * -L.nz, avance = fwd > 0 && !frozen, bas = avance && P.pitch < -0.4, haut = avance && !bas && vers > 0.3, tenu = P.ech === L;
+      const attrape = !P.ground && P.vy <= 0 && P.y > L.y0 + 1.2 && (bas || P.y > L.y1 - 1); // en l'air : on se rattrape en regardant en bas, ou en quittant le palier du haut
+      if (!tenu && (frozen || !(haut || attrape))) continue;
+      if (!tenu) { P.echGarde = !haut; P.echEsp = !!keys.Space; }
+      if (!ml) P.echGarde = false; if (!keys.Space) P.echEsp = false;
+      if (tenu && !frozen) {
+        if (keys.Space && !P.echEsp) { P.echNon = t + 0.4; P.ground = false; P.vy = 4; P.take = 4; P.apex = P.y; P.hv.set(L.nx * 4, L.nz * 4); break; }
+        if (ml && !haut && !bas && !P.echGarde) { P.echNon = t + 0.4; P.ground = false; P.vy = 0; P.take = 3.5; P.apex = P.y; break; }
       }
-      if (!P.ground && P.vy <= 0 && P.y > L.y0 + 1.2) { // accroché à l'échelle : C ou reculer pour descendre
-        P.climb = true; P.vy = 0; P.apex = P.y; P.hv.set(0, 0);
-        if (keys.KeyC || toward < -0.3) P.y -= SPEED.ladder * speedMul() * dt;
-        const gl = groundAt(P.x, P.z, P.y);
-        if (P.y <= gl + 0.02) { P.y = gl; P.ground = true; P.climb = false; }
-        break;
-      }
+      ech = L; P.climb = true; P.vy = 0; P.ground = false; P.apex = P.y; P.hv.set(0, 0);
+      if (haut) {
+        P.y += SPEED.ladder * speedMul() * dt; P.echBouge = true;
+        if (P.y >= L.y1 - 0.05) { P.x = L.lx ?? L.x - L.nx * L.inset; P.z = L.lz ?? L.z - L.nz * L.inset; P.y = L.y1 + 0.02; P.ground = true; ech = null; }
+      } else if (bas) { P.y -= SPEED.ladder * speedMul() * dt; P.echBouge = true; }
+      if (!haut) { const gl = groundAt(P.x, P.z, P.y); if (P.y <= gl + 0.02) { P.y = gl; P.ground = true; P.climb = false; ech = null; } }
+      break;
     }
+    P.ech = ech;
     const moving = ml > 0, wantSprint = (keys.ShiftLeft || keys.ShiftRight) && moving && !P.crouch && !swim && !fxL.obese;
     let speed;
     if (swim) speed = SPEED.swim;
@@ -3662,7 +3681,7 @@ export function mount(container, ctx) {
   function myFootsteps(dt) {
     if (amGhost() || testFly) return;
     const sp = P.hv.length();
-    if (P.climb) { myStepAcc += SPEED.ladder * dt; if (myStepAcc > 0.7) { myStepAcc = 0; stepSound(0, 0, 0, "wood", 0.12, true); } return; }
+    if (P.climb) { if (P.echBouge) myStepAcc += SPEED.ladder * dt; if (myStepAcc > 0.7) { myStepAcc = 0; stepSound(0, 0, 0, "wood", 0.12, true); } return; }
     if (!P.ground || sp < 0.5 || P.crouch) { myStepAcc = Math.min(myStepAcc, 1); return; } // accroupi : on ne s'entend pas marcher
     const wolf = amWolfForm(), stride = P.crouch ? 0.95 : wolf ? 2.4 : sp > SPEED.walk + 0.5 ? 2.1 : 1.6;
     myStepAcc += sp * dt;
@@ -4182,7 +4201,7 @@ export function mount(container, ctx) {
     if (!inGame() || isDead(me)) return;
     const t = tnow();
     if (p === "vitesse") { if (fail) { fxL.obese = true; toast("Tu deviens <b>énorme</b> jusqu'au matin : lent, plus résistant, plus d'échelle.", 5000); } else { fxL.speed = t + 20; toast("Tu te sens rapide (20 s).", 2500); } }
-    else if (p === "soins") { if (fail) { fxL.pet = t + 15; toast("Ton ventre gargouille… Tu pètes pendant 15 s !", 3500); } else { P.hp = Math.min(100, P.hp + 50); toast("+50 PV.", 2000); } }
+    else if (p === "soins") { P.hp = Math.min(100, P.hp + 50); if (fail) { fxL.pet = t + 15; toast("+50 PV, mais ton ventre gargouille… Tu pètes pendant 15 s !", 3500); } else toast("+50 PV.", 2000); }
     else if (p === "invis") { if (fail) { fxL.giant = t + 30; toast("Tu deviens <b>géant</b> pendant 30 s !", 3500); } else { fxL.invis = t + 15; toast("Tu es invisible (15 s). Ta voix s'entend toujours.", 3500); } }
     else if (p === "tp") {
       const [x, z] = safeSpot();
@@ -4430,6 +4449,7 @@ export function mount(container, ctx) {
     if (!inGame() || amGhost() || amWolfForm() || !loot) { const d = nearestDoor(); return d !== null ? { t: "door", i: d } : null; }
     if (inv.res > 0 && nearFountain()) return { t: "depot" };
     if (procheCloche()) return { t: "cloche" };
+    if (procheOrgue()) return { t: "orgue" };
     const m = nearestItem(2.2);
     if (m) return { t: "pick", id: m.id, o: m.o };
     const d = nearestDoor(); if (d !== null) return { t: "door", i: d };
@@ -4488,6 +4508,7 @@ export function mount(container, ctx) {
     if (a.t === "door") return toggleDoor();
     if (a.t === "depot") return deposit();
     if (a.t === "cloche") return sonner();
+    if (a.t === "orgue") return orgueAssis();
     if (a.t === "pick") return pickUp(a.id, a.o);
   }
   function eKeyUp() {}
@@ -4524,12 +4545,15 @@ export function mount(container, ctx) {
     if (!t && a && !hold) {
       if (a.t === "door") t = `<b>${touche("interagir")}</b> ${doors[a.i].open ? "Fermer" : "Ouvrir"}`;
       else if (a.t === "depot") t = `<b>${touche("interagir")}</b> Déposer ${inv.res} ressource${inv.res > 1 ? "s" : ""} (+${Math.min(inv.res * XP_RES, XP_MAX - myXp)} XP)`;
+      else if (a.t === "orgue") t = `<b>${touche("interagir")}</b> S'installer à l'orgue`;
       else if (a.t === "cloche") t = clocheLibre() ? `<b>${touche("interagir")}</b> Sonner la cloche` : "<small>La cloche a déjà sonné, elle se tait jusqu'au matin</small>";
       else if (a.t === "pick") {
         const k = a.o.k, lk = k === "quest" && ocS[a.o.oid];
         t = k === "quest" ? `<b>${touche("interagir")}</b> ${inv.obj ? `Échanger ${QDEF[inv.obj].name} contre` : "Ramasser"} : ${QDEF[a.o.q].name}${lk && lk.lock === me && now() < lk.until ? ` (dans ${Math.ceil((lk.until - now()) / 1000)} s)` : ""}` : `<b>${touche("interagir")}</b> Ramasser ${{ res: "la ressource", pot: "la potion", trap: "le piège", fum: "le fumigène" }[k]}`;
       }
     }
+    if (!t && P.climb && !hold) t = `<small>Avancer en regardant en haut ou en bas · Reculer pour lâcher · ${touche("sauter")} pour sauter</small>`;
+    if (orgueOn) t = orgueAide();
     if (hold) t = `<small>${hold.label}</small><div class="lg-hold"><u style="width:${Math.min(100, hold.k * 100)}%"></u></div>`;
     el.innerHTML = t; el.style.display = t ? "block" : "none";
   }
@@ -4600,8 +4624,10 @@ export function mount(container, ctx) {
       else if (f.t === "spl") splashFx(f);
       else if (f.t === "depot") depotSplash(f);
       else if (f.t === "fum") poseFumee(f);
-      else if (f.t === "cloche") snd.cloche();
+      else if (f.t === "cloche") for (let i = 0; i < 3; i++) setTimeout(() => snd.cloche(), i * 2600); // trois coups
       else if (f.t === "emote") recoitEmote(f);
+      else if (f.t === "org") recoitNotes(f);
+      else if (f.t === "orgM") lanceMorceau(f);
       else if (f.t === "emoteStop") stopEmote(f.by);
       else if (f.t === "drag" && f.to === me && inGame() && !isDead(me)) { teleport(f.x + 1.5, f.z + 1.5); toast("Une potion t'a emporté avec quelqu'un !", 3000); }
     }
@@ -4749,11 +4775,11 @@ export function mount(container, ctx) {
     if (!actx || !master || actx.state !== "running" || !EMOTES.includes(f.k)) return;
     const l = sndGet(f.k); if (!l) return;
     const src = actx.createBufferSource(), lp = actx.createBiquadFilter(), g = actx.createGain(), ps = workletOk ? new AudioWorkletNode(actx, "lg-pitch") : null; let pn = null;
-    src.buffer = l[0]; lp.type = "lowpass"; lp.frequency.value = 20000; g.gain.value = f.by === me ? 0.7 : 0;
+    src.buffer = l[0]; lp.type = "lowpass"; lp.frequency.value = 20000; g.gain.value = f.by === me ? 0.25 : 0; // même réglage de volume que la voix des joueurs
     if (ps) { src.connect(ps); ps.connect(lp); } else src.connect(lp);
     lp.connect(g);
-    if (f.by === me) g.connect(fxBus);
-    else { pn = actx.createPanner(); pn.panningModel = "equalpower"; pn.distanceModel = "linear"; pn.rolloffFactor = 0; g.connect(pn); pn.connect(fxBus); }
+    if (f.by === me) g.connect(voiceBus);
+    else { pn = actx.createPanner(); pn.panningModel = "equalpower"; pn.distanceModel = "linear"; pn.rolloffFactor = 0; g.connect(pn); pn.connect(voiceBus); }
     emotes.set(f.by, { src, ps, lp, g, pn }); src.onended = () => stopEmote(f.by); src.start();
     if (f.by === me && micOut) micOut.gain.value = 0;
   }
@@ -4772,11 +4798,118 @@ export function mount(container, ctx) {
         if (v > 0 && wallBetween(P.x, P.z, c.x, c.z)) { v *= 0.5; lp = 800; }
         if (v > 0 && inMineAt(P.x, P.z, P.y) !== inMineAt(c.x, c.z, c.y)) { v *= 0.12; lp = 400; }
       }
-      e.g.gain.setTargetAtTime(v * 1.6, actx.currentTime, 0.05); e.lp.frequency.setTargetAtTime(lp, actx.currentTime, 0.05);
+      e.g.gain.setTargetAtTime(v * 0.55, actx.currentTime, 0.05); e.lp.frequency.setTargetAtTime(lp, actx.currentTime, 0.05);
       if (e.pn.positionX) { e.pn.positionX.value = c.x; e.pn.positionY.value = c.y + 1.6; e.pn.positionZ.value = c.z; } else e.pn.setPosition(c.x, c.y + 1.6, c.z);
       const p = peers.get(id), t = performance.now(); if (p && v > 0.02) { p.spkUntil = t + 250; p.vuUntil = t + 120; p.vu = 0.08; }
     }
   }
+
+  // ================= ORGUE DE L'ÉGLISE (tribune) : jouable au clavier, ou morceaux tout prêts =================
+  const ORGUE = (() => { const B = BATS.find((q) => q.p.modele === "eg"), W2 = (lx, lz) => [B.x + lx * B.c + lz * B.s, B.z - lx * B.s + lz * B.c], [x, z] = W2(-15.8, 3.1), [sx, sz] = W2(-17.2, 3.1); return { x, z, sol: B.base + 3.42, sx, sz, sy: B.base + 6.5 }; })();
+  const procheOrgue = () => Math.hypot(P.x - ORGUE.x, P.z - ORGUE.z) < 1.9 && Math.abs(P.y - ORGUE.sol) < 1;
+  // touches repérées par leur place : rangée du milieu = touches blanches, rangée du haut = touches noires
+  const TOUCHES_ORG = { KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyF: 5, KeyT: 6, KeyG: 7, KeyY: 8, KeyH: 9, KeyU: 10, KeyJ: 11, KeyK: 12, KeyO: 13, KeyL: 14, KeyP: 15, Semicolon: 16 };
+  // morceaux du domaine public ; une voix = suite de « notes:durée » (en temps), notes jouées ensemble reliées par +, R = silence
+  const MENU_BAS = "G3+B3+D4:2 A3:1 B3:3 C4:3 B3:3 A3:3 G3:3 D4:1 B3:1 G3:1 ";
+  const MORCEAUX = [
+    { nom: "Toccata en ré mineur (Bach)", bpm: 66, v: [
+      "A5+A4:.12 G5+G4:.12 A5+A4:1.6 R:.4 G5+G4:.16 F5+F4:.16 E5+E4:.16 D5+D4:.16 C#5+C#4:.5 D5+D4:1.6 R:.6 A4+A3:.12 G4+G3:.12 A4+A3:1.4 R:.3 E4+E3:.35 F4+F3:.35 C#4+C#3:.35 D4+D3:1.6 R:.6 A3+A2:.12 G3+G2:.12 A3+A2:1.6 R:.4 G3+G2:.16 F3+F2:.16 E3+E2:.16 D3+D2:.16 C#3+C#2:.5 D3+D2:1.6 R:.6 D2:.6 C#3+D2:.4 C#3+E3+D2:.4 C#3+E3+G3+D2:.4 C#3+E3+G3+A#3+D2:.4 C#3+E3+G3+A#3+C#4+D2:.4 C#3+E3+G3+A#3+C#4+E4+D2:2.4 D2+D3+F#3+A3+D4:3.5"] },
+    { nom: "Dies irae (chant médiéval)", bpm: 84, v: [
+      "F4:1 E4:1 F4:1 D4:1 E4:1 C4:1 D4:1 D4:2 R:1 F4:1 E4:1 F4:1 D4:1 E4:1 C4:1 D4:1 D4:3 R:1 F5+F4:1 E5+E4:1 F5+F4:1 D5+D4:1 E5+E4:1 C5+C4:1 D5+D4:1 D5+D4:4",
+      "D3+A2:9 R:1 D3+A2:10 R:1 D3+A2+D2:7 D3+A2+D2:4"] },
+    { nom: "Marche funèbre (Chopin)", bpm: 58, v: [
+      "A#3:1 A#3:.75 A#3:.25 A#3:2 A#3:1 A#3:.75 A#3:.25 A#3:2 A#4:1 A#4:.75 A#4:.25 A#4:1 C#5:.75 C5:.25 C5:.75 A#4:.25 A#4:.75 A4:.25 A#4:2 A#4:1 A#4:.75 A#4:.25 A#4:1 C#5:.75 C5:.25 C5:.75 A#4:.25 A#4:.75 A4:.25 A#4:3",
+      "A#1+F2+C#3:1 F#1+C#2+A#2:1 ".repeat(12) + "A#1+F2+A#2:1"] },
+    { nom: "Menuet en sol (Petzold)", bpm: 126, v: [
+      "D5:1 G4:.5 A4:.5 B4:.5 C5:.5 D5:1 G4:1 G4:1 E5:1 C5:.5 D5:.5 E5:.5 F#5:.5 G5:1 G4:1 G4:1 C5:1 D5:.5 C5:.5 B4:.5 A4:.5 B4:1 C5:.5 B4:.5 A4:.5 G4:.5 F#4:1 G4:.5 A4:.5 B4:.5 G4:.5 A4:3 D5:1 G4:.5 A4:.5 B4:.5 C5:.5 D5:1 G4:1 G4:1 E5:1 C5:.5 D5:.5 E5:.5 F#5:.5 G5:1 G4:1 G4:1 C5:1 D5:.5 C5:.5 B4:.5 A4:.5 B4:1 C5:.5 B4:.5 A4:.5 G4:.5 A4:1 B4:.5 A4:.5 G4:.5 F#4:.5 G4:3",
+      MENU_BAS + "D4:1 D3:.5 C4:.5 B3:.5 A3:.5 B3:2 A3:1 G3:1 B3:1 G3:1 C4:3 B3:1 C4:.5 B3:.5 A3:.5 G3:.5 A3:2 F#3:1 G3:2 B3:1 C4:1 D4:1 D3:1 G3+G2:3"] },
+    { nom: "Hymne à la joie (Beethoven)", bpm: 112, v: [
+      "E4:1 E4:1 F4:1 G4:1 G4:1 F4:1 E4:1 D4:1 C4:1 C4:1 D4:1 E4:1 E4:1.5 D4:.5 D4:2 E4:1 E4:1 F4:1 G4:1 G4:1 F4:1 E4:1 D4:1 C4:1 C4:1 D4:1 E4:1 D4:1.5 C4:.5 C4:2 D4:1 D4:1 E4:1 C4:1 D4:1 E4:.5 F4:.5 E4:1 C4:1 D4:1 E4:.5 F4:.5 E4:1 D4:1 C4:1 D4:1 G3:2 E5+E4:1 E5+E4:1 F5+F4:1 G5+G4:1 G5+G4:1 F5+F4:1 E5+E4:1 D5+D4:1 C5+C4:1 C5+C4:1 D5+D4:1 E5+E4:1 D5+D4:1.5 C5+C4:.5 C5+C4:3",
+      "C3+G3:4 G2+G3:4 C3+G3:4 G2+G3:4 C3+G3:4 G2+G3:4 C3+G3:4 G2+G3:2 C3+G3:2 G2+G3:4 G2+G3:4 G2+G3:4 G2:4 C3+C2+G3:4 G2+G3:4 C3+C2+G3:4 G2+G3:2 C3+C2+G3:3"] }
+  ];
+  const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const midi = (s) => NOTE[s[0]] + (s[1] === "#" ? 1 : 0) + 12 * (+s[s.length - 1] + 1);
+  function partition(m) { // [début (s), durée (s), note midi], dans l'ordre
+    const L = [], b = 60 / m.bpm;
+    for (const v of m.v) { let t = 0; for (const k of v.trim().split(/\s+/)) { const [n, d] = k.split(":"); if (n !== "R") for (const q of n.split("+")) L.push([t * b, +d * b, midi(q)]); t += +d; } }
+    return L.sort((p, q) => p[0] - q[0]);
+  }
+  let orgueOn = false, orgB = null, orgOct = 0, orgLot = [], orgLotT = 0, morceau = null;
+  const orgTenues = new Map(), orgVoix = new Map(); // touche -> note ; « joueur:note » -> voix qui sonne
+  function orgueBus() { // jeux de l'orgue, écho d'église, puis position dans l'espace
+    if (orgB || !actx || !master) return orgB;
+    const e = actx.createGain(), sec = actx.createGain(), hum = actx.createGain(), cv = actx.createConvolver(), lp = actx.createBiquadFilter(), g = actx.createGain(), pn = actx.createPanner();
+    const n = Math.floor(actx.sampleRate * 2.4), buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6);
+    cv.buffer = buf; e.gain.value = 0.16; sec.gain.value = 0.75; hum.gain.value = 0.55; lp.type = "lowpass"; lp.frequency.value = 20000;
+    pn.panningModel = "equalpower"; pn.distanceModel = "linear"; pn.refDistance = 10; pn.maxDistance = 90; pn.rolloffFactor = 1;
+    if (pn.positionX) { pn.positionX.value = ORGUE.sx; pn.positionY.value = ORGUE.sy; pn.positionZ.value = ORGUE.sz; } else pn.setPosition(ORGUE.sx, ORGUE.sy, ORGUE.sz);
+    e.connect(sec); e.connect(cv); cv.connect(hum); sec.connect(lp); hum.connect(lp); lp.connect(g); g.connect(pn); pn.connect(fxBus);
+    const im = new Float32Array([0, 1, 0.75, 0.4, 0.5, 0.12, 0.25, 0.05, 0.28]);
+    return (orgB = { e, lp, g, onde: actx.createPeriodicWave(new Float32Array(im.length), im) });
+  }
+  function noteOn(id, m, t) {
+    const B = orgueBus(); if (!B) return; noteOff(id, t);
+    const g = actx.createGain(), f = 440 * Math.pow(2, (m - 69) / 12), os = [[f, 0], [f, 5], [f / 2, -3]].map(([q, c], i) => { const o = actx.createOscillator(), k = actx.createGain(); o.setPeriodicWave(B.onde); o.frequency.value = q; o.detune.value = c; k.gain.value = i === 2 ? 0.45 : 0.6; o.connect(k); k.connect(g); o.start(t); return o; });
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.03); g.connect(B.e); os[0].onended = () => g.disconnect();
+    for (const o of os) o.stop(t + 12); // jamais de note coincée
+    orgVoix.set(id, { g, os });
+  }
+  function noteOff(id, t) {
+    const v = orgVoix.get(id); if (!v) return; orgVoix.delete(id);
+    v.g.gain.setTargetAtTime(0, t, 0.05); for (const o of v.os) o.stop(t + 0.4);
+  }
+  // celui qui joue s'entend tout de suite ; les autres reçoivent les notes par petits paquets, rejouées 0,7 s plus tard avec le même rythme
+  function orgueNote(m, on) {
+    if (!actx) return; const id = me + ":" + m;
+    if (on) noteOn(id, m, actx.currentTime); else noteOff(id, actx.currentTime);
+    orgLot.push([m, on ? 1 : 0, now()]);
+  }
+  function recoitNotes(f) {
+    if (f.by === me || !actx || actx.state !== "running" || !orgueBus()) return;
+    for (const [m, on, d] of f.n || []) { const t = actx.currentTime + clamp((f.b + d + 700 - now()) / 1000, 0, 2); if (on) noteOn(f.by + ":" + m, m, t); else noteOff(f.by + ":" + m, t); }
+  }
+  function lanceMorceau(f) {
+    if (morceau) { const t = actx.currentTime; for (const id of [...orgVoix.keys()]) if (id.startsWith("m:")) noteOff(id, t); for (const v of morceau.v) { try { v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, 0.05); for (const o of v.os) o.stop(t + 0.4); } catch {} } morceau = null; }
+    const m = MORCEAUX[f.k]; if (!m || !actx || actx.state !== "running" || !orgueBus()) return;
+    morceau = { L: partition(m), i: 0, k: f.k, t0: actx.currentTime + (f.at + 700 - now()) / 1000, v: [] };
+  }
+  function orgueTick() {
+    if (orgueOn) {
+      P.frozenUntil = Math.max(P.frozenUntil, tnow() + 0.12);
+      if (!inGame() || amGhost() || amWolfForm() || !procheOrgue() || ["dawn", "vote", "hang", "dusk", "end"].includes(st.phase)) orgueLeve();
+    }
+    if (orgLot.length && tnow() - orgLotT > 0.25) { orgLotT = tnow(); const b = orgLot[0][2]; fxSend({ t: "org", b, n: orgLot.map(([m, on, t]) => [m, on, Math.round(t - b)]) }); orgLot = []; }
+    if (!orgB) return;
+    if (morceau) {
+      const t = actx.currentTime;
+      while (morceau.i < morceau.L.length && morceau.t0 + morceau.L[morceau.i][0] < t + 1.5) {
+        const [a, d, m] = morceau.L[morceau.i], s = morceau.t0 + a, id = "m:" + morceau.i++; if (s < t - 0.2) continue;
+        noteOn(id, m, Math.max(t, s)); morceau.v.push(orgVoix.get(id)); noteOff(id, Math.max(t, s) + d * 0.93);
+      }
+      if (morceau.v.length > 60) morceau.v.splice(0, 20);
+      if (morceau.i >= morceau.L.length && t > morceau.t0 + Math.max(...morceau.L.slice(-12).map((n) => n[0] + n[1]))) morceau = null;
+    }
+    const mur = wallBetween(P.x, P.z, ORGUE.x, ORGUE.z), roche = inMineAt(P.x, P.z, P.y);
+    orgB.lp.frequency.setTargetAtTime(roche ? 300 : mur ? 1100 : 20000, actx.currentTime, 0.15); orgB.g.gain.setTargetAtTime(roche ? 0.15 : mur ? 0.6 : 1, actx.currentTime, 0.15);
+  }
+  function orgueAssis() {
+    ensureAudio(); for (const k in keys) keys[k] = false; cry = false; mapOpen = catOpen = potMenu = false;
+    orgueOn = true; orgOct = 0; vue = 0; P.x = ORGUE.x; P.z = ORGUE.z; P.yaw = Math.atan2(ORGUE.x - ORGUE.sx, ORGUE.z - ORGUE.sz); P.pitch = -0.1;
+  }
+  function orgueLache(c) { const m = orgTenues.get(c); if (m == null) return; orgTenues.delete(c); orgueNote(m, false); }
+  function orgueToutLache() { for (const c of [...orgTenues.keys()]) orgueLache(c); }
+  function orgueLeve() { orgueToutLache(); orgueOn = false; }
+  function orgueTouche(e) { // renvoie true si la touche est pour l'orgue
+    if (e.ctrlKey || e.metaKey) return false;
+    e.preventDefault(); if (e.repeat) return true;
+    const c = e.code, n = TOUCHES_ORG[c], d = /^(?:Digit|Numpad)([0-9])$/.exec(c);
+    if (c === "Space" || c === "Escape") orgueLeve();
+    else if (n != null) { if (!orgTenues.has(c)) { const m = 60 + n + 12 * orgOct; orgTenues.set(c, m); orgueNote(m, true); } }
+    else if (c === "KeyZ" || c === "KeyX") orgOct = clamp(orgOct + (c === "KeyX" ? 1 : -1), -2, 2);
+    else if (d && +d[1] <= MORCEAUX.length) fxSend({ t: "orgM", k: +d[1] - 1 });
+    return true;
+  }
+  const orgueAide = () => `<b>Orgue</b> ${orgOct ? `octave ${orgOct > 0 ? "+" : "−"}${Math.abs(orgOct)}` : ""}<br><small>Q S D F G H J K L M : touches blanches · Z E T Y U O P : touches noires · W et X : octave</small><br>${MORCEAUX.map((m, i) => `<b>${i + 1}</b> ${m.nom}`).join(" · ")}<br><small><b>0</b> arrêter le morceau · <b>Espace</b> se lever</small>`;
 
   // ----- flash rouge sur les bords de l'écran -----
   function hurtFlash() {
@@ -5465,6 +5598,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
   const tenues = {}; // touche enfoncée -> actions en cours
   on(window, "keydown", (e) => {
     if (!shell.isConnected) return;
+    if (orgueOn && orgueTouche(e)) return;
     if (ecoute) return nouvelleTouche(e); // menu, onglet Raccourcis : on attend la nouvelle touche
     if (e.target && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
     const L = actionsDe(e), neuf = !e.repeat, fait = (a) => neuf && L.includes(a);
@@ -5493,8 +5627,8 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
     if ((e.code === "Enter" || e.code === "NumpadEnter") && neuf) { if (enSalon()) { e.preventDefault(); actionPret(); } else if (st.phase === "end" && finT && tnow() - finT > 6.5) { e.preventDefault(); retourSalon(); } }
     if (e.code === "Escape") { if (potMenu) closePotMenu(); if (panneau) { panneau = null; vue = 0; } voteOpen = false; }
   });
-  on(window, "keyup", (e) => { const L = tenues[e.code] || actionsDe(e); delete tenues[e.code]; for (const a of L) keys[ACT[a][1]] = false; if (!INTERNES.has(codeN(e.code))) keys[e.code] = false; if (L.includes("crier")) cry = false; if (L.includes("interagir")) eKeyUp(); });
-  on(window, "blur", () => { for (const k in keys) keys[k] = false; cry = false; charging = 0; });
+  on(window, "keyup", (e) => { if (orgueOn) orgueLache(e.code); const L = tenues[e.code] || actionsDe(e); delete tenues[e.code]; for (const a of L) keys[ACT[a][1]] = false; if (!INTERNES.has(codeN(e.code))) keys[e.code] = false; if (L.includes("crier")) cry = false; if (L.includes("interagir")) eKeyUp(); });
+  on(window, "blur", () => { for (const k in keys) keys[k] = false; cry = false; charging = 0; if (orgueOn) orgueToutLache(); });
   on(gl, "click", async () => {
     if (sourisLibre()) return; // un panneau est ouvert : la souris reste libre
     await ensureAudio();
@@ -5503,6 +5637,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
   });
   on(document, "pointerlockchange", () => {
     locked = document.pointerLockElement === gl;
+    if (!locked && orgueOn) orgueLeve(); // Échap
     if (!locked && potMenu) closePotMenu(); // Échap ferme le menu de la marmite sans rien dépenser
     // le menu ne s'ouvre qu'avec M (Échap libère seulement la souris, sans conflit avec la page)
   });
@@ -5604,7 +5739,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
     applyLook();
     renderOthers(dt);
     updateVoices();
-    emoteTick(); stressTick(); petTick(); fumeeTick(dt);
+    emoteTick(); stressTick(); petTick(); orgueTick(); fumeeTick(dt);
     renderHud(dt);
     const cinematic = st && ["dawn", "dusk"].includes(st.phase) && inGame();
     if (cinematic) { cam.position.lerp(overview, Math.min(1, dt * 2)); cam.lookAt(0, 0, -20); }
