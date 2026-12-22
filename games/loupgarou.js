@@ -1984,7 +1984,20 @@ export function mount(container, ctx) {
     .h-spec { position: absolute; left: 50%; bottom: 24px; width: 560px; margin-left: -282px; display: none; text-align: center; }
     .h-spec .q { padding: 12px 16px; font-size: 16px; line-height: 20px; color: #dde3ec; } .h-spec .q .h-tit { font-size: 38px; line-height: 40px; }
     .h-spec .a { display: flex; justify-content: center; gap: 22px; padding: 9px 0 11px; background: rgba(5,8,13,.6); font-size: 16px; font-weight: 600; }
-    .lg-raccourcis { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 18px; font-size: .88rem; } .lg-raccourcis b { color: #f0b545; margin-right: 8px; }
+    .m-fond { position: absolute; inset: 0; background: rgba(5,8,13,.62); pointer-events: auto; }
+    .m-pan { position: absolute; left: 50%; top: 50%; width: 1100px; height: 620px; margin: -310px 0 0 -550px; box-sizing: border-box; background: #131a27; border: 2px solid #05080d; display: flex; pointer-events: auto; font-size: 18px; line-height: 24px; }
+    .m-pan select, .m-pan input { pointer-events: auto; } .m-pan input[type=range] { accent-color: #f0b545; height: 28px; margin: 0; width: 100%; } .m-pan input[type=checkbox] { width: 22px; height: 22px; accent-color: #f0b545; }
+    .m-pan select { height: 44px; min-width: 0; padding: 0 12px; font: 600 18px "LG Barlow", "Arial Narrow", sans-serif; color: #f2f4f8; background: #0a0e16; border: 2px solid #4a566b; } .m-pan select:focus-visible, .m-pan input:focus-visible { outline: 3px solid #f0b545; outline-offset: 2px; }
+    .m-g { width: 230px; flex: none; box-sizing: border-box; background: #1b2435; padding: 22px 0 20px; display: flex; flex-direction: column; } .m-g .h-tit { padding: 0 22px; margin-bottom: 16px; font-size: 44px; line-height: 46px; }
+    .h-ecran .m-g .o { height: 54px; padding: 0 22px; text-align: left; font-size: 21px; font-weight: 700; border: 0; background: transparent; } .h-ecran .m-g .o.sel { background: #131a27; color: #f0b545; } .h-ecran .m-g .fin { margin: auto 20px 0; height: 54px; font-size: 20px; font-weight: 700; background: #f0b545; color: #1b1404; }
+    .m-c { flex: 1; min-width: 0; box-sizing: border-box; padding: 24px 30px; overflow: auto; display: flex; flex-direction: column; gap: 8px; } .m-c p { margin: 0; color: #c3cbd8; font-size: 17px; line-height: 23px; }
+    .m-l { display: grid; grid-template-columns: 250px 1fr 70px; gap: 18px; align-items: center; min-height: 44px; font-size: 19px; font-weight: 600; } .m-l.d { grid-template-columns: 250px 1fr; } .m-l > em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; } .m-l .b { display: flex; gap: 6px; } .h-ecran .m-l .b button { flex: 1; height: 44px; } .m-coche { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 19px; font-weight: 600; cursor: pointer; }
+    .h-ecran .m-bt { height: 44px; padding: 0 16px; } .h-ecran button.jaune { background: #f0b545; color: #1b1404; } .m-f { display: flex; flex-wrap: wrap; gap: 8px; }
+    .m-niv { height: 14px; position: relative; background: #0a0e16; } .m-niv b { display: block; height: 14px; width: 0; background: #7ed68a; } .m-niv u { position: absolute; top: -5px; width: 3px; height: 24px; background: #f0b545; }
+    .m-loup { display: flex; align-items: center; gap: 16px; margin: 6px 0 10px; padding: 12px 16px; background: #1f283a; } .m-loup > div { flex: 1; font-size: 17px; line-height: 21px; color: #c3cbd8; } .m-loup strong { display: block; font-size: 19px; line-height: 23px; color: #f2f4f8; } .h-ecran .m-loup button { height: 48px; min-width: 150px; padding: 0 16px; font-weight: 700; }
+    .m-tete { display: flex; align-items: center; gap: 14px; } .m-tete span { flex: 1; font-size: 17px; line-height: 21px; font-weight: 600; color: #c3cbd8; } .h-ecran .m-tete button { height: 40px; padding: 0 14px; font-size: 17px; }
+    .m-t { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; } .m-t > div { display: flex; flex-direction: column; gap: 5px; } .m-t p { display: flex; align-items: center; gap: 8px; height: 42px; font-size: 18px; font-weight: 600; color: #f2f4f8; } .m-t p span { width: 104px; flex: none; } .m-t p em { font-style: normal; font-size: 17px; color: #c3cbd8; } .m-t .h-tit { height: 42px; font-size: 25px; line-height: 42px; color: #ff8a78; } .h-ecran .m-t button { min-width: 58px; height: 38px; padding: 0 10px; font-size: 17px; font-weight: 700; border-width: 3px; background: #f2f4f8; color: #10151f; }
+    .m-r { display: grid; grid-template-columns: 130px 1fr; gap: 14px; margin-top: 4px; } .m-r > b { font-size: 18px; line-height: 40px; color: #f0c567; } .m-r .m-f { gap: 6px; } .h-ecran .m-r .m-bt { height: 40px; padding: 0 13px; font-size: 17px; }
     .h-ecran { position: absolute; inset: 0; display: none; pointer-events: none; }
     .h-ecran button, .h-ecran .clic, .h-ecran label { pointer-events: auto; }
     .h-ecran button { font: 600 18px "LG Barlow", "Arial Narrow", sans-serif; color: #f2f4f8; background: #2b364a; border: 2px solid #05080d; cursor: pointer; padding: 0; }
@@ -2041,11 +2054,11 @@ export function mount(container, ctx) {
       <div class="h-ecran" id="lg-vote"></div>
       <div class="h-ecran" id="lg-verdict"></div>
       <div class="h-ecran" id="lg-fin" style="z-index:4"></div>
-      <div class="lg-toast" id="lg-toast"></div>
+      <div class="h-ecran" id="lg-menu" style="z-index:5"></div>
+      <div class="lg-toast" id="lg-toast" style="z-index:6"></div>
     </div>
     <button class="lg-btn lg-fs" id="lg-fsbtn">Plein écran</button>
     <div class="lg-ov" id="lg-ov"><div class="lg-card" id="lg-card"></div></div>
-    <div class="lg-ov" id="lg-menu" style="z-index:6"><div class="lg-card" id="lg-mcard" style="width:min(640px,100%)"></div></div>
   </div>`;
   const $ = (id) => container.querySelector("#" + id);
   const shell = $("lg-shell"), gl = $("lg-gl"), ov = $("lg-ov"), card = $("lg-card");
@@ -3265,7 +3278,7 @@ export function mount(container, ctx) {
   }
 
   // ---------------- VOCAL DE PROXIMITÉ ----------------
-  let actx = null, master = null, fxBus = null, voiceBus = null, ambBus = null, workletOk = false, micStream = null, micTrack = null, micAn = null, micGate = null, gateOpen = false, gateHold = 0;
+  let actx = null, master = null, fxBus = null, voiceBus = null, ambBus = null, workletOk = false, micStream = null, micTrack = null, micAn = null, micGate = null, micSrc = null, micOut = null, gateOpen = false, gateHold = 0;
   let threshold = (() => { try { return +localStorage.getItem("lg_mic_th") || 0.02; } catch { return 0.02; } })();
   const peers = new Map(); // id -> { pc, tr, audio, src, ps, lp, g, pan, pend:[] , remoteSet }
   async function ensureAudio() {
@@ -3283,17 +3296,24 @@ export function mount(container, ctx) {
     for (const [id, p] of peers) if (p.stream && !p.src) attachRemote(id, p.stream);
     sndPreload();
   }
+  const ouvreMicro = (id) => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false, ...(id ? { deviceId: id } : {}) } });
+  async function changeMicro(id) { // les autres continuent d'entendre la même piste : seul l'appareil branché derrière change
+    let n; try { n = await ouvreMicro({ exact: id }); } catch (e) { toast("Ce micro ne répond pas.", 3000); return; }
+    settings.mic = id; saveSettings();
+    try { micSrc.disconnect(); micStream.getTracks().forEach((t) => t.stop()); } catch {}
+    micStream = n; micSrc = actx.createMediaStreamSource(n); micSrc.connect(micAn); micSrc.connect(micGate);
+  }
   async function enableMic() {
     await ensureAudio();
     if (micTrack) return true;
     try {
-      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
+      micStream = await ouvreMicro(settings.mic ? { ideal: settings.mic } : null);
     } catch (e) { toast("Micro refusé : tu entendras les autres sans pouvoir parler.", 5000); return false; }
-    const src = actx.createMediaStreamSource(micStream);
+    const src = (micSrc = actx.createMediaStreamSource(micStream));
     micAn = actx.createAnalyser(); micAn.fftSize = 1024;
     micGate = actx.createGain(); micGate.gain.value = 0;
     const dest = actx.createMediaStreamDestination();
-    src.connect(micAn); src.connect(micGate); micGate.connect(dest);
+    src.connect(micAn); src.connect(micGate); micOut = actx.createGain(); micGate.connect(micOut); micOut.connect(dest);
     micTrack = dest.stream.getAudioTracks()[0];
     for (const p of peers.values()) if (p.tr) p.tr.sender.replaceTrack(micTrack).catch(() => {});
     return true;
@@ -3727,18 +3747,6 @@ export function mount(container, ctx) {
   function chips(ids, withDead) {
     return ids.map((id) => `<span class="lg-chip ${withDead && isDead(id) ? "dead" : ""}"><i style="background:${esc(colorOf(id))}"></i>${esc(nameOf(id))}</span>`).join("");
   }
-  function micBlock() {
-    return `<div class="lg-row"><button class="lg-btn ${micTrack ? "on" : ""}" id="lg-mic">${micTrack ? "Micro activé" : "Activer le micro"}</button>
-      <div class="lg-meter" title="Niveau du micro"><b id="lg-lvl"></b><u id="lg-thm" style="left:${Math.min(100, threshold * 1000)}%"></u></div></div>
-      <div class="lg-row" style="font-size:.85rem;color:#aab4c4">Seuil : la barre doit dépasser le trait jaune quand tu chuchotes, pas quand tu respires.
-      <input type="range" id="lg-th" min="0.002" max="0.1" step="0.001" value="${threshold}" style="width:180px"></div>`;
-  }
-  function bindMic(root = card) {
-    const b = root.querySelector("#lg-mic");
-    if (b) b.onclick = async () => { await enableMic(); renderOverlay(true); if (menuOpen) renderMenu(); };
-    const th = root.querySelector("#lg-th");
-    if (th) th.oninput = (e) => { threshold = +e.target.value; try { localStorage.setItem("lg_mic_th", threshold); } catch {} container.querySelectorAll("#lg-thm").forEach((m) => (m.style.left = Math.min(100, threshold * 1000) + "%")); };
-  }
   function renderOverlay() {} // salon, vote et fin : voir ecransTick
   function renderHud(dt) {
     const phase = st && st.phase, ig = !!inGame();
@@ -3763,7 +3771,7 @@ export function mount(container, ctx) {
     show("lg-charge", charging > 0); if (charging > 0) $("lg-charge").firstChild.style.width = Math.min(100, (charging / ATTACK.chargeTime) * 100) + "%";
     show("lg-cross", vue !== 2 && !mort && !hangFig && !sourisLibre());
     const sal = enSalon();
-    show("lg-keys", (ig && !mort && phase !== "end") || sal, "flex"); H("lg-keys", (sal ? [[panneau === "perso" ? "Revenir en 1re personne" : "Personnage", "P"], ...(ctx.isHost() ? [["Règles", "R"]] : []), ["Menu", "M"]] : [["Rôle", "Tab"], ["Carte", "N"], ["Vue", "P"], ["Menu", "M"]]).map(([a, b]) => `<span>${a} ${keyT(b)}</span>`).join(""));
+    show("lg-keys", (ig && !mort && phase !== "end") || sal, "flex"); H("lg-keys", (sal ? [[panneau === "perso" ? "Revenir en 1re personne" : "Personnage", touche("vue")], ...(ctx.isHost() ? [["Règles", "R"]] : []), ["Menu", touche("menu")]] : [["Rôle", touche("role")], ["Carte", touche("carte")], ["Vue", touche("vue")], ["Menu", touche("menu")]]).map(([a, b]) => `<span>${a} ${keyT(b)}</span>`).join(""));
     show("lg-fsbtn", !ig, "inline-block"); // en jeu, le plein écran est dans le menu M
     specHud(); mapHud(); passageTick(); ecransTick();
   }
@@ -3777,99 +3785,129 @@ export function mount(container, ctx) {
   }
 
   // ---------------- MENU ET MODE TEST ----------------
-  const menu = $("lg-menu"), mcard = $("lg-mcard");
   const mineSpot = (u, alt, v) => [u - OX, v - OZ, alt - ALT0 + 0.05];
   const TP_SPOTS = [["Place", 0, 6], ...HB.pois.map(([n, name, x, z]) => [name, x, z]), ["Mine : grande salle", ...mineSpot(475, 1472, 124)], ["Mine : galeries basses", ...mineSpot(402, 1452, 110)], ["Mine : grotte de la cascade", ...mineSpot(344, 1452, 48)], ["Mine : salle des treuils", ...mineSpot(481, 1514, 105)]];
-  function openMenu() { snd.menu(); menuOpen = true; if (document.pointerLockElement) document.exitPointerLock?.(); renderMenu(); menu.classList.add("on"); }
-  function closeMenu() { if (menuOpen) snd.menu(); menuOpen = false; menu.classList.remove("on"); }
-  function renderMenu() {
-    const test = st && st.test && inGame();
-    const host = ctx.isHost();
-    let h = `<h2>Menu</h2>
-      <div class="lg-row"><button class="lg-btn main" data-m="resume">Reprendre</button><button class="lg-btn" data-m="fs">Plein écran</button></div>
-      <div class="lg-sec"><h3>Son et commandes</h3>
-        <div class="lg-slider">Volume des voix <input type="range" min="0" max="3" step="0.05" value="${settings.vol}" data-s="vol"><span>${Math.round(settings.vol * 100)} %</span></div>
-        <div class="lg-slider">Volume des bruitages <input type="range" min="0" max="2" step="0.05" value="${settings.sfx}" data-s="sfx"><span>${Math.round(settings.sfx * 100)} %</span></div>
-        <div class="lg-slider">Volume des ambiances <input type="range" min="0" max="2" step="0.05" value="${settings.amb}" data-s="amb"><span>${Math.round(settings.amb * 100)} %</span></div>
-        <div class="lg-slider">Sensibilité souris <input type="range" min="0.3" max="3" step="0.05" value="${settings.sens}" data-s="sens"><span>${settings.sens.toFixed(2)}</span></div>
-        <label class="lg-slider" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" data-c="spk" ${settings.spk !== false ? "checked" : ""}> Haut-parleur au-dessus des joueurs que j'entends</label>
-        ${micBlock()}
-      </div>
-      <div class="lg-sec"><h3>Raccourcis</h3><div class="lg-raccourcis">${[["ZQSD", "se déplacer"], ["Maj", "sprinter"], ["Espace", "sauter"], ["C", "s'accroupir"], ["E", "interagir"], ["1 à 4", "objets"], ["Clic gauche", "utiliser, lancer"], ["Clic droit", "fabriquer"], ["X", "annuler"], ["F", "boire"], ["G", "lâcher"], ["V", "crier"], ["Tab", "rôle"], ["N", "carte"], ["P", "changer de vue"], ["B", "voter"], ["A", "loup : odeurs"], ["R", "loup : nuit noire"], ["H", "loup : hurler"]].map(([a, b]) => `<span><b>${a}</b>${b}</span>`).join("")}</div></div>
-      <div class="lg-sec"><h3>Partie</h3><div class="lg-grid">
-        ${host && inGame() ? '<button class="lg-btn" data-m="endgame">Terminer la partie (retour au salon)</button>' : ""}
-        ${host ? '<button class="lg-btn" data-m="site">Retour aux jeux du site</button>' : ""}
-        ${!host && inGame() && !isDead(me) ? '<button class="lg-btn" data-m="abandon">Abandonner (devenir fantôme)</button>' : ""}
-      </div>${!host ? '<p style="margin-top:8px">Pour quitter complètement, utilise la barre du salon en haut du site.</p>' : ""}</div>`;
-    if (test) {
-      const ph = ["dawn", "vote", "hang", "day", "dusk", "transform", "night"];
-      h += `<div class="lg-sec"><h3>Mode test (créatif) · la phase reste en place jusqu'à ton choix</h3>
-        <div class="lg-slider" style="color:#aab4c4">Phase actuelle : ${PHASE_LABEL[st.phase] || st.phase}, jour ${st.day}</div>
-        <div class="lg-grid">${ph.map((k) => `<button class="lg-btn ${st.phase === k ? "on" : ""}" data-ph="${k}">${PHASE_LABEL[k]}</button>`).join("")}</div>
-        <div class="lg-grid" style="margin-top:6px">
-          <button class="lg-btn" data-m="end0">${st.test ? "Phase suivante" : "Finir la phase"}</button><button class="lg-btn" data-m="plus60">+60 s</button><button class="lg-btn" data-m="pause">Chrono infini</button><button class="lg-btn" data-m="day1">Jour +1</button>
-        </div>
-        <div class="lg-grid" style="margin-top:6px">
-          <button class="lg-btn ${myRole() === "w" ? "on" : ""}" data-m="rolew">Être loup</button><button class="lg-btn ${myRole() !== "w" ? "on" : ""}" data-m="rolev">Être villageois</button>
-          <button class="lg-btn" data-m="heal">Soigner</button><button class="lg-btn" data-m="die">Mourir</button><button class="lg-btn" data-m="revive">Ressusciter</button><button class="lg-btn" data-m="reviveall">Ressusciter tout le monde</button>
-          <button class="lg-btn" data-m="win">Vérifier la victoire</button>
-        </div>
-        <div class="lg-grid" style="margin-top:6px">
-          <button class="lg-btn ${testFly ? "on" : ""}" data-m="fly">Vol libre</button><button class="lg-btn ${testStam ? "on" : ""}" data-m="stam">Endurance infinie</button>
-          <button class="lg-btn" data-m="doors">Ouvrir toutes les portes</button><button class="lg-btn" data-m="doorsc">Fermer toutes les portes</button>
-        </div>
-        <div class="lg-grid" style="margin-top:6px">
-          <button class="lg-btn" data-m="giveall">Me donner pièges, feuilles et une potion de chaque</button><button class="lg-btn" data-m="giveres">Me donner 4 ressources</button><button class="lg-btn" data-m="qfill">+100 XP</button>
-          ${loot ? QIDS.map((q) => `<button class="lg-btn" data-qtp="${q}">→ ${QDEF[q].name}</button>`).join("") : ""}
-        </div>
-        <div class="lg-sec"><h3>Emplacements des objets de quête</h3><p style="margin:0 0 6px;color:#aab4c4;font-size:.85rem">Place-toi à l'endroit voulu, puis note l'emplacement pour l'objet. Envoie-moi la liste ci-dessous quand c'est fini.</p>
-          <div class="lg-grid">${QIDS.map((q) => `<button class="lg-btn" data-qn="${q}">Noter ici : ${QDEF[q].name} (${(qspawnRead()[q] || []).length})</button>`).join("")}</div>
-          <div class="lg-grid" style="margin-top:6px">${QIDS.map((q) => `<button class="lg-btn" data-qu="${q}">Annuler le dernier : ${QDEF[q].name}</button>`).join("")}</div>
-          <textarea readonly style="width:100%;height:70px;margin-top:6px;background:#0b0f18;color:#cfd8e6;border:1px solid #333;border-radius:8px;font-size:.75rem">${esc(JSON.stringify(qspawnRead()))}</textarea></div>
-        <div class="lg-grid" style="margin-top:6px">${TP_SPOTS.map((t, i) => `<button class="lg-btn" data-tp="${i}">${t[0]}</button>`).join("")}</div>
-      </div>`;
+  // ---------------- TOUCHES (modifiables dans le menu, onglet Raccourcis) ----------------
+  // action : [nom, code interne, libellé par défaut, lettre (touche reconnue par sa lettre plutôt que par sa place)]
+  const ACT = {
+    avancer: ["Avancer", "KeyW", "Z"], reculer: ["Reculer", "KeyS", "S"], gauche: ["Gauche", "KeyA", "Q"], droite: ["Droite", "KeyD", "D"], sprinter: ["Sprinter", "ShiftLeft", "Maj"], sauter: ["Sauter", "Space", "Espace"], accroupir: ["S'accroupir", "KeyC", "C"], crier: ["Crier", "KeyV", "V"], voter: ["Voter", "KeyB", "B"],
+    interagir: ["Interagir", "KeyE", "E"], boire: ["Boire", "KeyF", "F"], lacher: ["Lâcher", "KeyG", "G"], annuler: ["Annuler", "KeyX", "X"], role: ["Rôle", "Tab", "Tab"], carte: ["Carte", "KeyN", "N", "n"], vue: ["Vue", "KeyP", "P", "p"],
+    menu: ["Menu", "_menu", "M", "m"], odeurs: ["Odeurs", "_odeurs", "A", "a"], nuit: ["Nuit noire", "KeyR", "R"], hurler: ["Hurler", "KeyH", "H"],
+  };
+  const INTERNES = new Set(Object.values(ACT).map((a) => a[1]));
+  const codeN = (c) => c.replace(/^(Shift|Control|Alt)Right$/, "$1Left");
+  const liee = (a) => (settings.touches && settings.touches[a]) || null;
+  const touche = (a) => esc((liee(a) || {}).l || ACT[a][2]);
+  const repond = (a, e) => { const b = liee(a); return b ? codeN(e.code) === b.c : ACT[a][3] ? (e.key || "").toLowerCase() === ACT[a][3] : codeN(e.code) === ACT[a][1]; };
+  const actionsDe = (e) => Object.keys(ACT).filter((a) => repond(a, e));
+  const nomTouche = (e) => ({ " ": "Espace", Shift: "Maj", Control: "Ctrl", Alt: "Alt", Backspace: "Retour", Delete: "Suppr", CapsLock: "Verr. maj", Tab: "Tab", ArrowUp: "Flèche haut", ArrowDown: "Flèche bas", ArrowLeft: "Flèche gauche", ArrowRight: "Flèche droite", Enter: "Entrée" }[e.key] || (e.key && e.key.length === 1 ? e.key.toUpperCase() : /^F\d+$/.test(e.key) ? e.key : e.code.replace(/^(Key|Digit)/, "")));
+  let ecoute = null, touchesMsg = "";
+  function nouvelleTouche(e) {
+    const a = ecoute; e.preventDefault(); e.stopPropagation(); if (e.repeat) return; ecoute = null; touchesMsg = "";
+    const c = codeN(e.code), l = nomTouche(e);
+    if (e.code !== "Escape") {
+      if (!c || /^(Digit|Numpad|Arrow|Meta|Enter)/.test(c)) touchesMsg = `${l} est réservée, choisis-en une autre`;
+      else { const d = Object.keys(ACT).find((q) => q !== a && repond(q, e)); if (d) touchesMsg = `${l} sert déjà à : ${ACT[d][0]}`; else { settings.touches = { ...(settings.touches || {}), [a]: { c, l } }; saveSettings(); } }
     }
-    mcard.innerHTML = h;
-    bindMic(mcard);
-    mcard.querySelectorAll("[data-s]").forEach((el) => (el.oninput = (e) => {
-      const k = el.dataset.s; settings[k] = +e.target.value; saveSettings();
-      el.nextElementSibling.textContent = k === "sens" ? settings.sens.toFixed(2) : Math.round(settings[k] * 100) + " %";
-      const bus = { vol: voiceBus, sfx: fxBus, amb: ambBus }[k]; if (bus) bus.gain.value = settings[k];
-    }));
-    const D = () => durs();
-    const act = {
-      resume: () => closeMenu(),
-      fs: () => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); else shell.requestFullscreen?.().catch(() => {}); },
-      endgame: () => { ctx.updateData("", { state: { phase: "lobby" }, votes: null, dead: null, hits: null, doors: null, it: null, xp: null, dr: null, oc: null, traps: null, known: null, fx: null, wp: null, log: null }); closeMenu(); },
-      site: () => ctx.backToLobby?.(),
-      abandon: () => { elimine(me, { by: "abandon", x: P.x, y: P.y, z: P.z }); closeMenu(); },
-      end0: () => (st.test ? nextPhase(true) : ctx.updateData("state", { phaseEnd: now() })),
-      plus60: () => ctx.updateData("state", { phaseEnd: Math.max(now(), st.phaseEnd) + 60000 }),
-      pause: () => ctx.updateData("state", { phaseEnd: now() + 1e9 }),
-      day1: () => ctx.updateData("state", { day: (st.day || 1) + 1 }),
-      rolew: () => ctx.updateData("state/roles", { [me]: "w" }),
-      rolev: () => ctx.updateData("state/roles", { [me]: "v" }),
-      heal: () => { P.hp = 100; },
-      die: () => elimine(me, { by: "test", x: P.x, y: P.y, z: P.z }),
-      revive: () => { ctx.removeData(`dead/${me}`); P.hp = 100; teleport(P.x, P.z); },
-      reviveall: () => { ctx.removeData("dead"); P.hp = 100; },
-      win: () => { checkWin.force = true; checkWin(); checkWin.force = false; },
-      fly: () => { testFly = !testFly; if (!testFly) teleport(P.x, P.z); },
-      stam: () => { testStam = !testStam; },
-      doors: () => { const o = {}; doors.forEach((d, i) => (o[i] = 1)); ctx.setData("doors", o); },
-      doorsc: () => ctx.removeData("doors"),
-      giveall: () => { inv.trap += 3; inv.leaf += 3; for (const p of POT_IDS) while (potCount(p) < POT_MAX(p)) inv.pots.push({ p }); inv.sel = 3; },
-      giveres: () => { inv.res = RES_CARRY; },
-      qfill: () => setXp(myXp + 100),
-    };
-    mcard.querySelectorAll("[data-c]").forEach((el) => (el.onchange = () => { settings[el.dataset.c] = el.checked; saveSettings(); }));
-    mcard.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => { act[b.dataset.m]?.(); if (menuOpen) setTimeout(renderMenu, 150); }));
-    mcard.querySelectorAll("[data-ph]").forEach((b) => (b.onclick = () => { const k = b.dataset.ph; ctx.updateData("state", { phase: k, phaseStart: now(), phaseEnd: st.test ? now() + 1e9 : now() + D()[k] * 1000 }); setTimeout(renderMenu, 200); }));
-    mcard.querySelectorAll("[data-qn]").forEach((b) => (b.onclick = () => { qspawnNote(b.dataset.qn); setTimeout(renderMenu, 100); }));
-    mcard.querySelectorAll("[data-qu]").forEach((b) => (b.onclick = () => { qspawnUndo(b.dataset.qu); setTimeout(renderMenu, 100); }));
-    mcard.querySelectorAll("[data-qtp]").forEach((b) => (b.onclick = () => { const p = itemPos("q_" + b.dataset.qtp); if (p) { teleport(p[0] + 1.5, p[2] + 1.5, p[1] + 0.05); closeMenu(); } else toast("Quelqu'un le porte.", 1500); }));
-    mcard.querySelectorAll("[data-tp]").forEach((b) => (b.onclick = () => { const t = TP_SPOTS[+b.dataset.tp]; teleport(t[1], t[2], t[3]); closeMenu(); }));
+    renderMenu();
   }
+
+  let onglet = "general", confirmer = null, micros = [], echoN = null;
+  const creatif = () => !!(st && st.test && inGame());
+  function openMenu() { snd.menu(); menuOpen = true; ecoute = null; touchesMsg = ""; confirmer = null; if (document.pointerLockElement) document.exitPointerLock?.(); renderMenu(); show("lg-menu", true); }
+  function closeMenu() { if (menuOpen) snd.menu(); const av = menuOpen; menuOpen = false; ecoute = null; echoLoup(false); show("lg-menu", false); if (av && !sourisLibre()) reprendSouris(); }
+
+  // s'écouter en loup : la voix passe par le même effet que celui entendu par les autres, avec un petit retard ; pendant ce temps, rien n'est envoyé
+  function echoLoup(on) {
+    if (!on) { if (echoN) { try { micGate.disconnect(echoN[0]); echoN[2].disconnect(); } catch {} echoN = null; micOut.gain.value = 1; } return; }
+    if (echoN || !micTrack) return;
+    if (!workletOk) { toast("Ton navigateur ne permet pas de transformer la voix.", 3000); return; }
+    const d = actx.createDelay(1), ps = new AudioWorkletNode(actx, "lg-pitch"), g = actx.createGain(); d.delayTime.value = 0.35; ps.parameters.get("ratio").value = VOICE.wolfRatio;
+    micGate.connect(d); d.connect(ps); ps.connect(g); g.connect(voiceBus); micOut.gain.value = 0; echoN = [d, ps, g];
+  }
+  function listeMicros() {
+    if (!micTrack || !navigator.mediaDevices.enumerateDevices) return;
+    navigator.mediaDevices.enumerateDevices().then((l) => { const m = l.filter((d) => d.kind === "audioinput" && d.deviceId).map((d, i) => [d.deviceId, d.label || `Micro ${i + 1}`]); if (JSON.stringify(m) !== JSON.stringify(micros)) { micros = m; if (menuOpen && onglet === "audio") renderMenu(); } }).catch(() => {});
+  }
+
+  const REGLAGES = { // curseurs : [lecture, écriture, texte]
+    sens: [() => settings.sens * 100, (v) => { settings.sens = v / 100; }], vol: [() => settings.vol * 100, (v) => { settings.vol = v / 100; if (voiceBus) voiceBus.gain.value = settings.vol; }],
+    sfx: [() => settings.sfx * 100, (v) => { settings.sfx = v / 100; if (fxBus) fxBus.gain.value = settings.sfx; }], amb: [() => settings.amb * 100, (v) => { settings.amb = v / 100; if (ambBus) ambBus.gain.value = settings.amb; }],
+    seuil: [() => threshold * 1000, (v) => { threshold = Math.max(0.002, v / 1000); try { localStorage.setItem("lg_mic_th", threshold); } catch {} const u = $("lg-seuilT"); if (u) u.style.left = v + "%"; }],
+  };
+  const PHASES_TEST = ["dawn", "vote", "hang", "day", "dusk", "transform", "night"];
+  function renderMenu() {
+    if (!menuOpen) return;
+    const host = ctx.isHost(), ig = !!inGame(), cr = creatif(); if (onglet === "creatif" && !cr) onglet = "general";
+    const bt = (t, m, ex = "") => `<button class="m-bt ${ex}" data-m="${m}">${t}</button>`;
+    const cu = (t, k, mi, ma, pas) => { const v = Math.round(REGLAGES[k][0]()); return `<label class="m-l"><span>${t}</span><input type="range" min="${mi}" max="${ma}" step="${pas}" value="${v}" data-r="${k}"><em>${v} %</em></label>`; };
+    const sur = (t, m) => bt(confirmer === m ? "Clique encore pour confirmer" : t, m, confirmer === m ? "jaune" : "");
+    let c = "";
+    if (onglet === "general") {
+      const viv = ig ? Object.keys(roster()).filter((id) => !isDead(id)).length : 0;
+      c = `<h2>Affichage et caméra</h2>${cu("Vitesse de la caméra", "sens", 30, 300, 5)}
+        <div class="m-l d"><span>Vue de départ</span><div class="b">${["1re personne", "3e, de dos", "3e, de face"].map((n, i) => `<button class="${(settings.vue0 || 0) === i ? "jaune" : ""}" data-m="vue0" data-v="${i}">${n}</button>`).join("")}</div></div>
+        <div class="m-l d"><span>Plein écran</span><div>${bt(document.fullscreenElement ? "Quitter le plein écran" : "Passer en plein écran", "fs")}</div></div>
+        <h2 style="margin-top:14px">${ig ? "Partie en cours" : "Salon"}</h2>
+        <p>${ig ? `Jour ${st.day}, ${viv} joueur${viv > 1 ? "s" : ""} en vie. Le jeu continue pendant que ce menu est ouvert.` : `${Object.keys(players()).length} joueur${Object.keys(players()).length > 1 ? "s" : ""} dans le salon.`}</p>
+        <div class="m-f">${host && ig ? sur("Terminer la partie et revenir au salon", "endgame") : ""}${host ? sur("Retour aux jeux du site", "site") : ""}${!host && ig && !isDead(me) ? sur("Abandonner et devenir spectateur", "abandon") : ""}</div>
+        ${host ? "" : "<p>Pour quitter complètement, utilise la barre du salon en haut du site.</p>"}`;
+    } else if (onglet === "raccourcis") {
+      const li = (a) => `<p><span>${ACT[a][0]}</span><button data-t="${a}" ${ecoute === a ? 'class="on"' : ""} aria-label="Changer la touche : ${ACT[a][0]}">${ecoute === a ? "…" : touche(a)}</button></p>`, fx = (n, t) => `<p><span>${n}</span><em>${t}</em></p>`;
+      c = `<div class="m-tete"><h2>Raccourcis</h2><span style="${touchesMsg && !ecoute ? "color:#ff9c8c" : ""}">${ecoute ? "Appuie sur la nouvelle touche, Échap pour annuler" : esc(touchesMsg) || "Clique sur une touche pour la changer"}</span>${bt("Tout remettre par défaut", "touches0")}</div>
+        <div class="m-t"><div>${["avancer", "reculer", "gauche", "droite", "sprinter", "sauter", "accroupir", "crier", "voter"].map(li).join("")}</div>
+        <div>${li("interagir")}${fx("Objets", "1 à 4")}${fx("Utiliser", "Clic gauche")}${fx("Fabriquer", "Clic droit")}${["boire", "lacher", "annuler", "role", "carte", "vue"].map(li).join("")}</div>
+        <div>${li("menu")}${fx("Prêt (salon)", "Entrée")}${fx("Règles (hôte)", "R")}<div class="h-tit">En loup</div>${fx("Griffe", "Clic gauche")}${fx("Coup chargé", "Clic droit 1 s")}${["odeurs", "nuit", "hurler"].map(li).join("")}</div></div>`;
+    } else if (onglet === "audio") {
+      const cur = micStream && micStream.getAudioTracks()[0] ? micStream.getAudioTracks()[0].getSettings().deviceId : "";
+      c = `<h2>Micro</h2>` + (micTrack ? `<label class="m-l d"><span>Micro utilisé</span><select data-mic>${(micros.length ? micros : [[cur, "Micro actuel"]]).map(([id, n]) => `<option value="${esc(id)}" ${id === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+        <div class="m-l"><span>Niveau</span><div class="m-niv"><b id="lg-lvl"></b><u id="lg-seuilT" style="left:${threshold * 1000}%"></u></div></div>${cu("Seuil d'ouverture", "seuil", 2, 100, 1)}<p>La barre doit dépasser le trait jaune quand tu chuchotes, pas quand tu respires.</p>` : `<div class="m-l d"><span>Micro coupé</span><div>${bt("Activer le micro", "mic", "jaune")}</div></div>`) +
+        `<div class="m-loup">${icoS("loup", 40, "#FF8A78")}<div><strong>Ta voix de loup</strong>${echoN ? "Parle : tu entends ta voix transformée. Personne d'autre ne l'entend." : "Écoute ce que les villageois entendent la nuit. Mets un casque."}</div><button data-m="echo" style="background:${echoN ? "#c8362a" : "#f0b545"};color:${echoN ? "#fff" : "#1b1404"}">${echoN ? "Arrêter" : "M'écouter"}</button></div>
+        <h2>Volumes</h2>${cu("Voix des joueurs", "vol", 0, 300, 5)}${cu("Effets sonores", "sfx", 0, 200, 5)}${cu("Ambiances", "amb", 0, 200, 5)}
+        <label class="m-coche"><input type="checkbox" data-c="spk" ${settings.spk !== false ? "checked" : ""}>Haut-parleur au-dessus des joueurs que j'entends</label>`;
+      listeMicros();
+    } else {
+      const li = (t, ...b) => `<div class="m-r"><b>${t}</b><div class="m-f">${b.join("")}</div></div>`, w = myRole() === "w";
+      c = `<div class="m-tete"><h2>Créatif</h2><span>Réservé aux tests, la phase reste en place jusqu'à ton choix</span></div>` +
+        li("Phase", ...PHASES_TEST.map((k) => `<button class="m-bt ${st.phase === k ? "jaune" : ""}" data-ph="${k}">${PHASE_LABEL[k]}</button>`)) + li("Temps", bt("Phase suivante", "end0"), bt("+60 s", "plus60"), bt("Chrono infini", "pause"), bt("Jour +1", "day1")) +
+        li("Personnage", bt("Être loup", "rolew", w ? "jaune" : ""), bt("Être villageois", "rolev", w ? "" : "jaune"), bt("Soigner", "heal"), bt("Mourir", "die"), bt("Ressusciter", "revive"), bt("Ressusciter tout le monde", "reviveall")) +
+        li("Pouvoirs", bt("Vol libre", "fly", testFly ? "jaune" : ""), bt("Endurance infinie", "stam", testStam ? "jaune" : ""), bt("+100 XP", "qfill"), bt("4 ressources", "giveres"), bt("Pièges et potions", "giveall")) +
+        li("Monde", bt("Ouvrir les portes", "doors"), bt("Fermer les portes", "doorsc"), bt("Vérifier la victoire", "win")) +
+        `<div class="m-r"><b>Aller à</b><div class="m-f" style="flex-wrap:nowrap"><select id="lg-dest" style="flex:1" aria-label="Destination">${TP_SPOTS.map((t, i) => `<option value="${i}">${esc(t[0])}</option>`).join("")}${[...itemObj].filter(([, o]) => o.k === "quest").map(([id, o]) => `<option value="${id}">${QDEF[o.q].name}${/_\d$/.test(id) ? " " + id.slice(-1) : ""}</option>`).join("")}</select>${bt("Se téléporter", "aller", "jaune")}</div></div>`;
+    }
+    const av = $("lg-menu").querySelector(".m-c"), y = av && av.dataset.o === onglet ? av.scrollTop : 0, dest = $("lg-dest") && $("lg-dest").value;
+    $("lg-menu").innerHTML = `<div class="m-fond"></div><div class="m-pan"><div class="m-g"><div class="h-tit">Menu</div>${[["general", "Général"], ["raccourcis", "Raccourcis"], ["audio", "Audio"], ...(cr ? [["creatif", "Créatif"]] : [])].map(([k, n]) => `<button class="o ${onglet === k ? "sel" : ""}" data-o="${k}">${n}</button>`).join("")}<button class="fin" data-m="resume">Reprendre (${touche("menu")})</button></div><div class="m-c" data-o="${onglet}">${c}</div></div>`;
+    $("lg-menu").querySelector(".m-c").scrollTop = y; if (dest && $("lg-dest")) $("lg-dest").value = dest;
+  }
+  const menuAct = {
+    resume: () => closeMenu(),
+    fs: () => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); else shell.requestFullscreen?.().catch(() => {}); },
+    vue0: (b) => { settings.vue0 = +b.dataset.v; saveSettings(); if (inGame() && !spec) { vue = settings.vue0; camD = 0.4; } },
+    touches0: () => { settings.touches = {}; touchesMsg = ""; ecoute = null; saveSettings(); },
+    mic: () => enableMic().then(renderMenu), echo: async () => { if (echoN) return echoLoup(false); if (await enableMic()) echoLoup(true); renderMenu(); },
+    endgame: () => { retourSalon(); closeMenu(); }, site: () => ctx.backToLobby?.(),
+    abandon: () => { elimine(me, { by: "abandon", x: P.x, y: P.y, z: P.z }); closeMenu(); },
+    end0: () => nextPhase(true), plus60: () => ctx.updateData("state", { phaseEnd: Math.max(now(), st.phaseEnd) + 60000 }), pause: () => ctx.updateData("state", { phaseEnd: now() + 1e9 }), day1: () => ctx.updateData("state", { day: (st.day || 1) + 1 }),
+    rolew: () => ctx.updateData("state/roles", { [me]: "w" }), rolev: () => ctx.updateData("state/roles", { [me]: "v" }),
+    heal: () => { P.hp = 100; }, die: () => elimine(me, { by: "test", x: P.x, y: P.y, z: P.z }), revive: () => { ctx.removeData(`dead/${me}`); P.hp = 100; teleport(P.x, P.z); }, reviveall: () => { ctx.removeData("dead"); P.hp = 100; },
+    win: () => { checkWin.force = true; checkWin(); checkWin.force = false; }, fly: () => { testFly = !testFly; if (!testFly) teleport(P.x, P.z); }, stam: () => { testStam = !testStam; },
+    doors: () => { const o = {}; doors.forEach((d, i) => (o[i] = 1)); ctx.setData("doors", o); }, doorsc: () => ctx.removeData("doors"),
+    giveall: () => { inv.trap += 3; inv.leaf += 3; for (const p of POT_IDS) while (potCount(p) < POT_MAX(p)) inv.pots.push({ p }); inv.sel = 3; }, giveres: () => { inv.res = RES_CARRY; }, qfill: () => setXp(myXp + 100),
+    aller: () => { const v = $("lg-dest").value, t = TP_SPOTS[+v]; if (t) teleport(t[1], t[2], t[3]); else { const p = itemPos(v); if (!p) { toast("Quelqu'un le porte.", 1500); return; } teleport(p[0] + 1.5, p[2] + 1.5, p[1] + 0.05); } closeMenu(); },
+  };
+  on($("lg-menu"), "click", (e) => {
+    const b = e.target.closest && e.target.closest("button"); if (!b) return;
+    ensureAudio(); b.blur();
+    if (b.dataset.o) { onglet = b.dataset.o; ecoute = null; touchesMsg = ""; confirmer = null; echoLoup(false); return renderMenu(); }
+    if (b.dataset.t) { ecoute = b.dataset.t; touchesMsg = ""; return renderMenu(); }
+    if (b.dataset.ph) { const k = b.dataset.ph; ctx.updateData("state", { phase: k, phaseStart: now(), phaseEnd: st.test ? now() + 1e9 : now() + durs()[k] * 1000 }); setTimeout(renderMenu, 200); return; }
+    const m = b.dataset.m; if (!m) return;
+    if (["endgame", "site", "abandon"].includes(m) && confirmer !== m) { confirmer = m; setTimeout(() => { if (confirmer === m) { confirmer = null; renderMenu(); } }, 3500); return renderMenu(); } // deux clics pour ce qui arrête la partie
+    confirmer = null; menuAct[m]?.(b); renderMenu(); setTimeout(renderMenu, 150);
+  });
+  on($("lg-menu"), "input", (e) => { const k = e.target.dataset.r; if (!k) return; REGLAGES[k][1](+e.target.value); saveSettings(); e.target.nextElementSibling.textContent = Math.round(+e.target.value) + " %"; });
+  on($("lg-menu"), "change", (e) => { const t = e.target; if (t.dataset.c) { settings[t.dataset.c] = t.checked; saveSettings(); } if ("mic" in t.dataset) changeMicro(t.value).then(renderMenu); if (t.id !== "lg-dest") t.blur(); });
+  on(document, "fullscreenchange", () => renderMenu());
 
   // ---------------- OBJETS, EXPÉRIENCE ET RÔLES ----------------
   // Chaque joueur gagne de l'XP (max 350) en déposant des ressources à la fontaine (5 XP chacune, 4 portées au maximum).
@@ -4304,7 +4342,7 @@ export function mount(container, ctx) {
     if (amWolfForm() || amGhost() || !inGame() || !inv.obj) { cancelCraft(true); return null; }
     P.frozenUntil = Math.max(P.frozenUntil, tnow() + 0.12); // immobile, mais la caméra tourne
     const k = (tnow() - craft.t0) / craft.dur;
-    if (k < 1) return { k, label: `Fabrication : ${craft.label} · ${Math.ceil(craft.dur * (1 - k))} s · <b>X</b> annuler (−${Math.floor(craft.cost / 2)} XP)` };
+    if (k < 1) return { k, label: `Fabrication : ${craft.label} · ${Math.ceil(craft.dur * (1 - k))} s · <b>${touche("annuler")}</b> annuler (−${Math.floor(craft.cost / 2)} XP)` };
     const c = craft; craft = null; setXp(myXp - c.cost);
     if (c.kind === "pot") { inv.pots.push({ p: c.p, w: 1, nul: isWolfCamp() ? 1 : 0 }); inv.potI = inv.pots.length - 1; toast(`Potion de ${POTS[c.p].name} prête (touche 3). −${c.cost} XP`, 2200); }
     else if (c.kind === "balle") { ctx.updateData(`oc/${inv.oid}`, { b: (gunState().b || 0) + 1 }); toast(`Une balle de plus dans le fusil. −${c.cost} XP`, 2200); }
@@ -4322,7 +4360,7 @@ export function mount(container, ctx) {
     if (inv.obj === "fusil") shoot();
     else if (inv.obj === "boule") useBoule();
     else if (inv.obj === "marmite") toast("Clic droit pour préparer une potion.", 1500);
-    else if (inv.obj === "poupee") toast(canUse("poupee") ? "Approche-toi d'un passage secret et appuie sur E." : `Il faut ${QDEF.poupee.need} XP pour te servir de la poupée.`, 2000);
+    else if (inv.obj === "poupee") toast(canUse("poupee") ? `Approche-toi d'un passage secret et appuie sur ${touche("interagir")}.` : `Il faut ${QDEF.poupee.need} XP pour te servir de la poupée.`, 2000);
   }
 
   // ----- interaction (E) -----
@@ -4351,7 +4389,7 @@ export function mount(container, ctx) {
     const isDrop = id.startsWith("dr:"), d = isDrop ? o.d : null, p = isDrop ? d.p : o.p;
     if (kind === "pot" && potCount(p) >= POT_MAX(p)) { toast(`Tu as déjà ${POT_MAX(p)} potion${POT_MAX(p) > 1 ? "s" : ""} de ce type.`, 1800); return; }
     if (kind === "quest") {
-      if (inv.obj) { toast(`Tu portes déjà : ${QDEF[inv.obj].name} (G pour le lâcher).`, 2000); return; }
+      if (inv.obj) { toast(`Tu portes déjà : ${QDEF[inv.obj].name} (${touche("lacher")} pour le lâcher).`, 2000); return; }
       const lk = ocS[o.oid]; if (lk && lk.lock === me && now() < lk.until) { toast(`Tu ne peux pas le reprendre avant ${Math.ceil((lk.until - now()) / 1000)} s.`, 1800); return; }
       inv.obj = o.q; inv.oid = o.oid; inv.sel = 0; ctx.setData(`it/${id}`, { h: me }); snd.ramasser();
       toast(`${QDEF[o.q].name} ramassé(e). ${canUse(o.q) ? "Tu peux t'en servir." : `Il te faut ${QDEF[o.q].need} XP pour t'en servir.`}`, 3000);
@@ -4431,11 +4469,11 @@ export function mount(container, ctx) {
       else t = `<b>Marmite · ${myXp} XP</b><br>${POT_IDS.map((p, i) => `<b>${i + 1}</b> ${POTS[p].name} (${POT_COST(p)} XP${potCount(p) >= POT_MAX(p) ? ", complet" : ""})`).join(" · ")}<br><small>Échap ou clic droit pour fermer sans rien dépenser</small>`;
     }
     if (!t && a && !hold) {
-      if (a.t === "door") t = `<b>E</b> ${doors[a.i].open ? "Fermer" : "Ouvrir"}`;
-      else if (a.t === "depot") t = `<b>E</b> Déposer ${inv.res} ressource${inv.res > 1 ? "s" : ""} (+${Math.min(inv.res * XP_RES, XP_MAX - myXp)} XP)`;
+      if (a.t === "door") t = `<b>${touche("interagir")}</b> ${doors[a.i].open ? "Fermer" : "Ouvrir"}`;
+      else if (a.t === "depot") t = `<b>${touche("interagir")}</b> Déposer ${inv.res} ressource${inv.res > 1 ? "s" : ""} (+${Math.min(inv.res * XP_RES, XP_MAX - myXp)} XP)`;
       else if (a.t === "pick") {
         const k = a.o.k, lk = k === "quest" && ocS[a.o.oid];
-        t = k === "quest" ? `<b>E</b> Ramasser : ${QDEF[a.o.q].name}${lk && lk.lock === me && now() < lk.until ? ` (dans ${Math.ceil((lk.until - now()) / 1000)} s)` : ""}` : `<b>E</b> Ramasser ${{ res: "la ressource", pot: "la potion", trap: "le piège", leaf: "les feuilles" }[k]}`;
+        t = k === "quest" ? `<b>${touche("interagir")}</b> Ramasser : ${QDEF[a.o.q].name}${lk && lk.lock === me && now() < lk.until ? ` (dans ${Math.ceil((lk.until - now()) / 1000)} s)` : ""}` : `<b>${touche("interagir")}</b> Ramasser ${{ res: "la ressource", pot: "la potion", trap: "le piège", leaf: "les feuilles" }[k]}`;
       }
     }
     if (hold) t = `<small>${hold.label}</small><div class="lg-hold"><u style="width:${Math.min(100, hold.k * 100)}%"></u></div>`;
@@ -4917,7 +4955,7 @@ export function mount(container, ctx) {
       const n2 = (st.day || 1) >= 2, od = wpS.o && wpS.o[me], nn = wpS.n, hw = Math.ceil(15 - (t - lastHowl)), nt = st.phase === "night";
       main = charging > 0 ? "Coup chargé" : "Griffe";
       h = C("Clic", "griffe", "", { t: R, on: !(charging > 0) }) + C("Clic dr.", "charge", "1 s", { t: R, on: charging > 0 }) +
-        C("A", "odeurs", od ? "utilisé" : n2 ? "×1" : "nuit 2", { t: R, op: od || !n2 ? 0.35 : 1 }) + C("R", "lune", nn ? "utilisé" : n2 ? "×1" : "nuit 2", { t: R, op: nn || !n2 ? 0.35 : 1 }) + C("H", "hurler", hw > 0 ? hw + " s" : "", { t: R, op: hw > 0 || !nt ? 0.35 : 1 });
+        C(touche("odeurs"), "odeurs", od ? "utilisé" : n2 ? "×1" : "nuit 2", { t: R, op: od || !n2 ? 0.35 : 1 }) + C(touche("nuit"), "lune", nn ? "utilisé" : n2 ? "×1" : "nuit 2", { t: R, op: nn || !n2 ? 0.35 : 1 }) + C(touche("hurler"), "hurler", hw > 0 ? hw + " s" : "", { t: R, op: hw > 0 || !nt ? 0.35 : 1 });
     } else {
       const pt = inv.pots[inv.potI], o = inv.obj, manque = o ? QDEF[o].need - myXp : 0;
       if (inv.sel === 1) main = "Piège"; else if (inv.sel === 2) main = "Feuilles"; else if (inv.sel === 3) { const pn = pt && potName(pt.p, pt.w); main = !pt ? "Aucune potion" : pn === "?" ? "Potion inconnue" : `Potion : ${pn}`; } else if (o) main = QDEF[o].name;
@@ -4935,7 +4973,7 @@ export function mount(container, ctx) {
   function catHud() {
     if (catOpen && (!inGame() || !loot || amGhost())) catOpen = false;
     show("lg-cat", catOpen); if (!catOpen) return;
-    const camp = isWolfCamp(), tete = (i, n, c, o) => `<div class="e">${icoS(i, 56, c)}<div style="flex:1"><div class="h-tit" style="color:${c}">${n}</div><p>${o}</p></div><small>${keyT("Tab")} Fermer</small></div>`;
+    const camp = isWolfCamp(), tete = (i, n, c, o) => `<div class="e">${icoS(i, 56, c)}<div style="flex:1"><div class="h-tit" style="color:${c}">${n}</div><p>${o}</p></div><small>${keyT(touche("role"))} Fermer</small></div>`;
     let h;
     if (camp) {
       const meute = Object.keys(roster()).filter((id) => id !== me && st.roles[id] === "w").map((id) => esc(nameOf(id))), n2 = (st.day || 1) >= 2;
@@ -4947,8 +4985,8 @@ export function mount(container, ctx) {
         bl("loup", "Au crépuscule, se transformer", "#FF8A78", `Isole-toi avant la nuit : la transformation t'immobilise ${durs().transform} secondes, et ceux qui te voient sauront qui tu es.`) +
         bl("lune", "La nuit, chasser", "#B4C6F0", `Les villageois voient ??? à la place de ton nom et entendent une voix déformée. ${meute.length ? `Les loups, eux, se reconnaissent : ta meute, c'est ${meute.join(" et ")}.` : "Tu es le seul loup de la partie."} Ton sprint est très rapide mais ne dure que ${SPEED.wSprintDur} secondes.`) +
         `</div><div><h3>Pouvoirs</h3>` + pw("griffe", "Griffe", "Clic gauche", `${ATTACK.quickDmg} dégâts, à courte portée`, "Toujours disponible") + pw("charge", "Coup chargé", "Clic droit 1 s", `${ATTACK.chargedDmg} dégâts, droit devant`, "Toujours disponible") +
-        pw("odeurs", "Odeurs", "A", "Montre le trajet des villageois pendant 20 s", od ? "1 fois par partie, déjà utilisé" : n2 ? "1 fois par partie, disponible" : "1 fois par partie, dès la 2e nuit", !od && n2) +
-        pw("lune", "Nuit noire", "R", "Aveugle les villageois pendant 10 s", nn ? "1 fois pour toute la meute, déjà utilisée" : n2 ? "1 fois pour toute la meute, disponible" : "1 fois pour toute la meute, dès la 2e nuit", !nn && n2) + pw("hurler", "Hurler", "H", "Tout le monde t'entend et voit d'où ça vient", "Toutes les 15 s") + `</div></div>`;
+        pw("odeurs", "Odeurs", touche("odeurs"), "Montre le trajet des villageois pendant 20 s", od ? "1 fois par partie, déjà utilisé" : n2 ? "1 fois par partie, disponible" : "1 fois par partie, dès la 2e nuit", !od && n2) +
+        pw("lune", "Nuit noire", touche("nuit"), "Aveugle les villageois pendant 10 s", nn ? "1 fois pour toute la meute, déjà utilisée" : n2 ? "1 fois pour toute la meute, disponible" : "1 fois pour toute la meute, dès la 2e nuit", !nn && n2) + pw("hurler", "Hurler", touche("hurler"), "Tout le monde t'entend et voit d'où ça vient", "Toutes les 15 s") + `</div></div>`;
     } else {
       const ob = (q, d) => { if (((st.loot && st.loot.q && st.loot.q[q]) ?? 1) < 1) return ""; const m = QDEF[q].need - myXp, ok = m <= 0; return `<div class="o">${icoS(q, 44, undefined, ok ? "" : "opacity:.45")}<div><strong><span>${QDEF[q].name}${inv.obj === q ? ", en ta possession" : ""}</span><span style="color:${ok ? "#c4e88f" : "#ff9c8c"}">${QDEF[q].need} XP</span></strong><small>${ok ? "" : `Il te manque ${m} XP. `}${d}</small></div></div>`; };
       const co = POT_IDS.filter((p) => knownS && knownS[p]), inc = POT_IDS.filter((p) => !co.includes(p)), hx = (p) => hexCss(loot.colors[p]);
@@ -4957,7 +4995,7 @@ export function mount(container, ctx) {
         `<strong style="display:flex;justify-content:space-between;font-size:18px"><span>Ressources portées</span><span>${inv.res} / ${RES_CARRY}</span></strong><h3>Survivre</h3><div>La nuit, cache-toi et parle bas : les loups t'entendent. Le matin, vote pour démasquer les coupables.</div></div>` +
         `<div><h3>Objets de rôle</h3>${ob("fusil", `Une balle coûte ${CRAFT.balle.cost} XP.`)}${ob("marmite", "Prépare des potions, de 10 à 150 XP.")}${ob("boule", `Entends tout le monde. La charger coûte ${CRAFT.charge.cost} XP.`)}${ob("poupee", "Emprunte les passages secrets.")}<small>Tout le monde peut ramasser ces objets, loups compris.</small></div>` +
         `<div style="gap:9px"><h3>Potions de la partie</h3>${co.map((p) => `<div class="o" style="gap:10px">${icoS("potion", 30, hx(p))}<div><div style="font-size:17px;line-height:19px;font-weight:700">${POTS[p].name}</div><small style="font-size:15px;line-height:17px">${POT_COURT[p]}</small></div></div>`).join("")}` +
-        (inc.length ? `<div style="font-weight:700">Pas encore identifiées</div><div style="display:flex;gap:4px;flex-wrap:wrap">${inc.map((p) => icoS("potion", 32, hx(p))).join("")}</div>` : "") + `<small>${keyT("F")} Boire &nbsp; ${keyT("G")} Lâcher</small><small>${keyT("Clic gauche")} Lancer, zone de 4 m</small></div></div>`;
+        (inc.length ? `<div style="font-weight:700">Pas encore identifiées</div><div style="display:flex;gap:4px;flex-wrap:wrap">${inc.map((p) => icoS("potion", 32, hx(p))).join("")}</div>` : "") + `<small>${keyT(touche("boire"))} Boire &nbsp; ${keyT(touche("lacher"))} Lâcher</small><small>${keyT("Clic gauche")} Lancer, zone de 4 m</small></div></div>`;
     }
     H("lg-cat", `<div class="c">${h}</div>`);
   }
@@ -4966,7 +5004,7 @@ export function mount(container, ctx) {
   const carteXY = (x, z) => [((x + OX) * 3 - 78) / 1644, ((z + OZ) * 3 - 76) / 1256];
   const LIEUX = [["Église", 3, -48], ["Place", 0, -8], ["Halle", 33, 28], ["Grand manoir", 127, 6], ["Moulin à eau", -66, 34], ["Chasseurs", -196, 130], ["Fort en ruine", -190, -136], ["Lac du Fau", 29, -138], ["Mine", 138, -75], ["Grange", 115, 142], ["Carrière", 0, 196], ["Refuge", 256, -40], ["Champs", 235, 132], ["Second manoir", 76, 104]];
   $("lg-map").innerHTML = `<div class="f"><div class="z" id="lg-mapZ" style="background-image:url(${CARTE_IMG})">${LIEUX.map(([n, x, z]) => { const [u, v] = carteXY(x, z); return `<span class="lieu" style="left:${u * 100}%;top:${v * 100}%">${n}</span>`; }).join("")}<span class="moi" id="lg-mapM"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="#D8483A" opacity=".35"/><path d="M24 6 L37 38 L24 31 L11 38Z" fill="#D8483A" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/></svg></span></div></div>
-    <div class="d"><div class="h-tit">Plateau de Hautbourg</div><p>La flèche rouge, c'est toi. La pointe montre où tu regardes.</p><p>Les autres joueurs n'apparaissent jamais sur la carte. Tu peux continuer à marcher pendant qu'elle est ouverte.</p><div class="t"><span id="lg-mapT"></span><span>${keyT("N")} Fermer la carte</span><span>${keyT("Molette")} Zoomer</span></div></div>`;
+    <div class="d"><div class="h-tit">Plateau de Hautbourg</div><p>La flèche rouge, c'est toi. La pointe montre où tu regardes.</p><p>Les autres joueurs n'apparaissent jamais sur la carte. Tu peux continuer à marcher pendant qu'elle est ouverte.</p><div class="t"><span id="lg-mapT"></span><span id="lg-mapN"></span><span>${keyT("Molette")} Zoomer</span></div></div>`;
   function mapHud() {
     if (mapOpen && (!inGame() || darkOn() || ["vote", "hang", "transform", "end"].includes(st.phase))) mapOpen = false;
     show("lg-map", mapOpen); if (!mapOpen) return;
@@ -4974,6 +5012,7 @@ export function mount(container, ctx) {
     const tx = clamp(419 - u * 838 * mapZ, 838 * (1 - mapZ), 0), ty = clamp(320 - v * 640 * mapZ, 640 * (1 - mapZ), 0);
     S("lg-mapZ", "transform", `translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) scale(${mapZ})`);
     S("lg-mapM", "left", (u * 100).toFixed(2) + "%"); S("lg-mapM", "top", (v * 100).toFixed(2) + "%"); S("lg-mapM", "transform", `scale(${(1 / mapZ).toFixed(3)}) rotate(${a.toFixed(1)}deg)`);
+    H("lg-mapN", `${keyT(touche("carte"))} Fermer la carte`);
     H("lg-mapT", `${$("lg-topL").textContent}${$("lg-topT").textContent ? ", il reste " + $("lg-topT").textContent : ""}`);
   }
   on(shell, "wheel", (e) => { if (!mapOpen) return; e.preventDefault(); mapZ = clamp(mapZ * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 1, 4); for (const l of shell.querySelectorAll(".lieu")) l.style.transform = `translate(-50%,-50%) scale(${1 / mapZ})`; }, { passive: false });
@@ -5045,8 +5084,8 @@ export function mount(container, ctx) {
   }
   function specHud() {
     const v = amGhost() && running(); show("lg-spec", v); if (!v) return;
-    H("lg-spec", spec ? `<div class="q">Tu vois et entends comme<div class="h-tit" style="color:${esc(colorOf(spec))}">${esc(nameOf(spec))}</div></div><div class="a"><span>${keyT("Clic gauche")} Suivant</span><span>${keyT("Clic droit")} Précédent</span><span>${keyT("P")} Vue</span><span>${keyT("Espace")} Vol libre</span></div>`
-      : `<div class="q"><div class="h-tit" style="color:#f2f4f8">Vol libre</div></div><div class="a"><span>${keyT("Espace")} Monter</span><span>${keyT("C")} Descendre</span><span>${keyT("Clic gauche")} Suivre un joueur</span></div>`);
+    H("lg-spec", spec ? `<div class="q">Tu vois et entends comme<div class="h-tit" style="color:${esc(colorOf(spec))}">${esc(nameOf(spec))}</div></div><div class="a"><span>${keyT("Clic gauche")} Suivant</span><span>${keyT("Clic droit")} Précédent</span><span>${keyT(touche("vue"))} Vue</span><span>${keyT(touche("sauter"))} Vol libre</span></div>`
+      : `<div class="q"><div class="h-tit" style="color:#f2f4f8">Vol libre</div></div><div class="a"><span>${keyT(touche("sauter"))} Monter</span><span>${keyT(touche("accroupir"))} Descendre</span><span>${keyT("Clic gauche")} Suivre un joueur</span></div>`);
   }
 
   // ================= PASSAGES SECRETS (petite fille : la poupée et assez d'XP) =================
@@ -5068,7 +5107,7 @@ export function mount(container, ctx) {
   function passageTick() {
     const pf = petiteFille(), t = tnow();
     for (const p of PASSAGES) { p.halo ??= (() => { const s = new THREE.Sprite(sparkMat); s.position.set(p.x, p.y + 0.1, p.z); scene.add(s); return s; })(); p.halo.visible = pf; if (pf) { const k = 1.5 + 0.25 * Math.sin(t * 3); p.halo.scale.set(k, k, 1); } }
-    const pp = passageProche(); if (pp) H("lg-passage", `<b>E</b><span>Se glisser dans le passage<br><small>Sortie : ${pp.vers.nom}</small></span>`);
+    const pp = passageProche(); if (pp) H("lg-passage", `<b>${touche("interagir")}</b><span>Se glisser dans le passage<br><small>Sortie : ${pp.vers.nom}</small></span>`);
     show("lg-passage", !!pp, "flex");
   }
 
@@ -5117,7 +5156,7 @@ export function mount(container, ctx) {
   // l'écran a besoin de la souris : on la rend au joueur, puis on la reprend à la fermeture
   const libereSouris = () => { if (document.pointerLockElement) document.exitPointerLock?.(); };
   const reprendSouris = () => { try { const p = gl.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch {} };
-  const sourisLibre = () => !!panneau || voteOpen || !!(st && st.phase === "end" && inGame());
+  const sourisLibre = () => menuOpen || !!panneau || voteOpen || !!(st && st.phase === "end" && inGame());
   function ouvre(p) { panneau = panneau === p ? null : p; vue = panneau === "perso" ? 2 : 0; camD = 0.4; if (panneau) libereSouris(); else reprendSouris(); }
 
   // ----- règles : seul l'hôte les écrit -----
@@ -5148,14 +5187,14 @@ export function mount(container, ctx) {
     const ids = Object.keys(players()), tous = ids.length && ids.every(estPret);
     if (tous && ctx.isHost()) {
       if (ids.length < 2 && !regles().creatif) { toast("Il faut au moins 2 joueurs, ou le mode créatif.", 2500); return; }
-      ensureAudio(); startGame(nbLoups(), regles().creatif); panneau = null; vue = 0; reprendSouris(); return;
+      ensureAudio(); startGame(nbLoups(), regles().creatif); panneau = null; reprendSouris(); return;
     }
     ctx.updateData(`sal/${me}`, { p: estPret(me) ? 0 : 1 }); snd.menu();
   }
 
   // ----- chaque image, dans le salon : tout le monde est à sa place dans le cercle -----
   function salonTick() {
-    if (!enSalon()) { if (dansSalon) { dansSalon = 0; panneau = null; vue = 0; } return; }
+    if (!enSalon()) { if (dansSalon) { dansSalon = 0; panneau = null; vue = settings.vue0 || 0; } return; }
     const t = tnow(), ids = Object.keys(players()).sort(), i = Math.max(0, ids.indexOf(me)), a = (i / Math.max(1, ids.length)) * Math.PI * 2;
     const x = CERCLE.x + Math.sin(a) * CERCLE.r, z = CERCLE.z + Math.cos(a) * CERCLE.r;
     if (!dansSalon) { dansSalon = t || 1; prendAt = t + 0.8; P.pitch = -0.05; P.hp = 100; P.st = 1; P.wind = 0; voteOpen = false; mapOpen = false; catOpen = false; if (salD[me]) ctx.updateData(`sal/${me}`, { p: 0 }); }
@@ -5194,8 +5233,8 @@ export function mount(container, ctx) {
     for (const id of viv) if (V[id]) T[V[id]] = (T[V[id]] || 0) + 1;
     if (amGhost()) { voteOpen = false; return H("lg-vote", ""); }
     const mien = V[me], voix = (id) => (T[id] ? `<em>${T[id]} voix</em>` : "");
-    H("lg-vote", voteOpen ? `<div class="h-pln v-liste"><h2>Qui veux-tu pendre ?</h2><div class="sous" style="margin-bottom:4px">Tu peux changer d'avis jusqu'à la fin du vote.</div>${viv.filter((id) => id !== me).map((id) => `<button data-a="vote" data-v="${esc(id)}" class="${mien === id ? "moi" : ""}">${carre(id)}<span>${esc(nameOf(id))}</span>${voix(id)}</button>`).join("")}<button data-a="vote" data-v="_blanc" class="${mien === "_blanc" ? "moi" : ""}"><i></i><span>Vote blanc</span>${voix("_blanc")}</button><div style="display:flex;justify-content:space-between;margin-top:8px;font-size:18px;font-weight:700"><span>${n} vote${n > 1 ? "s" : ""} sur ${viv.length}</span><span style="font-size:16px">${keyT("B")} Fermer</span></div></div>`
-      : `<div class="v-bloc"><b>B</b><span><strong>${mien ? (mien === "_blanc" ? "Tu votes blanc" : `Tu votes contre ${esc(nameOf(mien))}`) : "Voter"}</strong>${n} vote${n > 1 ? "s" : ""} sur ${viv.length}</span></div>`);
+    H("lg-vote", voteOpen ? `<div class="h-pln v-liste"><h2>Qui veux-tu pendre ?</h2><div class="sous" style="margin-bottom:4px">Tu peux changer d'avis jusqu'à la fin du vote.</div>${viv.filter((id) => id !== me).map((id) => `<button data-a="vote" data-v="${esc(id)}" class="${mien === id ? "moi" : ""}">${carre(id)}<span>${esc(nameOf(id))}</span>${voix(id)}</button>`).join("")}<button data-a="vote" data-v="_blanc" class="${mien === "_blanc" ? "moi" : ""}"><i></i><span>Vote blanc</span>${voix("_blanc")}</button><div style="display:flex;justify-content:space-between;margin-top:8px;font-size:18px;font-weight:700"><span>${n} vote${n > 1 ? "s" : ""} sur ${viv.length}</span><span style="font-size:16px">${keyT(touche("voter"))} Fermer</span></div></div>`
+      : `<div class="v-bloc"><b>${touche("voter")}</b><span><strong>${mien ? (mien === "_blanc" ? "Tu votes blanc" : `Tu votes contre ${esc(nameOf(mien))}`) : "Voter"}</strong>${n} vote${n > 1 ? "s" : ""} sur ${viv.length}</span></div>`);
   }
   function verdictHud() {
     const v = !!(st && st.phase === "hang" && st.hanged && inGame()); show("lg-verdict", v); if (!v) return;
@@ -5265,34 +5304,36 @@ export function mount(container, ctx) {
   }
 
   // ---------------- ENTRÉES ----------------
+  const tenues = {}; // touche enfoncée -> actions en cours
   on(window, "keydown", (e) => {
     if (!shell.isConnected) return;
+    if (ecoute) return nouvelleTouche(e); // menu, onglet Raccourcis : on attend la nouvelle touche
     if (e.target && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
-    const k1 = (e.key || "").toLowerCase(), rep0 = e.repeat;
-    keys[e.code] = true;
-    if (e.code === "KeyV") cry = true;
-    if (e.code === "KeyE" && !rep0) eKeyDown();
-    if (k1 === "m" && !rep0) { menuOpen ? closeMenu() : openMenu(); } // touche M du clavier, en AZERTY comme en QWERTY
-    if (k1 === "a" && !rep0) { if (!powerScent()) seerPower(); }
-    if (e.code === "KeyR" && !rep0) powerDark();
-    if (e.code === "KeyH" && !rep0) wolfHowl();
-    if (e.code === "KeyF" && !rep0) drinkPotion();
-    if (e.code === "KeyG" && !rep0) dropCarried();
-    if (e.code === "Tab" && !rep0 && inGame() && !amGhost()) { catOpen = !catOpen; mapOpen = false; e.preventDefault(); }
-    if (k1 === "n" && !rep0 && inGame()) { mapOpen = !mapOpen; catOpen = false; }
-    if (k1 === "p" && !rep0 && inGame()) cycleVue();
-    if (e.code === "Space" && !rep0 && spec) { spec = null; specLibre = true; vue = 0; }
-    const dg = /^(Digit|Numpad)([1-9])$/.exec(e.code); if (dg && !rep0 && (+dg[2] <= 4 || potMenu)) selectSlot(+dg[2]); // 1 à 4 : objets ; 1 à 8 dans le menu de la marmite
-    if (e.code === "KeyX" && !rep0 && craft) cancelCraft();
-    if (e.code === "Escape" && potMenu) closePotMenu();
-    if (e.code === "KeyB" && !rep0 && st && st.phase === "vote" && inGame() && !isDead(me)) { voteOpen = !voteOpen; if (voteOpen) { catOpen = false; libereSouris(); } else reprendSouris(); }
-    if (enSalon() && !menuOpen && !rep0) { if (k1 === "p") ouvre("perso"); if (k1 === "r" && ctx.isHost()) ouvre("regles"); }
-    if ((e.code === "Enter" || e.code === "NumpadEnter") && !rep0 && !menuOpen) { if (enSalon()) { e.preventDefault(); actionPret(); } else if (st.phase === "end" && finT && tnow() - finT > 6.5) { e.preventDefault(); retourSalon(); } }
-    if (e.code === "Escape" && panneau) { panneau = null; vue = 0; }
-    if (e.code === "Escape" && voteOpen) voteOpen = false;
-    if (locked && ["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab"].includes(e.code)) e.preventDefault();
+    const L = actionsDe(e), neuf = !e.repeat, fait = (a) => neuf && L.includes(a);
+    tenues[e.code] = L; for (const a of L) keys[ACT[a][1]] = true;
+    if (!INTERNES.has(codeN(e.code))) keys[e.code] = true;
+    if (locked && !e.ctrlKey && !e.metaKey && (L.length || e.code.startsWith("Arrow"))) e.preventDefault();
+    if (fait("menu")) return menuOpen ? closeMenu() : openMenu();
+    if (menuOpen) { if (e.code === "Escape") closeMenu(); return; }
+    if (L.includes("crier")) cry = true;
+    if (fait("interagir")) eKeyDown();
+    if (fait("odeurs")) powerScent();
+    if (fait("nuit")) powerDark();
+    if (fait("hurler")) wolfHowl();
+    if (fait("boire")) drinkPotion();
+    if (fait("lacher")) dropCarried();
+    if (fait("annuler") && craft) cancelCraft();
+    if (fait("role") && inGame() && !amGhost()) { catOpen = !catOpen; mapOpen = false; e.preventDefault(); }
+    if (fait("carte") && inGame()) { mapOpen = !mapOpen; catOpen = false; }
+    if (fait("vue")) { if (enSalon()) ouvre("perso"); else if (inGame()) cycleVue(); }
+    if (fait("sauter") && spec) { spec = null; specLibre = true; vue = 0; }
+    if (fait("voter") && st && st.phase === "vote" && inGame() && !isDead(me)) { voteOpen = !voteOpen; if (voteOpen) { catOpen = false; libereSouris(); } else reprendSouris(); }
+    const dg = /^(Digit|Numpad)([1-9])$/.exec(e.code); if (dg && neuf && (+dg[2] <= 4 || potMenu)) selectSlot(+dg[2]); // 1 à 4 : objets ; 1 à 8 dans le menu de la marmite
+    if (neuf && enSalon() && ctx.isHost() && (e.key || "").toLowerCase() === "r") ouvre("regles");
+    if ((e.code === "Enter" || e.code === "NumpadEnter") && neuf) { if (enSalon()) { e.preventDefault(); actionPret(); } else if (st.phase === "end" && finT && tnow() - finT > 6.5) { e.preventDefault(); retourSalon(); } }
+    if (e.code === "Escape") { if (potMenu) closePotMenu(); if (panneau) { panneau = null; vue = 0; } voteOpen = false; }
   });
-  on(window, "keyup", (e) => { keys[e.code] = false; if (e.code === "KeyV") cry = false; if (e.code === "KeyE") eKeyUp(); });
+  on(window, "keyup", (e) => { const L = tenues[e.code] || actionsDe(e); delete tenues[e.code]; for (const a of L) keys[ACT[a][1]] = false; if (!INTERNES.has(codeN(e.code))) keys[e.code] = false; if (L.includes("crier")) cry = false; if (L.includes("interagir")) eKeyUp(); });
   on(window, "blur", () => { for (const k in keys) keys[k] = false; cry = false; charging = 0; });
   on(gl, "click", async () => {
     if (sourisLibre()) return; // un panneau est ouvert : la souris reste libre
