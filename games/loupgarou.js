@@ -1630,11 +1630,11 @@ function makeWorldData() {
   // plateformes : le sol est mis à plat sous chaque bâtiment, puis raccordé en pente douce (raccord plus long si l'écart est grand)
   const PADS = [];
   const addPad = (x, z, ry, w, d, ramp = 4, y = null) => { const p = { u: x + OX, v: z + OZ, c: Math.cos(ry), s: Math.sin(ry), hw: w / 2 + 1.2, hd: d / 2 + 1.2, ramp, y: y == null ? 0 : y + ALT0, fixed: y != null }; PADS.push(p); return p; };
-  for (const p of CARTE3) { if (["mi", "pp", "eg", "gr", "me", "ha", "ft"].includes(p.modele)) continue; if (p.modele === "hm") addPad(p.x, p.z, p.ry, p.w, p.d, 2, PORTAL.floor - ALT0 - 0.02); else addPad(p.x, p.z, p.ry, p.w, p.d); } // carte V3 ; les hangars sont sur le carreau
+  for (const p of CARTE3) { if (["mi", "pp", "eg", "gr", "me", "ft"].includes(p.modele)) continue; if (p.modele === "hm") addPad(p.x, p.z, p.ry, p.w, p.d, 2, PORTAL.floor - ALT0 - 0.02); else p._pad = addPad(p.x, p.z, p.ry, p.w, p.d); } // carte V3 ; les hangars sont sur le carreau
   { const c = HB.church; addPad(c.x + 3.25, c.z, 0, 54, 16, 5); }
   { const b = HB.barn; addPad(b.x, b.z, (-b.rot * Math.PI) / 180, 74, 40, 5); }
   { const m = HB.mill; addPad(m.x, m.z, (-m.rot * Math.PI) / 180, 22, 16, 3); }
-  addPad(HB.halle[0], HB.halle[1], 0, 34, 22); addPad(HB.watertower[0], HB.watertower[1], 0, 12, 12);
+  addPad(HB.watertower[0], HB.watertower[1], 0, 12, 12);
   addPad(HB.silos[0], HB.silos[1] + 11.5, 0, 20, 43); addPad(HB.windmill[0], HB.windmill[1], 0, 12, 12);
   const MAZE = { x0: 104, x1: 148, z0: -24, z1: 44, cell: 4 }; // labyrinthe de haies du parc, sur un terrain plat
   addPad((MAZE.x0 + MAZE.x1) / 2, (MAZE.z0 + MAZE.z1) / 2, 0, MAZE.x1 - MAZE.x0 + 2, MAZE.z1 - MAZE.z0 + 2, 6);
@@ -1988,6 +1988,13 @@ export function mount(container, ctx) {
   const W = makeWorldData();
   const BATS = [], SPINS = []; // bâtiments V3 et roues qui tournent
   const { terrainH } = W;
+  // sol rehaussé : un bâtiment dont un coin touche un sol plus haut (route, place, autre plateforme) a sa plateforme montée à ce niveau, raccordée en pente douce
+  for (const p of CARTE3) {
+    const pd = p._pad; if (!pd) continue;
+    const c = Math.cos(p.ry), s = Math.sin(p.ry); let mx = -1e9;
+    for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) { const lx = (a * p.w) / 2, lz = (b * p.d) / 2; mx = Math.max(mx, terrainH(p.x + lx * c + lz * s, p.z - lx * s + lz * c)); }
+    const y = mx + ALT0; if (y > pd.y + 0.15) { pd.ramp = Math.max(pd.ramp, Math.min(40, (y - pd.y) * 1.8 + 3)); pd.y = y; pd.fixed = true; }
+  }
   let R;
   try { R = new THREE.WebGLRenderer({ canvas: gl, antialias: true }); }
   catch (e) { card.innerHTML = "<h2>3D indisponible</h2><p>Ton navigateur n'a pas pu démarrer WebGL.</p>"; ov.classList.add("on"); return; }
@@ -2281,7 +2288,7 @@ export function mount(container, ctx) {
       w.position.copy(pv.position); pv.parent.add(w); pv.position.set(0, 0, 0); w.add(pv); w.updateMatrixWorld(true);
       const h = pv.localToWorld(new THREE.Vector3(0, 0, 0)), t = pv.localToWorld(new THREE.Vector3(1.12, 0, 0)), L = Math.hypot(t.x - h.x, t.z - h.z);
       const solid = addOSolid(h.x, h.z, Math.atan2(-(t.z - h.z), t.x - h.x), 0, L, h.y, h.y + 2.3, -0.06, 0.06); solid.off = false; blockers.push(solid);
-      doors.push({ pivot: w, solid, open: false, cx: (h.x + t.x) / 2, cz: (h.z + t.z) / 2, ang: 0, target: 0, openAng: (u.sens * Math.PI) / 2 });
+      doors.push({ pivot: w, solid, open: false, cx: (h.x + t.x) / 2, cy: h.y + 1.05, cz: (h.z + t.z) / 2, ang: 0, target: 0, openAng: (u.sens * Math.PI) / 2 });
     }
     // échelles (on grimpe face à l'échelle ; en haut, on arrive sur le plancher, au-delà de la trappe), trappes vers un sous-sol, roues
     g.traverse((o) => {
@@ -3717,8 +3724,7 @@ export function mount(container, ctx) {
   // ---------------- PORTES ----------------
   function toggleDoor() {
     if (amGhost()) return;
-    let best = null, bd = 2.8;
-    doors.forEach((d, i) => { const dd = Math.hypot(d.cx - P.x, d.cz - P.z); if (dd < bd) { bd = dd; best = i; } });
+    const best = nearestDoor();
     if (best === null) return;
     ctx.setData(`doors/${best}`, doors[best].open ? null : 1);
   }
@@ -4271,12 +4277,14 @@ export function mount(container, ctx) {
   // ----- interaction (E) -----
   function nearestItem(maxD = 2.2) {
     let best = null, bd = maxD;
-    const test = (id, o, p) => { const dy = p[1] - P.y; if (dy < -0.8 || dy > 2.2) return; const d = Math.hypot(p[0] - P.x, p[2] - P.z); if (d < bd) { bd = d; best = { id, o, d }; } };
+    bd = 0.75; const test = (id, o, p) => { const d = vise(p[0], p[1] + 0.25, p[2], maxD + 0.8); if (d !== null && d < bd) { bd = d; best = { id, o, d }; } }; // l'objet visé, à portée de main
     for (const [id, o] of itemObj) { const p = itemPos(id); if (p) test(id, o, p); }
     for (const [k, o] of dropObj) test("dr:" + k, o, o.at);
     return best;
   }
-  function nearestDoor() { let best = null, bd = 2.8; doors.forEach((d, i) => { const dd = Math.hypot(d.cx - P.x, d.cz - P.z); if (dd < bd) { bd = dd; best = i; } }); return best; }
+  // écart entre un point et l'axe du regard (null si derrière ou hors de portée) : on agit sur ce qu'on vise
+  function vise(x, y, z, reach) { const e = eyePos(), d = aimDir(), vx = x - e.x, vy = y - e.y, vz = z - e.z, t = vx * d.x + vy * d.y + vz * d.z; if (t < -0.2 || Math.hypot(vx, vy, vz) > reach) return null; return Math.hypot(vx - d.x * t, vy - d.y * t, vz - d.z * t); }
+  function nearestDoor() { let best = null, bd = 0.95; doors.forEach((d, i) => { const dd = vise(d.cx, d.cy ?? terrainH(d.cx, d.cz) + 1.1, d.cz, 3.0); if (dd !== null && dd < bd) { bd = dd; best = i; } }); return best; }
   const nearFountain = () => Math.hypot(P.x - FOUNTAIN.x, P.z - FOUNTAIN.z) < FOUNTAIN.r && Math.abs(P.y - terrainH(0, 0)) < 3;
   function interaction() {
     if (!inGame() || amGhost() || amWolfForm() || !loot) { const d = nearestDoor(); return d !== null ? { t: "door", i: d } : null; }
