@@ -223,7 +223,7 @@ const GAMES_CATALOG = [
     title: "Billard 8-Ball",
     icon: "🎱",
     desc: "Billard américain 1v1 physique : pleines vs rayées, effets de queue, bandes réalistes & bille noire décisive.",
-    ready: false,
+    ready: true,
     scoreMeta: { unit: "victoires", mode: "high" }
   },
   {
@@ -255,7 +255,7 @@ const GAMES_CATALOG = [
     title: "Jeux de Cartes",
     icon: "♠️",
     desc: "Table de cartes multi : Président (Trouduc), Blackjack, 8 Américain & Bataille Corse.",
-    ready: false,
+    ready: true,
     scoreMeta: { unit: "victoires", mode: "high" }
   },
   {
