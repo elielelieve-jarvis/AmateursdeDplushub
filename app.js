@@ -247,7 +247,7 @@ const GAMES_CATALOG = [
     title: "Jeux de Dés",
     icon: "🎲",
     desc: "Pack de classiques avec dés 3D Pokéball : Yam's (Yahtzee), 421, 5000 & duels de hasard.",
-    ready: false,
+    ready: true,
     scoreMeta: { unit: "victoires", mode: "high" }
   },
   {
