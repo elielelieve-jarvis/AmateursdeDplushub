@@ -364,7 +364,7 @@ function creerBatiments(THREE, KITD, BAT, EMPRISES, MBD, envMats) {
     // passages secrets de la petite fille (téléportation) : trappe sombre au pied du mur, côté intérieur
     for (const ps of V.passages_secrets || []) {
       const f = FACES.find((q) => q.id === ps.mur), N = NIV.find((q) => q.id === ps.niveau), y = N.plancher + 0.24, o = EP + 0.03;
-      (g.userData.passages ??= []).push(f.h ? [LX(ps.position), y, LZ(f.pos + f.n[1] * o)] : [LX(f.pos + f.n[0] * o), y, LZ(ps.position)]);
+      (g.userData.passages ??= []).push(f.h ? [LX(ps.position), y, LZ(f.pos + f.n[1] * o), LX(ps.position), LZ(f.pos + f.n[1] * (o + 1))] : [LX(f.pos + f.n[0] * o), y, LZ(ps.position), LX(f.pos + f.n[0] * (o + 1)), LZ(ps.position)]);
       if (f.h) b.box(0.55, 0.45, 0.06, LX(ps.position), y, LZ(f.pos + f.n[1] * o), "W_WOODD");
       else b.box(0.06, 0.45, 0.55, LX(f.pos + f.n[0] * o), y, LZ(ps.position), "W_WOODD");
     }
@@ -1985,13 +1985,38 @@ export function mount(container, ctx) {
     .h-spec .q { padding: 12px 16px; font-size: 16px; line-height: 20px; color: #dde3ec; } .h-spec .q .h-tit { font-size: 38px; line-height: 40px; }
     .h-spec .a { display: flex; justify-content: center; gap: 22px; padding: 9px 0 11px; background: rgba(5,8,13,.6); font-size: 16px; font-weight: 600; }
     .lg-raccourcis { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 18px; font-size: .88rem; } .lg-raccourcis b { color: #f0b545; margin-right: 8px; }
+    .h-ecran { position: absolute; inset: 0; display: none; pointer-events: none; }
+    .h-ecran button, .h-ecran .clic, .h-ecran label { pointer-events: auto; }
+    .h-ecran button { font: 600 18px "LG Barlow", "Arial Narrow", sans-serif; color: #f2f4f8; background: #2b364a; border: 2px solid #05080d; cursor: pointer; padding: 0; }
+    .h-ecran button:hover:not(:disabled) { filter: brightness(1.15); } .h-ecran button:focus-visible { outline: 3px solid #f0b545; outline-offset: 2px; }
+    .h-ecran h2 { margin: 0; font: 600 30px/34px "LG Grenze", Georgia, serif; }
+    .h-pln { position: absolute; box-sizing: border-box; background: #131a27; border: 2px solid #05080d; pointer-events: auto; }
+    .h-ecran .sous { font-size: 16px; line-height: 20px; color: #c3cbd8; }
+    .s-ban { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; height: 44px; padding: 0 18px; font-size: 18px; font-weight: 600; white-space: nowrap; } .s-ban .h-tit { font-size: 27px; line-height: 32px; }
+    .s-res { position: absolute; left: 14px; top: 14px; width: 210px; box-sizing: border-box; padding: 10px 14px 12px; } .s-res h2 { font-size: 25px; line-height: 30px; margin-bottom: 4px; } .s-res p { margin: 0; display: flex; justify-content: space-between; font-size: 17px; line-height: 24px; font-weight: 600; } .s-res p span:first-child { color: #c3cbd8; }
+    .s-pas { display: flex; align-items: center; height: 40px; font-size: 18px; font-weight: 600; } .s-pas span { flex: 1; } .s-pas b { width: 70px; text-align: center; font-size: 19px; font-variant-numeric: tabular-nums; } .h-ecran .s-pas button { width: 40px; height: 36px; font-size: 22px; line-height: 20px; }
+    .s-gr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+    .h-ecran .s-ch { height: 88px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; font-size: 17px; line-height: 22px; background: #1f283a; border-width: 3px; overflow: hidden; } .s-ch > span { display: block; width: 84px; height: 56px; overflow: hidden; } .s-ch svg { width: 84px; height: 154px; }
+    .h-ecran .s-co { height: 54px; padding: 0 8px; display: flex; align-items: center; gap: 9px; text-align: left; font-size: 17px; line-height: 19px; background: #1f283a; border-width: 3px; } .s-co i { width: 26px; height: 26px; flex: none; border: 2px solid #05080d; } .h-ecran .s-co:disabled { color: #9ba6b7; background: #131a27; cursor: not-allowed; }
+    .h-ecran .on { border-color: #f0b545; }
+    .s-pret { position: absolute; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; } .s-pret .l { display: flex; align-items: center; gap: 16px; padding: 8px 18px 8px 8px; font-size: 23px; line-height: 28px; font-weight: 700; white-space: nowrap; } .h-ecran .s-pret button { height: 54px; padding: 0 18px; display: flex; align-items: center; gap: 12px; font-size: 23px; font-weight: 700; }
+    .s-aide { padding: 5px 14px; font-size: 17px; line-height: 22px; font-weight: 600; }
+    .s-nom { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 6px; height: 28px; box-sizing: border-box; padding: 0 9px; font-size: 17px; font-weight: 700; white-space: nowrap; }
+    .v-bloc { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 10px 20px 10px 10px; background: rgba(13,18,28,.9); border: 2px solid #f0b545; font-size: 18px; line-height: 22px; color: #dde3ec; white-space: nowrap; } .v-bloc > b { width: 50px; height: 50px; background: #f2f4f8; color: #10151f; font-size: 32px; line-height: 50px; text-align: center; } .v-bloc strong { display: block; font-size: 24px; line-height: 28px; color: #f2f4f8; }
+    .v-liste { left: 40px; top: 74px; width: 400px; max-height: calc(100% - 90px); overflow: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 5px; } .h-ecran .v-liste button { flex: none; height: 46px; padding: 0 12px; display: flex; align-items: center; gap: 12px; text-align: left; font-size: 19px; font-weight: 700; background: #1f283a; } .h-ecran .v-liste button.moi { background: #f0b545; color: #1b1404; } .v-liste i { width: 18px; height: 18px; flex: none; border: 2px solid #05080d; } .v-liste button span { flex: 1; } .v-liste em { font-style: normal; font-size: 17px; }
+    .v-verdict { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); padding: 14px 44px 18px; text-align: center; font-size: 22px; line-height: 28px; font-weight: 600; white-space: nowrap; background: #131a27; border: 2px solid #05080d; } .v-verdict .h-tit { font-size: 68px; line-height: 72px; }
+    .f-noir { position: absolute; inset: 0; background: #05070c; animation: lgfondu 1.6s ease-out both; } @keyframes lgfondu { from { opacity: 0; } to { opacity: 1; } }
+    .f-titre { position: absolute; left: 0; right: 0; top: 50%; margin-top: -250px; text-align: center; font-size: 26px; line-height: 34px; font-weight: 600; animation: lgfondu 1.4s 1s ease-out both; } .f-titre .h-tit { font-size: 116px; line-height: 120px; } .f-titre .qui { display: flex; justify-content: center; align-items: flex-end; gap: 16px; margin-top: 24px; height: 294px; } .f-titre .qui span { display: block; width: 120px; height: 220px; } .f-titre .qui .loup { width: 160px; height: 293px; }
+    .f-recap { position: absolute; left: 50%; top: 50%; width: 1160px; height: 646px; margin: -326px 0 0 -580px; } .f-recap h1 { margin: 0 0 22px; font: 600 54px/56px "LG Grenze", Georgia, serif; }
+    .f-log { position: absolute; left: 0; top: 78px; width: 740px; bottom: 0; overflow: auto; pointer-events: auto; } .f-log div { display: grid; grid-template-columns: 30px 96px 160px 1fr; gap: 10px; align-items: center; height: 54px; border-top: 2px solid #1f283a; font-size: 19px; line-height: 22px; font-weight: 600; } .f-log i, .f-loups i { display: inline-block; width: 13px; height: 13px; border: 2px solid #05080d; margin-right: 8px; } .f-log span { overflow: hidden; text-overflow: ellipsis; }
+    .f-dr { position: absolute; right: 0; top: 78px; width: 360px; bottom: 0; display: flex; flex-direction: column; gap: 14px; font-size: 18px; line-height: 25px; color: #c3cbd8; } .f-loups { display: flex; gap: 16px; } .f-loups > div { flex: 1; min-width: 0; background: #131a27; padding: 14px 4px 12px; text-align: center; font-size: 20px; line-height: 26px; font-weight: 700; color: #f2f4f8; } .f-loups .d { display: block; width: 90px; height: 165px; margin: 0 auto 8px; } .f-loups small { display: block; font-size: 17px; line-height: 21px; font-weight: 600; color: #c3cbd8; } .h-ecran .f-dr button { margin-top: auto; height: 58px; background: #f0b545; color: #1b1404; font-size: 22px; font-weight: 700; }
   </style>
   <div class="lg-shell" id="lg-shell">
     <canvas class="lg-gl" id="lg-gl"></canvas>
     <div class="lg-hud" id="lg-hud">
       <div class="lg-hurt" id="lg-hurt"></div>
       <div class="h-role h-pan h-tit" id="lg-role"></div>
-      <div class="h-top h-pan"><div class="l"><span class="h-ic" id="lg-topI" style="width:24px;height:24px"></span><span class="h-tit" id="lg-topL">Loup-Garou</span><span class="t" id="lg-topT"></span></div><div class="b"><b id="lg-topB"></b></div></div>
+      <div class="h-top h-pan" id="lg-topP"><div class="l"><span class="h-ic" id="lg-topI" style="width:24px;height:24px"></span><span class="h-tit" id="lg-topL">Loup-Garou</span><span class="t" id="lg-topT"></span></div><div class="b"><b id="lg-topB"></b></div></div>
       <div class="h-list h-pan" id="lg-right"></div>
       <div class="lg-cross" id="lg-cross"></div>
       <div class="h-nom h-pan" id="lg-nom"></div>
@@ -2011,6 +2036,11 @@ export function mount(container, ctx) {
       <div class="h-spec h-pan" id="lg-spec"></div>
       <div class="h-tab" id="lg-cat"></div>
       <div class="h-map" id="lg-map"></div>
+      <div class="h-ecran" id="lg-noms"></div>
+      <div class="h-ecran" id="lg-salon"></div>
+      <div class="h-ecran" id="lg-vote"></div>
+      <div class="h-ecran" id="lg-verdict"></div>
+      <div class="h-ecran" id="lg-fin" style="z-index:4"></div>
       <div class="lg-toast" id="lg-toast"></div>
     </div>
     <button class="lg-btn lg-fs" id="lg-fsbtn">Plein écran</button>
@@ -2341,7 +2371,7 @@ export function mount(container, ctx) {
         const cs = [[x0, z0], [x1, z1]].map(([x, z]) => { const v = o.localToWorld(new THREE.Vector3(x, 0, z)), dx = v.x - p.x, dz = v.z - p.z; return [dx * c - dz * s, dx * s + dz * c]; });
         B.creux.push([Math.min(cs[0][0], cs[1][0]), Math.max(cs[0][0], cs[1][0]), Math.min(cs[0][1], cs[1][1]), Math.max(cs[0][1], cs[1][1])]); B.sousSol = true;
       }
-      for (const [x, y, z] of o.userData.passages || []) PASSAGES.push(o.localToWorld(new THREE.Vector3(x, y, z)));
+      for (const [x, y, z, ax, az] of o.userData.passages || []) { const a = o.localToWorld(new THREE.Vector3(x, y, z)), b = o.localToWorld(new THREE.Vector3(ax, y, az)); PASSAGES.push({ x: a.x, y: a.y, z: a.z, ax: b.x, az: b.z, ay: a.y - 0.24, nom: "la crypte de l'église" }); }
       if (o.userData.spin) SPINS.push(o.userData.spin);
     });
     // maillage de collision : tout le bâtiment et son mobilier, sauf les vantaux (comme dans la vitrine)
@@ -2857,10 +2887,22 @@ export function mount(container, ctx) {
   function avMat(c) { const m = new THREE.MeshLambertMaterial({ color: c, flatShading: true }); m.userData.base = new THREE.Color(c); return m; }
   function addP(p, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; p.add(m); return m; }
   function G(x = 0, y = 0, z = 0, p) { const g = new THREE.Group(); g.position.set(x, y, z); if (p) p.add(g); return g; }
-  function buildVillager(color) {
+  // couvre-chefs du salon, posés sur la tête (centre de la tête en 0, visage vers +z)
+  function coiffer(head, nom, mk) {
+    const C = (rt, rb, h, col, y, n = 10) => addP(head, new THREE.CylinderGeometry(rt, rb, h, n), mk(col), 0, y, 0);
+    const dome = (rr, col, y) => addP(head, new THREE.SphereGeometry(rr, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2), mk(col), 0, y, 0);
+    if (nom === "paille") { C(0.31, 0.32, 0.025, 0xd3aa50, 0.12); C(0.13, 0.17, 0.15, 0xe8c978, 0.2); C(0.172, 0.176, 0.04, 0x8a4b2c, 0.145); }
+    else if (nom === "beret") { const b = addP(head, new THREE.SphereGeometry(0.22, 9, 6), mk(0x33406a), 0.04, 0.17, 0); b.scale.set(1.05, 0.42, 1.05); addP(head, new THREE.CylinderGeometry(0.012, 0.015, 0.06, 5), mk(0x222b49), 0.04, 0.28, 0); }
+    else if (nom === "bonnet") { dome(0.2, 0xc8463a, 0.08).scale.y = 1.15; C(0.205, 0.205, 0.08, 0xede7da, 0.08); addP(head, new THREE.IcosahedronGeometry(0.06, 0), mk(0xede7da), 0, 0.33, 0); }
+    else if (nom === "capuche") { const m = mk(0x4b6440); m.side = THREE.DoubleSide; addP(head, new THREE.SphereGeometry(0.235, 10, 7, Math.PI / 2 + 0.85, Math.PI * 2 - 1.7), m, 0, 0.02, -0.02); addP(head, new THREE.CylinderGeometry(0.17, 0.33, 0.17, 9), m, 0, -0.24, 0); }
+    else if (nom === "feutre") { C(0.29, 0.3, 0.02, 0x3c4f3e, 0.12); C(0.12, 0.17, 0.17, 0x4f6650, 0.21); const f = addP(head, new THREE.ConeGeometry(0.025, 0.3, 4), mk(0xd8483a), 0.17, 0.27, 0); f.rotation.z = -0.5; }
+    else if (nom === "mineur") { dome(0.21, 0xe0ac34, 0.07); C(0.25, 0.25, 0.02, 0xb98720, 0.075); const l = mk(0xfff3c2); l.emissive.set(0x8a7a40); addP(head, new THREE.CylinderGeometry(0.045, 0.045, 0.05, 8), l, 0, 0.16, 0.2, Math.PI / 2); }
+    else if (nom === "hautdeforme") { C(0.27, 0.28, 0.02, 0x1c2029, 0.12); C(0.175, 0.16, 0.32, 0x2c3240, 0.28); C(0.166, 0.166, 0.05, 0xc8463a, 0.155); }
+  }
+  function buildVillager(color, coiffe = "paille") {
     const g = G(), mats = [];
     const mk = (c) => { const m = avMat(c); mats.push(m); return m; };
-    const skin = mk(0xe0b08a), pants = mk(0x474a5c), shoe = mk(0x2a211a), tm = mk(color), hm = mk(new THREE.Color(color).multiplyScalar(0.55).getHex()), hair = mk(0x4a3222), dark = mk(0x1a1410);
+    const skin = mk(0xe0b08a), pants = mk(0x474a5c), shoe = mk(0x2a211a), tm = mk(color), hair = mk(0x4a3222), dark = mk(0x1a1410);
     const P = { legs: [], arms: [], mats };
     for (const s of [-1, 1]) {
       const hip = G(s * 0.11, 0.86, 0, g);
@@ -2874,8 +2916,7 @@ export function mount(container, ctx) {
     addP(head, new THREE.IcosahedronGeometry(0.17, 1), skin).scale.set(1, 1.12, 1);
     addP(head, new THREE.ConeGeometry(0.035, 0.09, 4), skin, 0, -0.01, 0.19, Math.PI / 2);
     addP(head, new THREE.SphereGeometry(0.185, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.5), hair, 0, 0.02, -0.01);
-    addP(head, new THREE.CylinderGeometry(0.29, 0.3, 0.025, 10), hm, 0, 0.13, 0);
-    addP(head, new THREE.ConeGeometry(0.16, 0.26, 8), hm, 0, 0.26, 0);
+    coiffer(head, coiffe, mk);
     for (const s of [-1, 1]) {
       const sh = G(s * 0.36, 1.37, 0, g); sh.rotation.z = s * 0.08;
       addP(sh, new THREE.CylinderGeometry(0.07, 0.062, 0.36, 7), tm, 0, -0.18, 0);
@@ -2947,6 +2988,9 @@ export function mount(container, ctx) {
   let posData = {};        // positions des autres
   let deadData = {};       // morts
   let votesData = {};      // votes
+  let salD = {}, salCoul = {}, reglesD = null, logD = {}; // salon : choix de chacun, couleurs attribuées, règles, journal des éliminations
+  const PALETTE = [["Rouge", "#D8483A"], ["Bordeaux", "#7A2436"], ["Gris", "#8A93A0"], ["Vert", "#3FA66B"], ["Bleu", "#3F7FD6"], ["Rose", "#E58AC0"], ["Jaune", "#F0B545"], ["Violet", "#8C5BD6"], ["Orange", "#E8762C"], ["Turquoise", "#35B8BD"], ["Blanc", "#F2F2F2"], ["Brun", "#9A6B44"]];
+  const enSalon = () => !st || !st.phase || st.phase === "lobby";
   const others = new Map(); // id -> { group, vil, wolf, corpse, snaps:[], phase }
   const keys = {};
   let testFly = false, testStam = false, menuOpen = false;
@@ -2962,7 +3006,8 @@ export function mount(container, ctx) {
   const amWolfForm = () => wolfForm(me);
   const amGhost = () => inGame() && isDead(me);
   const visionLoup = () => amWolfForm() || !!(spec && wolfForm(spec));
-  const colorOf = (id) => (roster()[id] && roster()[id].color) || (players()[id] && players()[id].color) || "#c8463a";
+  const coiffeOf = (id) => (roster()[id] && roster()[id].hat) || (salD[id] && salD[id].h) || "paille";
+  const colorOf = (id) => (roster()[id] && roster()[id].color) || salCoul[id] || (players()[id] && players()[id].color) || "#c8463a";
   const nameOf = (id) => (roster()[id] && roster()[id].name) || (players()[id] && players()[id].name) || "?";
 
   function toast(t, ms = 3500) {
@@ -3038,12 +3083,16 @@ export function mount(container, ctx) {
     if (slow) { fxL.fallSlow = tnow() + 3; hurtFlash(); snd.chute(); }
     if (inWater && fall > 1.5 && inGame()) snd.plouf();
   }
-  function hurt(dmg, by) {
+  function elimine(id, d) { // d : { by, k: celui qui a tué, x, y, z, v: voix }
+    const at = now(); ctx.setData(`dead/${id}`, { ...d, day: st.day || 1 });
+    ctx.setData(`log/${at.toString(36)}${Math.random().toString(36).slice(2, 5)}`, { id, by: d.by, k: d.k || null, v: d.v || 0, ph: st.phase, day: st.day || 1, at });
+  }
+  function hurt(dmg, by, k) {
     if (!inGame() || isDead(me)) return;
     P.hp = Math.max(0, P.hp - dmg);
     if (dmg > 0) { hurtFlash(); snd.douleur(); }
     if (P.hp <= 0) {
-      ctx.setData(`dead/${me}`, { by, x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), day: st.day || 1 });
+      elimine(me, { by, k: k || null, x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2) });
       toast(by === "chute" ? "Tu es mort de ta chute." : "Tu as été dévoré.", 5000);
     }
   }
@@ -3065,7 +3114,7 @@ export function mount(container, ctx) {
     const sinY = Math.sin(P.yaw), cosY = Math.cos(P.yaw);
     let mx = -sinY * fwd + cosY * str, mz = -cosY * fwd - sinY * str;
     const ml = Math.hypot(mx, mz); if (ml) { mx /= ml; mz /= ml; }
-    const frozen = (t < P.frozenUntil || (st && ["dawn", "dusk", "vote"].includes(st.phase) && inGame())) && !testFly;
+    const frozen = (t < P.frozenUntil || (st && ["dawn", "dusk", "vote"].includes(st.phase) && inGame()) || enSalon()) && !testFly;
 
     if (ghost || testFly) { // fantôme ou vol libre du mode test : traverse les murs
       const sp = keys.ShiftLeft || keys.ShiftRight ? 22 : 11;
@@ -3391,12 +3440,18 @@ export function mount(container, ctx) {
   // ---------------- AUTRES JOUEURS ----------------
   function ensureOther(id) {
     if (others.has(id)) return others.get(id);
-    const group = new THREE.Group(), vil = buildVillager(colorOf(id)), wolf = buildWolf();
+    const group = new THREE.Group(), vil = buildVillager(colorOf(id), coiffeOf(id)), wolf = buildWolf();
     wolf.visible = false; group.add(vil, wolf); scene.add(group);
-    const corpse = buildVillager(colorOf(id)); corpse.rotation.z = Math.PI / 2; corpse.visible = false; scene.add(corpse);
+    const corpse = buildVillager(colorOf(id), coiffeOf(id)); corpse.rotation.z = Math.PI / 2; corpse.visible = false; scene.add(corpse);
     const spk = new THREE.Sprite(spkMat); spk.scale.set(0.55, 0.55, 1); spk.position.y = 2.3; spk.visible = false; spk.renderOrder = 5; group.add(spk);
-    const o = { group, vil, wolf, corpse, spk, snaps: [], cur: null, phase: 0 };
+    const o = { group, vil, wolf, corpse, spk, snaps: [], cur: null, phase: 0, look: colorOf(id) + coiffeOf(id) };
     markEyes(o); others.set(id, o); return o;
+  }
+  function relooke(id, o) { // couleur ou couvre-chef changés dans le salon
+    const look = colorOf(id) + coiffeOf(id); if (o.look === look) return; o.look = look;
+    o.group.remove(o.vil); scene.remove(o.corpse); o.held = null; o.heldQ = null;
+    o.vil = buildVillager(colorOf(id), coiffeOf(id)); o.group.add(o.vil);
+    o.corpse = buildVillager(colorOf(id), coiffeOf(id)); o.corpse.rotation.z = Math.PI / 2; o.corpse.visible = false; scene.add(o.corpse);
   }
   function removeOther(id) {
     const o = others.get(id); if (!o) return;
@@ -3420,6 +3475,7 @@ export function mount(container, ctx) {
     const wolfVision = visionLoup();
     for (const [id, o] of others) {
       const s = o.snaps; if (!s.length) continue;
+      relooke(id, o);
       let a = s[0], b = s[s.length - 1];
       for (let i = 0; i < s.length - 1; i++) if (s[i].rt <= tnow && s[i + 1].rt >= tnow) { a = s[i]; b = s[i + 1]; }
       const k = b.rt === a.rt ? 1 : clamp((tnow - a.rt) / (b.rt - a.rt));
@@ -3605,7 +3661,7 @@ export function mount(container, ctx) {
   };
 
   // ---------------- PHASES (hôte) ----------------
-  const durs = () => (st && st.short ? DUR.short : DUR.normal);
+  const durs = () => (st && st.short ? DUR.short : st && st.dur ? { ...DUR.normal, ...st.dur } : DUR.normal);
   function nextPhase(force) {
     if (!ctx.isHost() || !st || !st.phase || ["lobby", "end"].includes(st.phase)) return;
     // vote : dès que tous les vivants présents ont voté (blanc compris), on dépouille sans attendre la fin du chrono
@@ -3623,8 +3679,9 @@ export function mount(container, ctx) {
       const sorted = Object.entries(tally).sort((a, b) => b[1] - a[1]);
       let hanged = null;
       if (sorted.length && (sorted.length === 1 || sorted[0][1] > sorted[1][1])) hanged = sorted[0][0];
-      if (hanged) ctx.setData(`dead/${hanged}`, { by: "vote", day: st.day });
-      go("hang", { hanged: hanged ? { id: hanged, camp: st.roles[hanged] } : { id: null } });
+      const nVoix = Object.keys(roster()).filter((id) => !isDead(id)).length;
+      if (hanged) elimine(hanged, { by: "vote", v: tally[hanged] });
+      go("hang", { hanged: hanged ? { id: hanged, camp: st.roles[hanged], v: tally[hanged], n: nVoix } : { id: null } });
       ctx.removeData("votes");
     } else if (p === "hang") {
       if (checkWin()) return;
@@ -3654,14 +3711,15 @@ export function mount(container, ctx) {
   }
   function defaultWolves(n) { return n <= 6 ? 1 : n <= 9 ? 2 : 2; }
   function startGame(nW, short) {
+    const R0 = regles(), qn = {}; for (const q of QIDS) qn[q] = R0[q];
     const pl = players(), ids = Object.keys(pl);
     const shuffled = ids.slice().sort(() => Math.random() - 0.5);
     const roles = {}, rosterO = {};
-    ids.forEach((id) => { roles[id] = "v"; rosterO[id] = { name: pl[id].name || "?", color: pl[id].color || "#c8463a" }; });
+    ids.forEach((id) => { roles[id] = "v"; rosterO[id] = { name: pl[id].name || "?", color: salCoul[id] || pl[id].color || "#c8463a", hat: coiffeOf(id) }; });
     shuffled.slice(0, Math.max(1, Math.min(nW, ids.length - 1))).forEach((id) => (roles[id] = "w"));
     ctx.updateData("", {
-      state: { phase: short ? "day" : "dawn", phaseStart: now(), phaseEnd: short ? now() + 1e9 : now() + DUR.normal.dawn * 1000, day: 1, roles, roster: rosterO, short: !!short, test: !!short, matchId: "lg_" + Date.now(), winner: null, hanged: null, loot: { seed: Math.floor(Math.random() * 2e9), n: ids.length } },
-      votes: null, dead: null, hits: null, doors: null, it: null, xp: null, dr: null, oc: null, traps: null, known: null, fx: null, wp: null
+      state: { phase: short ? "day" : "dawn", phaseStart: now(), phaseEnd: short ? now() + 1e9 : now() + DUR.normal.dawn * 1000, day: 1, roles, roster: rosterO, short: !!short, test: !!short, matchId: "lg_" + Date.now(), winner: null, hanged: null, loot: { seed: Math.floor(Math.random() * 2e9), n: ids.length, q: qn }, dur: { day: R0.jour, night: R0.nuit, vote: R0.vote } },
+      votes: null, dead: null, hits: null, doors: null, it: null, xp: null, dr: null, oc: null, traps: null, known: null, fx: null, wp: null, log: null
     });
   }
 
@@ -3681,57 +3739,7 @@ export function mount(container, ctx) {
     const th = root.querySelector("#lg-th");
     if (th) th.oninput = (e) => { threshold = +e.target.value; try { localStorage.setItem("lg_mic_th", threshold); } catch {} container.querySelectorAll("#lg-thm").forEach((m) => (m.style.left = Math.min(100, threshold * 1000) + "%")); };
   }
-  let ovKey = "";
-  function renderOverlay(force) {
-    const phase = st && st.phase;
-    const pl = players(), ids = Object.keys(pl);
-    let key, html = "";
-    if (!phase || phase === "lobby") {
-      key = "lobby" + ids.join() + ctx.isHost() + !!micTrack;
-      const nW = defaultWolves(ids.length);
-      html = `<h2>🐺 Loup-Garou — monde ouvert</h2>
-        <p style="margin-bottom:4px"><b>Joueurs (${ids.length})</b></p>
-        <div class="lg-players">${chips(ids)}</div>
-        <p style="margin-bottom:4px">Active le micro pour parler <b>et</b> pour entendre les autres. Un casque est conseillé.</p>
-        ${micBlock()}
-        ${ctx.isHost() ? `<div class="lg-row">Loups :
-            <select id="lg-nw" class="lg-btn">${[1, 2, 3].map((n) => `<option ${n === nW ? "selected" : ""}>${n}</option>`).join("")}</select>
-            <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lg-short"> Mode test (créatif : pas de cycle, l'hôte choisit la phase)</label></div>
-          <div class="lg-row"><button class="lg-btn main" id="lg-start">Lancer la partie</button>
-          ${ids.length < 3 ? '<span style="color:#f0b545;font-size:.85rem">Prévu pour 5 à 10 joueurs, mais tu peux tester à 2.</span>' : ""}</div>`
-          : `<p>En attente de l'hôte…</p>`}`;
-    } else if (phase === "end") {
-      key = "end" + st.winner + ctx.isHost();
-      const ids2 = Object.keys(roster());
-      html = `<h2>${st.winner === "w" ? "🐺 Les loups ont gagné" : "🏡 Le village a gagné"}</h2>
-        <p>Loups : ${ids2.filter((id) => st.roles[id] === "w").map((id) => esc(nameOf(id))).join(", ")}</p>
-        <div class="lg-players">${chips(ids2, true)}</div>
-        ${ctx.isHost() ? '<div class="lg-row"><button class="lg-btn main" id="lg-again">Retour au salon</button></div>' : "<p>En attente de l'hôte…</p>"}`;
-    } else if (phase === "vote" && voteOpen && !isDead(me)) {
-      const alive = Object.keys(roster()).filter((id) => !isDead(id));
-      const tally = {}; for (const [v, t] of Object.entries(votesData || {})) if (!isDead(v)) tally[t] = (tally[t] || 0) + 1;
-      key = "vote" + JSON.stringify(votesData) + alive.join();
-      const nv = alive.filter((id) => votesData && votesData[id]).length;
-      html = `<h2>Vote du village</h2><p>Désigne qui pendre, ou vote blanc. Égalité = personne n'est pendu. Le vote se termine dès que tout le monde a voté (${nv}/${alive.length}).</p>
-        <div class="lg-vote">${alive.filter((id) => id !== me).map((id) => `<button class="lg-btn ${votesData && votesData[me] === id ? "on" : ""}" data-v="${esc(id)}"><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${esc(colorOf(id))}"></i> ${esc(nameOf(id))}<small>${tally[id] ? tally[id] + " voix" : ""}</small></button>`).join("")}</div>
-        <div class="lg-row"><button class="lg-btn ${votesData && votesData[me] === "_blanc" ? "on" : ""}" data-v="_blanc">Vote blanc${tally._blanc ? `<small style="color:#f0b545;margin-left:6px">${tally._blanc}</small>` : ""}</button><button class="lg-btn" id="lg-vclose">Fermer (B pour rouvrir)</button></div>`;
-    } else {
-      key = "none";
-    }
-    if (key === ovKey && !force) return;
-    ovKey = key;
-    if (key === "none") { ov.classList.remove("on"); return; }
-    card.innerHTML = html; ov.classList.add("on");
-    if (document.pointerLockElement) document.exitPointerLock?.();
-    bindMic();
-    const sb = card.querySelector("#lg-start");
-    if (sb) sb.onclick = async () => { await ensureAudio(); startGame(+card.querySelector("#lg-nw").value, card.querySelector("#lg-short").checked); };
-    const ag = card.querySelector("#lg-again");
-    if (ag) ag.onclick = () => ctx.updateData("", { state: { phase: "lobby" }, votes: null, dead: null, hits: null, it: null, xp: null, dr: null, oc: null, traps: null, known: null, fx: null, wp: null });
-    card.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => ctx.setData(`votes/${me}`, b.dataset.v)));
-    const vc = card.querySelector("#lg-vclose");
-    if (vc) vc.onclick = () => { voteOpen = false; voteDismissed = true; renderOverlay(true); };
-  }
+  function renderOverlay() {} // salon, vote et fin : voir ecransTick
   function renderHud(dt) {
     const phase = st && st.phase, ig = !!inGame();
     const lv = updateGate(dt);
@@ -3742,7 +3750,8 @@ export function mount(container, ctx) {
     H("lg-role", `${icoS(ri, 24, rc)}<span style="color:${rc}">${rn}</span>`);
     const col = nuit ? "#9DB4E8" : "#F0B545", rem = ig && phase !== "end" ? Math.max(0, Math.ceil((st.phaseEnd - now()) / 1000)) : 0, inf = rem > 99999;
     H("lg-topI", ico(nuit ? "lune" : phase === "vote" || phase === "hang" ? "maison" : "soleil", col));
-    H("lg-topL", !ig ? "Salon" : phase === "day" ? `Jour ${st.day}` : phase === "night" ? `Nuit ${st.day}` : PHASE_LABEL[phase] || phase);
+    { const sa = enSalon(); show("lg-topP", !sa); show("lg-role", !sa, "flex"); show("lg-right", panneau !== "perso", "flex"); }
+    H("lg-topL", !ig ? "Partie en cours" : phase === "day" ? `Jour ${st.day}` : phase === "night" ? `Nuit ${st.day}` : PHASE_LABEL[phase] || phase);
     H("lg-topT", !ig || phase === "end" ? "" : inf ? "∞" : `${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, "0")}`);
     S("lg-topB", "background", col); S("lg-topB", "width", (!ig || phase === "end" ? 0 : inf ? 100 : Math.round(clamp((st.phaseEnd - now()) / 1000 / (durs()[phase] || 1)) * 200) / 2) + "%");
     listHud(); nomHud(dt);
@@ -3752,10 +3761,11 @@ export function mount(container, ctx) {
     H("lg-stT", wolf && P.wind > SPEED.wRec - SPEED.wWindDur ? "essoufflé" : `${(P.st * (wolf ? SPEED.wSprintDur : SPEED.sprintDur)).toFixed(1).replace(".", ",")} s`); S("lg-st", "width", Math.round(P.st * 200) / 2 + "%");
     H("lg-micT", icoS("micro", 18, !micTrack ? "#FF8A78" : gateOpen ? "#8BE08F" : "#C3CBD8") + (!micTrack ? "Micro coupé" : cry ? "Tu cries" : "Micro ouvert"));
     show("lg-charge", charging > 0); if (charging > 0) $("lg-charge").firstChild.style.width = Math.min(100, (charging / ATTACK.chargeTime) * 100) + "%";
-    show("lg-cross", vue !== 2 && !mort && !hangFig);
-    show("lg-keys", ig && !mort, "flex"); H("lg-keys", [...(phase === "vote" ? [["Voter", "B"]] : []), ["Rôle", "Tab"], ["Carte", "N"], ["Vue", "P"], ["Menu", "M"]].map(([a, b]) => `<span>${a} ${keyT(b)}</span>`).join(""));
+    show("lg-cross", vue !== 2 && !mort && !hangFig && !sourisLibre());
+    const sal = enSalon();
+    show("lg-keys", (ig && !mort && phase !== "end") || sal, "flex"); H("lg-keys", (sal ? [[panneau === "perso" ? "Revenir en 1re personne" : "Personnage", "P"], ...(ctx.isHost() ? [["Règles", "R"]] : []), ["Menu", "M"]] : [["Rôle", "Tab"], ["Carte", "N"], ["Vue", "P"], ["Menu", "M"]]).map(([a, b]) => `<span>${a} ${keyT(b)}</span>`).join(""));
     show("lg-fsbtn", !ig, "inline-block"); // en jeu, le plein écran est dans le menu M
-    specHud(); mapHud(); passageTick();
+    specHud(); mapHud(); passageTick(); ecransTick();
   }
 
   // ---------------- PORTES ----------------
@@ -3830,9 +3840,9 @@ export function mount(container, ctx) {
     const act = {
       resume: () => closeMenu(),
       fs: () => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); else shell.requestFullscreen?.().catch(() => {}); },
-      endgame: () => { ctx.updateData("", { state: { phase: "lobby" }, votes: null, dead: null, hits: null, doors: null, it: null, xp: null, dr: null, oc: null, traps: null, known: null, fx: null, wp: null }); closeMenu(); },
+      endgame: () => { ctx.updateData("", { state: { phase: "lobby" }, votes: null, dead: null, hits: null, doors: null, it: null, xp: null, dr: null, oc: null, traps: null, known: null, fx: null, wp: null, log: null }); closeMenu(); },
       site: () => ctx.backToLobby?.(),
-      abandon: () => { ctx.setData(`dead/${me}`, { by: "abandon", x: P.x, y: P.y, z: P.z, day: st.day }); closeMenu(); },
+      abandon: () => { elimine(me, { by: "abandon", x: P.x, y: P.y, z: P.z }); closeMenu(); },
       end0: () => (st.test ? nextPhase(true) : ctx.updateData("state", { phaseEnd: now() })),
       plus60: () => ctx.updateData("state", { phaseEnd: Math.max(now(), st.phaseEnd) + 60000 }),
       pause: () => ctx.updateData("state", { phaseEnd: now() + 1e9 }),
@@ -3840,7 +3850,7 @@ export function mount(container, ctx) {
       rolew: () => ctx.updateData("state/roles", { [me]: "w" }),
       rolev: () => ctx.updateData("state/roles", { [me]: "v" }),
       heal: () => { P.hp = 100; },
-      die: () => ctx.setData(`dead/${me}`, { by: "test", x: P.x, y: P.y, z: P.z, day: st.day }),
+      die: () => elimine(me, { by: "test", x: P.x, y: P.y, z: P.z }),
       revive: () => { ctx.removeData(`dead/${me}`); P.hp = 100; teleport(P.x, P.z); },
       reviveall: () => { ctx.removeData("dead"); P.hp = 100; },
       win: () => { checkWin.force = true; checkWin(); checkWin.force = false; },
@@ -3937,14 +3947,16 @@ export function mount(container, ctx) {
     return out;
   }
   let SHELTERS = null;
-  function genLoot(seed, nPl) {
+  // plusieurs exemplaires possibles : fusil, fusil_2, fusil_3
+  const copies = (n) => QIDS.flatMap((q) => Array.from({ length: (n && n[q]) ?? 1 }, (_, i) => [i ? `${q}_${i + 1}` : q, q]));
+  function genLoot(seed, nPl, nObj) {
     if (!SHELTERS) SHELTERS = shelterSpots();
     const R = rngOf(seed), pick = (a) => a[Math.floor(R() * a.length)];
     const ground = (minPlaza = 0) => { for (let k = 0; k < 400; k++) { const x = BX0 + R() * (BX1 - BX0), z = BZ0 + R() * (BZ1 - BZ0); if (Math.hypot(x, z) < minPlaza) continue; const g = groundSpot(x, z); if (g) return g; } return [0, terrainH(0, 6), 6]; };
     const res = []; for (let i = 0; i < RES_N; i++) res.push(ground(12));
     // objets de rôle : loin de la place et loin les uns des autres, dans une maison, sur un mirador ou au sol
     const quests = {};
-    for (const q of QIDS) {
+    for (const [oid, q] of copies(nObj)) {
       let best = null;
       for (let k = 0; k < 60; k++) {
         const fixed = QSPAWN[q] && QSPAWN[q].length ? QSPAWN[q] : null;
@@ -3955,7 +3967,7 @@ export function mount(container, ctx) {
         if (!best || dmin > best.d) best = { c, d: dmin };
         if (dmin > 120) break;
       }
-      quests[q] = best.c.slice(0, 3);
+      quests[oid] = best.c.slice(0, 3);
     }
     const items = [], nPot = Math.max(8, Math.min(16, 6 + nPl)), nTrap = Math.max(5, Math.min(10, 3 + nPl)), nLeaf = nTrap + 3;
     const spot = () => (R() < 0.35 ? pick(SHELTERS).slice(0, 3) : ground(20));
@@ -4017,7 +4029,7 @@ export function mount(container, ctx) {
   const itemObj = new Map(); // id -> { k, p?, q?, at, mesh }
   let itS = {}, drS = {}, ocS = {}, trapS = {}, knownS = {}, myXp = 0, xpLoaded = false;
   const dropObj = new Map(), trapObj = new Map();
-  const inv = { trap: 0, leaf: 0, pots: [], potI: 0, res: 0, obj: null, sel: 0 }; // sel 0 = objet de rôle en main
+  const inv = { trap: 0, leaf: 0, pots: [], potI: 0, res: 0, obj: null, oid: null, sel: 0 }; // sel 0 = objet de rôle en main
   const fxL = { speed: 0, slow: 0, trapSlow: 0, invis: 0, giant: 0, hallu: 0, seer: 0, obese: false };
   let potMenu = false, catOpen = false, lastShot = 0, craft = null, brewOpen = false;
   const tnow = () => performance.now() / 1000;
@@ -4030,7 +4042,7 @@ export function mount(container, ctx) {
     itemObj.clear();
     if (resIM) { itemsRoot.remove(resIM); resIM = null; }
     if (!st || !st.loot) { loot = null; lootSeed = null; return; }
-    lootSeed = st.loot.seed; loot = genLoot(st.loot.seed, st.loot.n || 2);
+    lootSeed = st.loot.seed; loot = genLoot(st.loot.seed, st.loot.n || 2, st.loot.q);
     Object.assign(inv, { trap: 0, leaf: 0, pots: [], potI: 0, res: 0, obj: null, sel: 0 }); potMenu = false; craft = null; myXp = 0;
     resIM = new THREE.InstancedMesh(resGeo, resMat, loot.res.length); resIM.castShadow = true; itemsRoot.add(resIM);
     loot.res.forEach((r, i) => itemObj.set("r" + i, { k: "res", at: r, i }));
@@ -4039,9 +4051,9 @@ export function mount(container, ctx) {
       if (it.k === "pot") mesh.add(spark(0.35).translateY(0.7));
       itemsRoot.add(mesh); itemObj.set(it.id, { ...it, mesh });
     }
-    for (const q of QIDS) {
+    for (const [oid, q] of copies(st.loot.q)) {
       const mesh = questMesh(q); mesh.add(spark(0.45).translateY(1.15)); itemsRoot.add(mesh);
-      itemObj.set("q_" + q, { k: "quest", q, at: loot.quests[q], mesh });
+      itemObj.set("q_" + oid, { k: "quest", q, oid, at: loot.quests[oid], mesh });
     }
     syncItems();
   }
@@ -4111,7 +4123,7 @@ export function mount(container, ctx) {
     setTimeout(() => ctx.removeData(`fx/${k}`), 5000);
   }
   // effet d'une potion sur moi (bue, ou reçue dans la zone d'une potion lancée)
-  function potionOnMe(p, fail, how) {
+  function potionOnMe(p, fail, how, par) {
     if (!inGame() || isDead(me)) return;
     const t = tnow();
     if (p === "vitesse") { if (fail) { fxL.obese = true; toast("Tu deviens <b>énorme</b> jusqu'au matin : lent, plus résistant, plus d'échelle.", 5000); } else { fxL.speed = t + 20; toast("Tu te sens rapide (20 s).", 2500); } }
@@ -4128,7 +4140,7 @@ export function mount(container, ctx) {
     else if (p === "mort") {
       if (!isWolfCamp()) { toast("Rien ne se passe.", 2000); return; }
       if (fail) { P.frozenUntil = t + 10; toast("Étourdi pendant 10 s !", 3000); }
-      else { ctx.setData(`dead/${me}`, { by: "sorciere", x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), day: st.day || 1 }); toast("La potion de mort t'a tué.", 5000); }
+      else { elimine(me, { by: "sorciere", k: par || null, x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2) }); toast("La potion de mort t'a tué.", 5000); }
     }
   }
   function takePotion() { const pt = inv.pots[inv.potI]; if (!pt) return null; inv.pots.splice(inv.potI, 1); inv.potI = Math.max(0, Math.min(inv.potI, inv.pots.length - 1)); return pt; }
@@ -4170,7 +4182,7 @@ export function mount(container, ctx) {
       }
       return;
     }
-    if (inGame() && !isDead(me) && Math.hypot(P.x - f.x, P.y - f.y, P.z - f.z) <= f.r) potionOnMe(f.p, !!f.fail, "throw");
+    if (inGame() && !isDead(me) && Math.hypot(P.x - f.x, P.y - f.y, P.z - f.z) <= f.r) potionOnMe(f.p, !!f.fail, "throw", f.by);
   }
   // sons courts (coup de feu, piège, éclaboussure), placés dans l'espace
   let sfxBuf = null;
@@ -4187,7 +4199,8 @@ export function mount(container, ctx) {
   }
 
   // ----- fusil : ne tire que la nuit, avec 300 XP ; les balles restent dans le fusil -----
-  const gunState = () => (ocS && ocS.fusil) || { b: 1 };
+  const monObjet = () => (inv.oid && ocS && ocS[inv.oid]) || null; // état de l'exemplaire que je porte
+  const gunState = () => monObjet() || { b: 1 };
   function shoot() {
     const t = tnow();
     if (inv.obj !== "fusil" || amWolfForm() || amGhost() || t - lastShot < 1) return;
@@ -4196,7 +4209,7 @@ export function mount(container, ctx) {
     const g = gunState();
     if (!(g.b > 0)) { snd.clic(); toast("Plus de balles (clic droit pour en fabriquer).", 1800); return; }
     lastShot = t;
-    ctx.updateData("oc/fusil", { b: g.b - 1 });
+    ctx.updateData(`oc/${inv.oid}`, { b: g.b - 1 });
     const e = eyePos(), d = aimDir();
     myShotFx();
     fxSend({ t: "shot", x: +e.x.toFixed(2), y: +e.y.toFixed(2), z: +e.z.toFixed(2) });
@@ -4220,18 +4233,18 @@ export function mount(container, ctx) {
     const id = best.id, c = others.get(id).cur, wolf = st.roles[id] === "w";
     const nightStart = st.phaseEnd - durs().night * 1000;
     if (wolfForm(id) && !st.test && now() - nightStart < 1500) { toast("La balle ne lui fait rien (il finit de se transformer).", 2000); return; }
-    ctx.setData(`dead/${id}`, { by: "chasseur", x: +c.x.toFixed(2), y: +c.y.toFixed(2), z: +c.z.toFixed(2), day: st.day || 1 });
+    elimine(id, { by: "chasseur", k: me, x: +c.x.toFixed(2), y: +c.y.toFixed(2), z: +c.z.toFixed(2) });
     if (wolf) { toast("Pan ! Touché.", 1500); return; }
     // un innocent : le fusil tombe à tes pieds et tu ne peux pas le reprendre pendant 30 s
-    dropRoleObject(); ctx.updateData("oc/fusil", { lock: me, until: now() + 30000 });
+    const oid0 = inv.oid; dropRoleObject(); ctx.updateData(`oc/${oid0}`, { lock: me, until: now() + 30000 });
     toast("Pan ! C'était un innocent : ton fusil tombe, tu ne peux pas le reprendre pendant 30 s.", 4500);
   }
   function useBoule() {
     if (inv.obj !== "boule" || amGhost()) return;
     if (!canUse("boule")) { toast(`Il faut ${QDEF.boule.need} XP pour te servir de la boule.`, 1800); return; }
-    const c = (ocS.boule && ocS.boule.c) || 0;
+    const c = (monObjet() && monObjet().c) || 0;
     if (c < 1) { toast("La boule n'est pas chargée (clic droit : 100 XP).", 1800); return; }
-    ctx.updateData("oc/boule", { c: 0 });
+    ctx.updateData(`oc/${inv.oid}`, { c: 0 });
     if (isWolfCamp()) { toast("La boule reste muette.", 2000); return; } // un loup ne l'entend pas (lui seul le sait)
     fxL.seer = tnow() + 30; toast("Tu entends toute la carte pendant 30 s.", 3000);
   }
@@ -4275,7 +4288,7 @@ export function mount(container, ctx) {
       need = QDEF.marmite.need; cost = POT_COST(p); dur = POT_TIME(p); label = `potion de ${POTS[p].name}`;
       if (potCount(p) >= POT_MAX(p)) { toast(`Tu as déjà ${POT_MAX(p)} potion${POT_MAX(p) > 1 ? "s" : ""} de ${POTS[p].name}.`, 1800); return; }
     } else { need = kind === "balle" ? QDEF.fusil.need : QDEF.boule.need; ({ cost, dur, name: label } = CRAFT[kind]); }
-    if (kind === "charge" && ((ocS.boule && ocS.boule.c) || 0) >= 1) { toast("La boule est déjà chargée.", 1500); return; }
+    if (kind === "charge" && ((monObjet() && monObjet().c) || 0) >= 1) { toast("La boule est déjà chargée.", 1500); return; }
     if (myXp < need) { toast(`Il faut ${need} XP pour fabriquer (tu en as ${myXp}).`, 1800); return; }
     if (myXp < cost) { toast(`Il faut ${cost} XP.`, 1500); return; }
     potMenu = false;
@@ -4294,8 +4307,8 @@ export function mount(container, ctx) {
     if (k < 1) return { k, label: `Fabrication : ${craft.label} · ${Math.ceil(craft.dur * (1 - k))} s · <b>X</b> annuler (−${Math.floor(craft.cost / 2)} XP)` };
     const c = craft; craft = null; setXp(myXp - c.cost);
     if (c.kind === "pot") { inv.pots.push({ p: c.p, w: 1, nul: isWolfCamp() ? 1 : 0 }); inv.potI = inv.pots.length - 1; toast(`Potion de ${POTS[c.p].name} prête (touche 3). −${c.cost} XP`, 2200); }
-    else if (c.kind === "balle") { ctx.updateData("oc/fusil", { b: (gunState().b || 0) + 1 }); toast(`Une balle de plus dans le fusil. −${c.cost} XP`, 2200); }
-    else { ctx.updateData("oc/boule", { c: 1 }); toast(`La boule est chargée. −${c.cost} XP`, 2200); }
+    else if (c.kind === "balle") { ctx.updateData(`oc/${inv.oid}`, { b: (gunState().b || 0) + 1 }); toast(`Une balle de plus dans le fusil. −${c.cost} XP`, 2200); }
+    else { ctx.updateData(`oc/${inv.oid}`, { c: 1 }); toast(`La boule est chargée. −${c.cost} XP`, 2200); }
     return null;
   }
   function objCraft() { // clic droit
@@ -4339,8 +4352,8 @@ export function mount(container, ctx) {
     if (kind === "pot" && potCount(p) >= POT_MAX(p)) { toast(`Tu as déjà ${POT_MAX(p)} potion${POT_MAX(p) > 1 ? "s" : ""} de ce type.`, 1800); return; }
     if (kind === "quest") {
       if (inv.obj) { toast(`Tu portes déjà : ${QDEF[inv.obj].name} (G pour le lâcher).`, 2000); return; }
-      const lk = ocS[o.q]; if (lk && lk.lock === me && now() < lk.until) { toast(`Tu ne peux pas le reprendre avant ${Math.ceil((lk.until - now()) / 1000)} s.`, 1800); return; }
-      inv.obj = o.q; inv.sel = 0; ctx.setData(`it/${id}`, { h: me }); snd.ramasser();
+      const lk = ocS[o.oid]; if (lk && lk.lock === me && now() < lk.until) { toast(`Tu ne peux pas le reprendre avant ${Math.ceil((lk.until - now()) / 1000)} s.`, 1800); return; }
+      inv.obj = o.q; inv.oid = o.oid; inv.sel = 0; ctx.setData(`it/${id}`, { h: me }); snd.ramasser();
       toast(`${QDEF[o.q].name} ramassé(e). ${canUse(o.q) ? "Tu peux t'en servir." : `Il te faut ${QDEF[o.q].need} XP pour t'en servir.`}`, 3000);
       return;
     }
@@ -4359,8 +4372,8 @@ export function mount(container, ctx) {
   function dropRoleObject() {
     if (!inv.obj) return;
     const y = groundAt(P.x, P.z, P.y + 0.5);
-    ctx.setData(`it/q_${inv.obj}`, { x: +P.x.toFixed(2), y: +y.toFixed(2), z: +P.z.toFixed(2) });
-    if (craft) cancelCraft(true); potMenu = false; inv.obj = null;
+    ctx.setData(`it/q_${inv.oid}`, { x: +P.x.toFixed(2), y: +y.toFixed(2), z: +P.z.toFixed(2) });
+    if (craft) cancelCraft(true); potMenu = false; inv.obj = null; inv.oid = null;
   }
   // G : lâche l'objet de la case choisie (1 piège, 2 feuilles, 3 potion), ou l'objet de rôle (case 4)
   function dropCarried() {
@@ -4421,7 +4434,7 @@ export function mount(container, ctx) {
       if (a.t === "door") t = `<b>E</b> ${doors[a.i].open ? "Fermer" : "Ouvrir"}`;
       else if (a.t === "depot") t = `<b>E</b> Déposer ${inv.res} ressource${inv.res > 1 ? "s" : ""} (+${Math.min(inv.res * XP_RES, XP_MAX - myXp)} XP)`;
       else if (a.t === "pick") {
-        const k = a.o.k, lk = k === "quest" && ocS[a.o.q];
+        const k = a.o.k, lk = k === "quest" && ocS[a.o.oid];
         t = k === "quest" ? `<b>E</b> Ramasser : ${QDEF[a.o.q].name}${lk && lk.lock === me && now() < lk.until ? ` (dans ${Math.ceil((lk.until - now()) / 1000)} s)` : ""}` : `<b>E</b> Ramasser ${{ res: "la ressource", pot: "la potion", trap: "le piège", leaf: "les feuilles" }[k]}`;
       }
     }
@@ -4439,7 +4452,7 @@ export function mount(container, ctx) {
     for (let i = depotFx.length - 1; i >= 0; i--) { const s = depotFx[i]; s.t += dt; s.v.forEach((v, j) => { v[1] -= 9 * dt; const m = s.ms[j]; m.position.x += v[0] * dt; m.position.y += v[1] * dt; m.position.z += v[2] * dt; }); if (s.t > 0.9) { s.ms.forEach((m) => scene.remove(m)); depotFx.splice(i, 1); } }
     // le loup lâche son objet de rôle en se transformant, et ne peut plus rien ramasser tant qu'il est en loup
     if (inv.obj && st && st.phase === "transform" && myRole() === "w") { toast(`Tu lâches : ${QDEF[inv.obj].name}.`, 2000); dropRoleObject(); }
-    if (inv.obj && !(itS["q_" + inv.obj] && itS["q_" + inv.obj].h === me)) inv.obj = null;
+    if (inv.obj && !(itS["q_" + inv.oid] && itS["q_" + inv.oid].h === me)) { inv.obj = null; inv.oid = null; }
     viewGun.visible = inv.obj === "fusil" && inv.sel === 0 && !amWolfForm() && !amGhost() && inGame() && !vue;
     checkTraps();
     const hold = craftTick();
@@ -4461,7 +4474,7 @@ export function mount(container, ctx) {
     return g;
   }
   function otherHeld(o, id) {
-    let q = null; for (const k of QIDS) { const s = itS["q_" + k]; if (s && s.h === id) { q = k; break; } }
+    let q = null; for (const [k, o2] of itemObj) if (o2.k === "quest" && itS[k] && itS[k].h === id) { q = o2.q; break; }
     if (o.heldQ === q) return;
     if (o.held) { o.vil.remove(o.held); o.held = null; }
     o.heldQ = q; if (q) { o.held = heldModel(q); o.vil.add(o.held); }
@@ -4764,7 +4777,7 @@ export function mount(container, ctx) {
       if (hangFig) { scene.remove(hangFig); hangFig = null; }
       hangId = want; hangT = 0;
       if (want) {
-        hangFig = new THREE.Group(); const v = buildVillager(colorOf(want)); hangFig.add(v); // pivot = la poutre, pour que le corps se balance au bout de la corde
+        hangFig = new THREE.Group(); const v = buildVillager(colorOf(want), coiffeOf(want)); hangFig.add(v); // pivot = la poutre, pour que le corps se balance au bout de la corde
         const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 5).translate(0, -0.5, 0), M(0xb89a62)); hangFig.add(rope); hangFig.userData = { v, rope, sound: false };
         hangFig.position.set(GALLOW.x, GALLOW.y + 4, GALLOW.z); scene.add(hangFig);
       }
@@ -4857,7 +4870,7 @@ export function mount(container, ctx) {
 
   function listHud() {
     const ig = inGame(), ids = ig ? Object.keys(roster()) : Object.keys(players()), nuit = nuitVox();
-    H("lg-right", ids.map((id) => { const d = ig && isDead(id); return `<div class="j ${d ? "dead" : ""}"><i style="background:${esc(colorOf(id))}"></i><div class="m"><div class="n">${esc(nameOf(id))}${id === me ? " (toi)" : ""}</div><div class="v"><b style="background:${esc(colorOf(id))}"></b></div></div><span class="p">${d ? ico("crane") : ""}</span></div>`; }).join(""));
+    H("lg-right", ids.map((id) => { const d = ig && isDead(id); return `<div class="j ${d ? "dead" : ""}"><i style="background:${esc(colorOf(id))}"></i><div class="m"><div class="n">${esc(nameOf(id))}${id === me ? " (toi)" : ""}</div><div class="v"><b style="background:${esc(colorOf(id))}"></b></div></div><span class="p">${d ? ico("crane") : enSalon() && estPret(id) ? ico("coche", "#7ED68A") : ""}</span></div>`; }).join(""));
     const L = elc["lg-right"].e.children, t = performance.now();
     ids.forEach((id, i) => { // la nuit, toutes les barres restent vides : elles trahiraient les loups, même par élimination
       const r = L[i]; if (!r) return;
@@ -4865,7 +4878,7 @@ export function mount(container, ctx) {
       if (!nuit && !(ig && isDead(id))) { if (id === me) lv = micTrack && gateOpen ? micLevel() : 0; else { const p = peers.get(id); if (p && t < (p.vuUntil || 0)) lv = p.vu || 0; } }
       const c = (r._v = Math.max(clamp(lv * 7), (r._v || 0) * 0.86)), w = Math.round(c * 100), son = w > 3;
       if (r._w !== w) { r._w = w; r.children[1].children[1].firstChild.style.width = w + "%"; }
-      if (!(ig && isDead(id)) && r._s !== son) { r._s = son; r.children[2].innerHTML = son ? ico("son") : ""; }
+      if (!(ig && isDead(id)) && !enSalon() && r._s !== son) { r._s = son; r.children[2].innerHTML = son ? ico("son") : ""; }
     });
   }
 
@@ -4874,7 +4887,7 @@ export function mount(container, ctx) {
   function nomHud(dt) {
     if ((nomT -= dt) > 0) return; nomT = 0.1;
     let best = null;
-    if (vue !== 2 && !mapOpen && !catOpen && (!amGhost()) && !hangFig && !(st && ["dawn", "dusk"].includes(st.phase) && inGame())) {
+    if (vue !== 2 && !mapOpen && !catOpen && !enSalon() && (!amGhost()) && !hangFig && !(st && ["dawn", "dusk"].includes(st.phase) && inGame())) {
       const e = eyePos(), d = aimDir(), maxD = darkOn() ? 6 : 25;
       for (const [id, o] of others) {
         if (!o.cur || !o.group.visible || (inGame() && isDead(id))) continue;
@@ -4895,7 +4908,8 @@ export function mount(container, ctx) {
 
   // ----- barre du bas -----
   function invHud() {
-    const vis = inGame() && !amGhost(); show("lg-bar", vis, "flex"); if (!vis) return;
+    const salon = enSalon(), vis = salon ? !panneau : inGame() && !amGhost() && !["vote", "hang", "end"].includes(st.phase); show("lg-bar", vis, "flex"); if (!vis) return;
+    if (salon) { show("lg-xp", false); H("lg-main", ""); return H("lg-inv", ["piege", "feuilles", "potion", "marmite", "ressource"].map((i, n) => `<div class="h-case ${n > 3 ? "r" : ""}"><span class="i" style="opacity:.22">${ico(i, "#AEB7C4")}</span><span class="k">${n < 4 ? n + 1 : ""}</span></div>`).join("")); }
     const wolf = amWolfForm(), t = tnow(), R = "#FF8A78";
     const C = (k, i, q, o = {}) => `<div class="h-case ${o.on ? "on" : ""} ${o.r ? "r" : ""}"><span class="i" style="opacity:${o.op ?? 1}">${i ? ico(i, o.t) : ""}</span><span class="k">${k}</span><span class="q ${o.non ? "non" : ""}">${q}</span></div>`;
     let h, main = "";
@@ -4907,7 +4921,7 @@ export function mount(container, ctx) {
     } else {
       const pt = inv.pots[inv.potI], o = inv.obj, manque = o ? QDEF[o].need - myXp : 0;
       if (inv.sel === 1) main = "Piège"; else if (inv.sel === 2) main = "Feuilles"; else if (inv.sel === 3) { const pn = pt && potName(pt.p, pt.w); main = !pt ? "Aucune potion" : pn === "?" ? "Potion inconnue" : `Potion : ${pn}`; } else if (o) main = QDEF[o].name;
-      const q4 = !o ? "" : manque > 0 ? manque + " XP" : o === "fusil" ? String(gunState().b || 0) : o === "boule" ? ((ocS.boule && ocS.boule.c) ? "prête" : "vide") : "";
+      const q4 = !o ? "" : manque > 0 ? manque + " XP" : o === "fusil" ? String(gunState().b || 0) : o === "boule" ? (monObjet() && monObjet().c ? "prête" : "vide") : "";
       h = C("1", "piege", inv.trap, { on: inv.sel === 1, op: inv.trap ? 1 : 0.3 }) + C("2", "feuilles", inv.leaf, { on: inv.sel === 2, op: inv.leaf ? 1 : 0.3 }) +
         C("3", "potion", inv.pots.length, { on: inv.sel === 3, op: pt ? 1 : 0.3, t: pt && loot ? hexCss(loot.colors[pt.p]) : "#AEB7C4" }) +
         C("4", o, q4, { on: !!o && inv.sel === 0, op: manque > 0 ? 0.45 : 1, non: manque > 0 }) + C("", "ressource", `${inv.res}/${RES_CARRY}`, { r: 1, op: inv.res ? 1 : 0.3 });
@@ -4936,7 +4950,7 @@ export function mount(container, ctx) {
         pw("odeurs", "Odeurs", "A", "Montre le trajet des villageois pendant 20 s", od ? "1 fois par partie, déjà utilisé" : n2 ? "1 fois par partie, disponible" : "1 fois par partie, dès la 2e nuit", !od && n2) +
         pw("lune", "Nuit noire", "R", "Aveugle les villageois pendant 10 s", nn ? "1 fois pour toute la meute, déjà utilisée" : n2 ? "1 fois pour toute la meute, disponible" : "1 fois pour toute la meute, dès la 2e nuit", !nn && n2) + pw("hurler", "Hurler", "H", "Tout le monde t'entend et voit d'où ça vient", "Toutes les 15 s") + `</div></div>`;
     } else {
-      const ob = (q, d) => { const m = QDEF[q].need - myXp, ok = m <= 0; return `<div class="o">${icoS(q, 44, undefined, ok ? "" : "opacity:.45")}<div><strong><span>${QDEF[q].name}${inv.obj === q ? ", en ta possession" : ""}</span><span style="color:${ok ? "#c4e88f" : "#ff9c8c"}">${QDEF[q].need} XP</span></strong><small>${ok ? "" : `Il te manque ${m} XP. `}${d}</small></div></div>`; };
+      const ob = (q, d) => { if (((st.loot && st.loot.q && st.loot.q[q]) ?? 1) < 1) return ""; const m = QDEF[q].need - myXp, ok = m <= 0; return `<div class="o">${icoS(q, 44, undefined, ok ? "" : "opacity:.45")}<div><strong><span>${QDEF[q].name}${inv.obj === q ? ", en ta possession" : ""}</span><span style="color:${ok ? "#c4e88f" : "#ff9c8c"}">${QDEF[q].need} XP</span></strong><small>${ok ? "" : `Il te manque ${m} XP. `}${d}</small></div></div>`; };
       const co = POT_IDS.filter((p) => knownS && knownS[p]), inc = POT_IDS.filter((p) => !co.includes(p)), hx = (p) => hexCss(loot.colors[p]);
       h = tete("maison", "Villageois", "#F2F4F8", "Objectif : éliminer tous les loups-garous.") + `<div class="g" style="grid-template-columns:300px 1fr 290px"><div><h3>Gagner de l'expérience</h3><div class="o">${icoS("ressource", 44)}<div>Ramasse des ressources et dépose-les à la fontaine. ${RES_CARRY} portées au maximum, ${XP_RES} XP chacune.</div></div>` +
         `<div><strong style="display:flex;justify-content:space-between;font-size:18px"><span>Ton expérience</span><span style="color:#c4e88f">${myXp} / ${XP_MAX}</span></strong><div style="height:14px;margin-top:5px;background:#0a0e16"><div style="height:14px;width:${(myXp / XP_MAX) * 100}%;background:#8fc74a"></div></div></div>` +
@@ -4989,6 +5003,9 @@ export function mount(container, ctx) {
     cam.position.copy(e).addScaledVector(d, camD); cam.lookAt(e.x + dir.x * (sens < 0 ? 20 : 0), e.y + dir.y * (sens < 0 ? 20 : 0), e.z + dir.z * (sens < 0 ? 20 : 0));
   }
   function camTick(dt) {
+    if (panneau === "perso") { // salon : face à son personnage
+      const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw); cam.position.set(P.x + fx * 2.15, P.y + 1.3, P.z + fz * 2.15); cam.lookAt(P.x, P.y + 0.88, P.z); return;
+    }
     if (spec) {
       const o = others.get(spec), c = o && o.cur; if (!c) return;
       const wf = wolfForm(spec), e = new THREE.Vector3(c.x, c.y + (wf ? (c.c ? 1.05 : EYE_W) : c.c ? EYE_C : EYE) * (c.f & 2 ? 2.1 : 1), c.z);
@@ -5004,10 +5021,10 @@ export function mount(container, ctx) {
   function moiTick(dt) {
     const vis = vue !== 0 && !spec && !amGhost();
     if (!vis) { if (moi) moi.g.visible = false; return; }
-    const col = colorOf(me);
-    if (!moi || moi.col !== col) { if (moi) scene.remove(moi.g); const g = new THREE.Group(), vil = buildVillager(col), wolf = buildWolf(); g.add(vil, wolf); scene.add(g); moi = { g, vil, wolf, col, q: null, held: null }; }
+    const col = colorOf(me) + coiffeOf(me);
+    if (!moi || moi.col !== col) { if (moi) scene.remove(moi.g); const g = new THREE.Group(), vil = buildVillager(colorOf(me), coiffeOf(me)), wolf = buildWolf(); g.add(vil, wolf); scene.add(g); moi = { g, vil, wolf, col, q: null, held: null }; }
     const wf = amWolfForm() && !(st.phase === "transform" && transK() < TRANS_SWAP), sp = P.hv.length(), q = inv.obj && !amWolfForm() ? inv.obj : null;
-    moi.g.visible = camD > 0.75; moi.g.position.set(P.x, P.y, P.z); moi.g.rotation.y = P.yaw + Math.PI;
+    moi.g.visible = camD > 0.75 || panneau === "perso"; moi.g.position.set(P.x, P.y, P.z); moi.g.rotation.y = P.yaw + Math.PI;
     const l = fxL.obese ? 1.45 : 1; moi.g.scale.set(geantK * l, geantK, geantK * l);
     moi.vil.visible = !wf; moi.wolf.visible = wf; moi.vil.scale.y = P.crouch ? 0.72 : 1;
     if (moi.q !== q) { if (moi.held) moi.vil.remove(moi.held); moi.held = q ? heldModel(q) : null; if (q) moi.vil.add(moi.held); moi.q = q; }
@@ -5033,15 +5050,196 @@ export function mount(container, ctx) {
   }
 
   // ================= PASSAGES SECRETS (petite fille : la poupée et assez d'XP) =================
-  const PASSAGE_SORTIE = "Mine : grande salle"; // PROVISOIRE : point d'arrivée à choisir par Val
+  // trou au pied de la paroi nord de la grande salle de la mine, relié à celui de la crypte dans les deux sens
+  if (PASSAGES.length) {
+    const x = 475 - OX, z = 112 - OZ, y = MS - ALT0;
+    const cadre = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.7, 0.3), M(0x4a3426)), trou = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.48, 0.32), new THREE.MeshBasicMaterial({ color: 0x050507 }));
+    cadre.position.set(x, y + 0.35, z + 0.12); trou.position.set(x, y + 0.24, z + 0.14); scene.add(cadre, trou);
+    const mine = { x, y: y + 0.24, z: z + 0.32, ax: x, ay: y, az: z + 1.4, nom: "la mine" };
+    PASSAGES[0].vers = mine; mine.vers = PASSAGES[0]; PASSAGES.push(mine);
+  }
   const petiteFille = () => inGame() && !amGhost() && !amWolfForm() && inv.obj === "poupee" && canUse("poupee");
-  const passageProche = () => (petiteFille() ? PASSAGES.find((p) => Math.hypot(p.x - P.x, p.z - P.z) < 2 && Math.abs(p.y - P.y) < 1.6) : null);
-  function prendrePassage() { const t = TP_SPOTS.find((q) => q[0] === PASSAGE_SORTIE); if (!t) return; teleport(t[1], t[2], t[3]); snd.porte(true, [P.x, P.y + 1, P.z]); toast("Tu te faufiles dans le passage…", 2000); }
+  const passageProche = () => (petiteFille() ? PASSAGES.find((p) => p.vers && Math.hypot(p.x - P.x, p.z - P.z) < 2 && Math.abs(p.y - P.y) < 1.6) : null);
+  function prendrePassage() {
+    const p = passageProche(), v = p && p.vers; if (!v) return;
+    teleport(v.ax, v.az, v.ay + 0.05); P.yaw = Math.atan2(v.x - v.ax, v.z - v.az); P.pitch = 0; // dos au trou
+    snd.porte(true, [P.x, P.y + 1, P.z]); toast("Tu te faufiles dans le passage…", 2000);
+  }
   function passageTick() {
     const pf = petiteFille(), t = tnow();
     for (const p of PASSAGES) { p.halo ??= (() => { const s = new THREE.Sprite(sparkMat); s.position.set(p.x, p.y + 0.1, p.z); scene.add(s); return s; })(); p.halo.visible = pf; if (pf) { const k = 1.5 + 0.25 * Math.sin(t * 3); p.halo.scale.set(k, k, 1); } }
-    show("lg-passage", !!passageProche(), "flex");
+    const pp = passageProche(); if (pp) H("lg-passage", `<b>E</b><span>Se glisser dans le passage<br><small>Sortie : ${pp.vers.nom}</small></span>`);
+    show("lg-passage", !!pp, "flex");
   }
+
+  // ================= SALON, VOTE ET FIN DE PARTIE (planches 2D « HUD et menus ») =================
+  // dessin 2D d'un personnage (choix du couvre-chef, écrans de fin)
+  const persoSvg = (c, coiffe, loup = false, dos = false) => {
+    const H = {
+    paille: [['M20 50 L40 43 L80 43 L100 50 L80 58 L40 58Z', '#D3AA50'], ['M42 49 L46 27 L74 27 L78 49Z', '#E8C978'], ['M42 49 L43 42 L77 42 L78 49Z', '#8A4B2C']],
+    beret: [['M34 44 L44 29 L74 25 L90 36 L80 49 L42 50Z', '#33406A'], ['M62 26 L64 18 L69 19 L67 26Z', '#33406A'], ['M42 50 L42 45 L79 44 L80 49Z', '#222B49']],
+    bonnet: [['M42 50 L46 28 L60 20 L74 28 L78 50Z', '#C8463A'], ['M39 55 L39 44 L81 44 L81 55Z', '#EDE7DA'], ['M53 18 L60 9 L67 18 L60 25Z', '#EDE7DA']],
+    capuche: [['M36 88 L37 50 L47 29 L60 22 L73 29 L83 50 L84 88 L74 88 L77 56 L60 39 L43 56 L46 88Z', '#4B6440'], ['M60 22 L73 29 L83 50 L84 88 L74 88 L77 56 L60 39Z', '#3A5032'], ['M0 0', 'none']],
+    feutre: [['M26 48 L42 43 L78 43 L94 48 L78 56 L42 56Z', '#3C4F3E'], ['M43 48 L48 27 L60 31 L72 27 L77 48Z', '#4F6650'], ['M72 42 L92 14 L84 42Z', '#D8483A']],
+    mineur: [['M40 50 L44 32 L60 24 L76 32 L80 50Z', '#E0AC34'], ['M34 49 L86 49 L84 57 L36 57Z', '#B98720'], ['M53 31h14v11h-14z', '#FFF3C2']],
+    hautdeforme: [['M28 49 L92 49 L86 57 L34 57Z', '#1C2029'], ['M43 49 L41 12 L79 12 L77 49Z', '#2C3240'], ['M43 49 L42 40 L78 40 L77 49Z', '#C8463A']]
+    };
+    const h = H[coiffe] || [['M42 58 L43 42 L60 34 L77 42 L78 58 L71 50 L49 50Z', '#5B3D28'], ['M0 0', 'none'], ['M0 0', 'none']];
+    const v = [
+    ['M41 150h15l-1 54H38z M64 150h15l3 54H65z', '#343743'],
+    ['M36 196h20v10H34z M64 196h20l2 10H64z', '#231F20'],
+    ['M37 86 L25 92 L14 142 L26 145 L39 108Z M83 86 L95 92 L106 142 L94 145 L81 108Z', c],
+    ['M14 142 L26 145 L23 155 L13 151Z M106 142 L94 145 L97 155 L107 151Z', '#E2B288'],
+    ['M37 83 L83 83 L92 158 L28 158Z', c],
+    ['M60 83 L83 83 L92 158 L60 158Z M83 86 L95 92 L106 142 L94 145 L81 108Z', 'rgba(0,0,0,.2)'],
+    ['M43 48 L60 42 L77 48 L78 70 L68 83 L52 83 L42 70Z', dos ? '#5B3D28' : '#EBC39C'],
+    [dos ? 'M0 0' : 'M50 61h5v6h-5z M65 61h5v6h-5z', '#20242E']
+    ];
+    const w = [
+    ['M34 160 L52 160 L48 206 L34 206Z M68 160 L86 160 L86 206 L72 206Z', '#2A2D36'],
+    ['M30 86 L14 96 L6 146 L20 150 L36 112Z M90 86 L106 96 L114 146 L100 150 L84 112Z', '#363A45'],
+    ['M6 146 L20 150 L18 166 L14 158 L11 167 L8 158 L3 163Z M114 146 L100 150 L102 166 L106 158 L109 167 L112 158 L117 163Z', '#E8E2D2'],
+    ['M30 80 L90 80 L99 138 L84 172 L36 172 L21 138Z', '#434754'],
+    ['M60 80 L90 80 L99 138 L84 172 L60 172Z', '#373B46'],
+    ['M46 92 L60 86 L74 92 L70 128 L60 138 L50 128Z', '#6C7180'],
+    ['M34 62 L30 16 L49 36 L71 36 L90 16 L86 62 L72 82 L60 92 L48 82Z', '#4E5362'],
+    [dos ? 'M0 0' : 'M49 62 L71 62 L67 84 L60 92 L53 84Z', '#7D8393'],
+    [dos ? 'M0 0' : 'M42 52 L54 57 L44 61Z M78 52 L66 57 L76 61Z', '#FFC94D'],
+    [dos ? 'M0 0' : 'M55 82h10l-5 7z', '#15181F'],
+    ['M0 0', 'none']
+    ];
+    const l = loup ? w : [...v, ...h];
+    return `<svg viewBox="0 0 120 220" aria-hidden="true"><path d="M18 206 L60 198 L102 206 L60 215Z" opacity=".28"/>${l.map(([d, f]) => `<path d="${d}" fill="${f}"/>`).join("")}</svg>`;
+  };
+  const carre = (id) => `<i style="background:${esc(colorOf(id))}"></i>`;
+  const mmss = (t) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+  let panneau = null, dansSalon = 0, votesN = 0, finT = 0, micDemande = false, prendAt = 0;
+  // l'écran a besoin de la souris : on la rend au joueur, puis on la reprend à la fermeture
+  const libereSouris = () => { if (document.pointerLockElement) document.exitPointerLock?.(); };
+  const reprendSouris = () => { try { const p = gl.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch {} };
+  const sourisLibre = () => !!panneau || voteOpen || !!(st && st.phase === "end" && inGame());
+  function ouvre(p) { panneau = panneau === p ? null : p; vue = panneau === "perso" ? 2 : 0; camD = 0.4; if (panneau) libereSouris(); else reprendSouris(); }
+
+  // ----- règles : seul l'hôte les écrit -----
+  const REG_DEF = { jour: DUR.normal.day, nuit: DUR.normal.night, vote: DUR.normal.vote, loups: 0, fusil: 1, marmite: 1, boule: 1, poupee: 1, creatif: false };
+  const REG_PAS = { jour: [30, 60, 900], nuit: [30, 60, 600], vote: [15, 30, 300], loups: [1, 1, 3], fusil: [1, 0, 3], marmite: [1, 0, 3], boule: [1, 0, 3], poupee: [1, 0, 3] };
+  const regles = () => ({ ...REG_DEF, ...(reglesD || {}) });
+  const nbLoups = () => { const n = Object.keys(players()).length; return Math.max(1, Math.min(regles().loups || defaultWolves(n), Math.max(1, n - 1))); };
+  function regleChange(k, s) { if (!ctx.isHost()) return; const [pas, mi, ma] = REG_PAS[k], v = k === "loups" ? nbLoups() : regles()[k]; ctx.setData("regles", { ...regles(), [k]: clamp(v + s * pas, mi, ma) }); }
+
+  // ----- couleurs uniques et couvre-chefs -----
+  const COIFFES = [["aucune", "Aucun"], ["paille", "Paille"], ["beret", "Béret"], ["bonnet", "Bonnet"], ["capuche", "Capuche"], ["feutre", "Feutre"], ["mineur", "Mineur"], ["hautdeforme", "Haut-de-forme"]];
+  const lookLu = (() => { try { return JSON.parse(localStorage.getItem("lg_look") || "{}") || {}; } catch { return {}; } })();
+  const rgb = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ""); const n = m ? parseInt(m[1], 16) : 0xd8483a; return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const plusProche = (h) => { const a = rgb(h); let b = PALETTE[0][1], bd = 1e9; for (const [, c] of PALETTE) { const q = rgb(c), d = (q[0] - a[0]) ** 2 + (q[1] - a[1]) ** 2 + (q[2] - a[2]) ** 2; if (d < bd) { bd = d; b = c; } } return b; };
+  // même calcul chez tout le monde : le premier à avoir choisi une couleur la garde, les suivants prennent la première libre
+  function calcCouleurs() {
+    const pl = players(), ids = Object.keys(pl).sort((a, b) => ((salD[a] && salD[a].t) || 1e15) - ((salD[b] && salD[b].t) || 1e15) || (a < b ? -1 : 1)), pris = new Set(), m = {};
+    for (const id of ids) {
+      let c = (salD[id] && salD[id].c) || plusProche(id === me && lookLu.c ? lookLu.c : pl[id].color);
+      if (pris.has(c)) c = (PALETTE.find(([, q]) => !pris.has(q)) || [0, c])[1];
+      pris.add(c); m[id] = c;
+    }
+    salCoul = m;
+  }
+  function monLook(o) { Object.assign(lookLu, o); try { localStorage.setItem("lg_look", JSON.stringify(lookLu)); } catch {} ctx.updateData(`sal/${me}`, "c" in o ? { ...o, t: now() } : o); }
+  const estPret = (id) => !!(salD[id] && salD[id].p);
+  function actionPret() {
+    const ids = Object.keys(players()), tous = ids.length && ids.every(estPret);
+    if (tous && ctx.isHost()) {
+      if (ids.length < 2 && !regles().creatif) { toast("Il faut au moins 2 joueurs, ou le mode créatif.", 2500); return; }
+      ensureAudio(); startGame(nbLoups(), regles().creatif); panneau = null; vue = 0; reprendSouris(); return;
+    }
+    ctx.updateData(`sal/${me}`, { p: estPret(me) ? 0 : 1 }); snd.menu();
+  }
+
+  // ----- chaque image, dans le salon : tout le monde est à sa place dans le cercle -----
+  function salonTick() {
+    if (!enSalon()) { if (dansSalon) { dansSalon = 0; panneau = null; vue = 0; } return; }
+    const t = tnow(), ids = Object.keys(players()).sort(), i = Math.max(0, ids.indexOf(me)), a = (i / Math.max(1, ids.length)) * Math.PI * 2;
+    const x = CERCLE.x + Math.sin(a) * CERCLE.r, z = CERCLE.z + Math.cos(a) * CERCLE.r;
+    if (!dansSalon) { dansSalon = t || 1; prendAt = t + 0.8; P.pitch = -0.05; P.hp = 100; P.st = 1; P.wind = 0; voteOpen = false; mapOpen = false; catOpen = false; if (salD[me]) ctx.updateData(`sal/${me}`, { p: 0 }); }
+    if (Math.hypot(P.x - x, P.z - z) > 0.05) { teleport(x, z); P.yaw = a; }
+    calcCouleurs();
+    if (prendAt && t > prendAt) { prendAt = 0; if (!salD[me] || !salD[me].c) ctx.setData(`sal/${me}`, { c: salCoul[me] || PALETTE[0][1], h: lookLu.h || "paille", p: 0, t: now() }); }
+  }
+  function salonHud() {
+    const v = enSalon(); show("lg-salon", v); show("lg-noms", v && panneau !== "perso"); if (!v) return;
+    const r = regles(), ids = Object.keys(players()), np = ids.filter(estPret).length, tous = ids.length > 0 && np === ids.length, hote = ctx.isHost();
+    let h = `<div class="s-ban h-pan"><span class="h-tit">${panneau === "perso" ? "Ton personnage" : "Salon"}</span>${panneau === "perso" ? "Vue de face" : tous ? "Tout le monde est prêt" : "En attente des joueurs"}</div>`;
+    if (panneau === "perso") {
+      const c0 = salCoul[me] || PALETTE[0][1], h0 = coiffeOf(me);
+      h += `<div class="h-pln" style="left:60px;top:90px;width:340px;padding:18px 20px 20px"><h2>Couvre-chef</h2><div class="s-gr">${COIFFES.map(([id, n]) => `<button class="s-ch ${id === h0 ? "on" : ""}" data-a="coiffe" data-v="${id}"><span>${persoSvg(c0, id)}</span>${n}</button>`).join("")}</div></div>`;
+      h += `<div class="h-pln" style="right:60px;top:90px;width:340px;padding:18px 20px 20px"><h2>Couleur des vêtements</h2><div class="sous">Une seule personne par couleur</div><div class="s-gr">${PALETTE.map(([n, c]) => { const q = ids.find((id) => id !== me && salCoul[id] === c); return `<button class="s-co ${c === c0 ? "on" : ""}" data-a="couleur" data-v="${c}" ${q ? "disabled" : ""}><i style="background:${c}"></i>${q ? "Prise par " + esc(nameOf(q)) : n}</button>`; }).join("")}</div></div>`;
+    } else if (panneau === "regles" && hote) {
+      const pas = (l, k, t) => `<div class="s-pas"><span>${l}</span><button data-a="regle" data-v="${k}" data-s="-1" aria-label="Diminuer : ${l}">−</button><b>${t}</b><button data-a="regle" data-v="${k}" data-s="1" aria-label="Augmenter : ${l}">+</button></div>`;
+      h += `<div class="h-pln" style="left:14px;top:14px;width:370px;padding:16px 22px 18px"><h2>Règles</h2><div class="sous">Modifiables par l'hôte seulement</div>${pas("Jour", "jour", mmss(r.jour))}${pas("Nuit", "nuit", mmss(r.nuit))}${pas("Vote", "vote", mmss(r.vote))}${pas("Loups", "loups", nbLoups())}<div style="font-size:17px;line-height:22px;font-weight:700;color:#f0c567;margin-top:8px">Objets de rôle sur la carte</div>${QIDS.map((q) => pas(QDEF[q].name, q, r[q])).join("")}<label style="display:flex;align-items:center;gap:10px;height:40px;font-size:17px;font-weight:600;cursor:pointer"><input type="checkbox" data-a="creatif" ${r.creatif ? "checked" : ""} style="width:20px;height:20px;accent-color:#f0b545">Mode créatif, sans chrono</label><button data-a="fermer" style="width:100%;height:46px;margin-top:6px">Fermer (R)</button></div>`;
+    } else h += `<div class="s-res h-pan"><h2>Règles</h2>${[["Jour", r.creatif ? "libre" : mmss(r.jour)], ["Nuit", r.creatif ? "libre" : mmss(r.nuit)], ["Vote", r.creatif ? "libre" : mmss(r.vote)], ["Loups", nbLoups()], ["Objets de rôle", QIDS.reduce((s, q) => s + r[q], 0)]].map(([a, b]) => `<p><span>${a}</span><span>${b}</span></p>`).join("")}</div>`;
+    const go = tous && hote, moi2 = estPret(me);
+    h += `<div class="s-pret" style="bottom:${panneau ? 24 : 162}px">${!locked && !panneau && !menuOpen ? `<div class="s-aide h-pan">Clique dans le jeu pour regarder autour de toi${micTrack ? "" : " et activer ton micro"}</div>` : ""}<div class="l h-pan"><button data-a="pret" style="background:${go ? "#c8362a" : moi2 ? "#2f6b3c" : "#f0b545"};color:${go || moi2 ? "#fff" : "#1b1404"}">${go ? "Démarrer la partie" : moi2 ? "Prêt, annuler" : "Je suis prêt"} ${keyT("Entrée")}</button><span>${tous && !hote ? "L'hôte va lancer la partie" : `${np}/${ids.length} prêts`}</span></div></div>`;
+    H("lg-salon", h);
+    // pseudos au-dessus des têtes, avec la coche « prêt » et le haut-parleur
+    const L = [...others].filter(([id, o]) => o.cur && players()[id]), tp = performance.now();
+    H("lg-noms", L.map(([id]) => { const p = peers.get(id); return `<div class="s-nom h-pan">${esc(nameOf(id))}${estPret(id) ? icoS("coche", 18, "#7ED68A") : ""}${settings.spk !== false && p && tp < (p.spkUntil || 0) ? icoS("son", 18) : ""}</div>`; }).join(""));
+    const hud = $("lg-hud"), vw = parseFloat(hud.style.width) || hud.clientWidth, vh = parseFloat(hud.style.height) || hud.clientHeight, ch = elc["lg-noms"].e.children;
+    cam.updateMatrixWorld();
+    L.forEach(([, o], k) => { const q = _v.set(o.cur.x, o.cur.y + 2.12, o.cur.z).project(cam), d = q.z < 1 && Math.abs(q.x) < 1.1; ch[k].style.transform = d ? `translate(${((q.x * 0.5 + 0.5) * vw).toFixed(1)}px,${((0.5 - q.y * 0.5) * vh).toFixed(1)}px) translate(-50%,-100%)` : "translate(-999px,0)"; });
+  }
+
+  // ----- vote : B ouvre la liste, on clique, on peut changer d'avis -----
+  function voteHud() {
+    const v = !!(st && st.phase === "vote" && inGame()); if (!v) voteOpen = false;
+    show("lg-vote", v); if (!v) return;
+    const viv = Object.keys(roster()).filter((id) => !isDead(id)), V = votesData || {}, n = viv.filter((id) => V[id]).length, T = {};
+    for (const id of viv) if (V[id]) T[V[id]] = (T[V[id]] || 0) + 1;
+    if (amGhost()) { voteOpen = false; return H("lg-vote", ""); }
+    const mien = V[me], voix = (id) => (T[id] ? `<em>${T[id]} voix</em>` : "");
+    H("lg-vote", voteOpen ? `<div class="h-pln v-liste"><h2>Qui veux-tu pendre ?</h2><div class="sous" style="margin-bottom:4px">Tu peux changer d'avis jusqu'à la fin du vote.</div>${viv.filter((id) => id !== me).map((id) => `<button data-a="vote" data-v="${esc(id)}" class="${mien === id ? "moi" : ""}">${carre(id)}<span>${esc(nameOf(id))}</span>${voix(id)}</button>`).join("")}<button data-a="vote" data-v="_blanc" class="${mien === "_blanc" ? "moi" : ""}"><i></i><span>Vote blanc</span>${voix("_blanc")}</button><div style="display:flex;justify-content:space-between;margin-top:8px;font-size:18px;font-weight:700"><span>${n} vote${n > 1 ? "s" : ""} sur ${viv.length}</span><span style="font-size:16px">${keyT("B")} Fermer</span></div></div>`
+      : `<div class="v-bloc"><b>B</b><span><strong>${mien ? (mien === "_blanc" ? "Tu votes blanc" : `Tu votes contre ${esc(nameOf(mien))}`) : "Voter"}</strong>${n} vote${n > 1 ? "s" : ""} sur ${viv.length}</span></div>`);
+  }
+  function verdictHud() {
+    const v = !!(st && st.phase === "hang" && st.hanged && inGame()); show("lg-verdict", v); if (!v) return;
+    const g = st.hanged;
+    H("lg-verdict", `<div class="v-verdict"><div class="h-tit">${g.id ? `${esc(nameOf(g.id))} est pendu` : "Personne n'est pendu"}</div>${g.id ? `${g.v ? `${g.v} voix sur ${g.n}. ` : ""}Son rôle reste secret.` : "Aucun nom ne s'est détaché."}</div>`);
+  }
+
+  // ----- fin : fondu au noir, annonce, puis récapitulatif -----
+  function finTexte(l) {
+    const camp = st.roles[l.id] === "w" ? "c'était un loup" : "c'était un villageois", par = l.k && l.k !== l.id && roster()[l.k] ? esc(nameOf(l.k)) : "";
+    if (l.by === "vote") return `pendaison, ${l.v || 0} voix, ${camp}`;
+    if (l.by === "chasseur") return `coup de fusil${par ? " de " + par : ""}, ${camp}`;
+    if (l.by === "sorciere") return `potion de mort${par ? " de " + par : ""}, ${camp}`;
+    if (l.by === "loup") return `sous les griffes ${par ? "de " + par : "d'un loup"}`;
+    return l.by === "abandon" ? `abandon, ${camp}` : camp;
+  }
+  function finHud() {
+    const v = !!(st && st.phase === "end" && inGame()); show("lg-fin", v); if (!v) { finT = 0; return; }
+    if (!finT) { finT = tnow(); voteOpen = false; libereSouris(); }
+    const w = st.winner === "w", ids = Object.keys(roster()), loups = ids.filter((id) => st.roles[id] === "w"), titre = w ? "Les loups ont gagné" : "Le village a gagné", col = w ? "#FF8A78" : "#F0C567";
+    if (tnow() - finT < 6.5) {
+      const g = w ? `<span class="loup">${persoSvg("#000", "", true)}</span>` : ids.filter((id) => st.roles[id] !== "w" && !isDead(id)).slice(0, 5).map((id) => `<span>${persoSvg(colorOf(id), coiffeOf(id))}</span>`).join("");
+      return H("lg-fin", `<div class="f-noir"></div><div class="f-titre"><div class="h-tit" style="color:${col}">${titre}</div>${w ? "Il ne reste plus un seul villageois sur le plateau." : "Le dernier loup-garou est tombé."}<div class="qui">${g}</div></div>`);
+    }
+    const J = Object.values(logD || {}).filter((l) => l && roster()[l.id]).sort((a, b) => a.at - b.at), nuit = (l) => ["night", "transform"].includes(l.ph);
+    H("lg-fin", `<div class="f-noir" style="animation:none"></div><div class="f-recap"><h1 style="color:${col}">${titre}</h1><div class="f-log"><h2 style="margin-bottom:8px">Les éliminations</h2>${J.map((l) => `<div>${icoS(nuit(l) ? "lune" : "soleil", 24, nuit(l) ? "#9DB4E8" : "#F0B545")}<span style="color:#c3cbd8">${nuit(l) ? "Nuit" : l.by === "vote" ? "Matin" : "Jour"} ${l.day}</span><span>${carre(l.id)}${esc(nameOf(l.id))}</span><span style="color:${st.roles[l.id] === "w" ? "#ff9c8c" : "#f2f4f8"}">${finTexte(l)}</span></div>`).join("") || "<p>Aucune élimination.</p>"}</div>
+      <div class="f-dr"><h2 style="color:#f2f4f8">${loups.length > 1 ? "Les loups" : "Le loup"}</h2><div class="f-loups">${loups.map((id) => { const k = J.filter((l) => l.by === "loup" && l.k === id).length; return `<div><span class="d">${persoSvg(colorOf(id), coiffeOf(id))}</span>${carre(id)}${esc(nameOf(id))}<small>${isDead(id) ? "hors jeu" : "en vie"}, ${k} victime${k > 1 ? "s" : ""}</small></div>`; }).join("")}</div>
+      <div>Partie terminée ${J.length && nuit(J[J.length - 1]) ? "la nuit" : "le jour"} ${st.day}.</div>${ctx.isHost() ? `<button data-a="salon">Retour au salon</button>` : `<div style="margin-top:auto;text-align:center">L'hôte va ramener tout le monde au salon.</div>`}</div></div>`);
+  }
+  function retourSalon() { if (ctx.isHost()) ctx.updateData("", { state: { phase: "lobby" }, votes: null, dead: null, hits: null, doors: null, it: null, xp: null, dr: null, oc: null, traps: null, known: null, fx: null, wp: null, log: null }); }
+  on($("lg-hud"), "click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-a]"); if (!b || b.disabled) return;
+    const v = b.dataset.v; b.blur?.(); ensureAudio();
+    ({
+      coiffe: () => monLook({ h: v }), couleur: () => { if (!Object.keys(players()).some((id) => id !== me && salCoul[id] === v)) monLook({ c: v }); },
+      regle: () => regleChange(v, +b.dataset.s), creatif: () => ctx.isHost() && ctx.setData("regles", { ...regles(), creatif: !regles().creatif }), fermer: () => ouvre(panneau),
+      pret: actionPret, vote: () => { if (st.phase === "vote" && !isDead(me)) ctx.setData(`votes/${me}`, v); }, salon: retourSalon,
+    })[b.dataset.a]?.();
+  });
+  function ecransTick() { salonHud(); voteHud(); verdictHud(); finHud(); }
+  ctx.onDisconnectRemove?.(`sal/${me}`);
+  ctx.listenData("sal", (v) => { salD = v || {}; });
+  ctx.listenData("regles", (v) => { reglesD = v || null; });
+  ctx.listenData("log", (v) => { logD = v || {}; });
 
   // ---------------- ÉVÉNEMENTS DE PHASE ----------------
   function onPhaseChange(prev, cur) {
@@ -5057,10 +5255,9 @@ export function mount(container, ctx) {
       voteDismissed = false;
     }
     if (cur === "vote") {
-      voteOpen = true; voteDismissed = false;
+      voteOpen = false; voteDismissed = false;
       if (!isDead(me)) { const [x, z, a] = spawnSpot(); teleport(x, z); P.yaw = a; P.pitch = -0.05; }
     }
-    if (cur === "hang" && st.hanged) toast(st.hanged.id ? `${esc(nameOf(st.hanged.id))} est pendu. Son rôle reste secret.` : "Égalité : personne n'est pendu.", 6000);
     if (cur === "day") voteOpen = false;
     if (cur === "dusk") { toast("Le soleil se couche…"); snd.hurlementCrepuscule(); }
     if (cur === "transform" && myRole() === "w" && !isDead(me)) { P.frozenUntil = performance.now() / 1000 + durs().transform; P.st = 1; P.wind = 0; toast("Tu te transformes !", 3000); }
@@ -5088,13 +5285,19 @@ export function mount(container, ctx) {
     const dg = /^(Digit|Numpad)([1-9])$/.exec(e.code); if (dg && !rep0 && (+dg[2] <= 4 || potMenu)) selectSlot(+dg[2]); // 1 à 4 : objets ; 1 à 8 dans le menu de la marmite
     if (e.code === "KeyX" && !rep0 && craft) cancelCraft();
     if (e.code === "Escape" && potMenu) closePotMenu();
-    if (e.code === "KeyB" && st && st.phase === "vote" && !isDead(me)) { voteOpen = !voteOpen; renderOverlay(true); }
+    if (e.code === "KeyB" && !rep0 && st && st.phase === "vote" && inGame() && !isDead(me)) { voteOpen = !voteOpen; if (voteOpen) { catOpen = false; libereSouris(); } else reprendSouris(); }
+    if (enSalon() && !menuOpen && !rep0) { if (k1 === "p") ouvre("perso"); if (k1 === "r" && ctx.isHost()) ouvre("regles"); }
+    if ((e.code === "Enter" || e.code === "NumpadEnter") && !rep0 && !menuOpen) { if (enSalon()) { e.preventDefault(); actionPret(); } else if (st.phase === "end" && finT && tnow() - finT > 6.5) { e.preventDefault(); retourSalon(); } }
+    if (e.code === "Escape" && panneau) { panneau = null; vue = 0; }
+    if (e.code === "Escape" && voteOpen) voteOpen = false;
     if (locked && ["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab"].includes(e.code)) e.preventDefault();
   });
   on(window, "keyup", (e) => { keys[e.code] = false; if (e.code === "KeyV") cry = false; if (e.code === "KeyE") eKeyUp(); });
   on(window, "blur", () => { for (const k in keys) keys[k] = false; cry = false; charging = 0; });
   on(gl, "click", async () => {
+    if (sourisLibre()) return; // un panneau est ouvert : la souris reste libre
     await ensureAudio();
+    if (enSalon() && !micTrack && !micDemande) { micDemande = true; await enableMic(); }
     if (!locked) { try { const p = gl.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch {} }
   });
   on(document, "pointerlockchange", () => {
@@ -5139,7 +5342,7 @@ export function mount(container, ctx) {
     for (const id of Object.keys(deadData)) { const dd = deadData[id]; if (!before[id] && dd && dd.by !== "vote" && dd.x != null && inGame()) snd.cri([dd.x, dd.y + 1.4, dd.z], wallBetween(P.x, P.z, dd.x, dd.z)); }
     if (deadData[me] && !before[me]) { onMyDeath(); if (deadData[me].by === "chasseur") toast("Tu as été abattu.", 5000); }
     for (const id of Object.keys(deadData)) if (!before[id] && st && st.phase !== "hang" && deadData[id].by !== "vote" && id !== me) { /* mort silencieuse la nuit */ }
-    if (ctx.isHost()) checkWin();
+    if (ctx.isHost() && st && !["vote", "hang"].includes(st.phase)) checkWin();
   });
   let doorsReady = false;
   ctx.listenData("doors", (v) => {
@@ -5156,7 +5359,7 @@ export function mount(container, ctx) {
       if (!inGame() || isDead(me) || !st || !["night", "transform"].includes(st.phase)) continue;
       if (h.kx || h.kz) { P.kb = 0.25; P.kbv.set(h.kx, h.kz); }
       if (fxL.obese) { P.kb = 0.3; P.kbv.set(-Math.sin(P.yaw) * -8, -Math.cos(P.yaw) * -8); }
-      hurt(fxL.obese ? Math.round(h.dmg * 0.8) : h.dmg, "loup");
+      hurt(fxL.obese ? Math.round(h.dmg * 0.8) : h.dmg, "loup", h.by);
     }
   });
   ctx.listenData(`rtc/${me}`, (v) => {
@@ -5185,7 +5388,7 @@ export function mount(container, ctx) {
     raf = requestAnimationFrame(loop);
     const dt = Math.min(0.05, (tm - last) / 1000); last = tm;
     if (charging > 0) charging += dt;
-    specTick(); geantTick(dt);
+    salonTick(); specTick(); geantTick(dt);
     step(dt);
     myFootsteps(dt);
     itemsTick(dt);
@@ -5223,7 +5426,7 @@ export function mount(container, ctx) {
     for (const id of [...peers.keys()]) closePeer(id);
     try { micStream && micStream.getTracks().forEach((t) => t.stop()); } catch {}
     try { actx && actx.close(); } catch {}
-    try { ctx.removeData(`pos/${me}`); } catch {}
+    try { ctx.removeData(`pos/${me}`); ctx.removeData(`sal/${me}`); } catch {}
     if (document.pointerLockElement) document.exitPointerLock?.();
     if (document.fullscreenElement === shell) document.exitFullscreen?.().catch(() => {});
     try { R.dispose(); } catch {}
