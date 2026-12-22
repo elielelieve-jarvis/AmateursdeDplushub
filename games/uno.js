@@ -1,5 +1,6 @@
 // =========================================================
-// UNO CLASSIQUE MULTIJOUEUR — TABLE RONDE ILLIMITÉE
+// UNO CLASSIQUE MULTIJOUEUR V2 — TABLE RONDE ILLIMITÉE
+// Surbrillance « Fantôme » animée • Combos multi-cartes (même valeur/symbole)
 // +2 sur +2 • +4 sur +4 uniquement • Cartes volantes • Éventail réel • UNO / Contre-UNO
 // =========================================================
 
@@ -81,6 +82,15 @@ function cardNameFr(card) {
   return `${card.v} ${col}`;
 }
 
+function valueLabelFr(v) {
+  if (v === "wild") return "Change Couleur";
+  if (v === "+4") return "+4";
+  if (v === "+2") return "+2";
+  if (v === "skip") return "Passer (⊘)";
+  if (v === "rev") return "Inversion (⇄)";
+  return `« ${v} »`;
+}
+
 function sortHand(hand) {
   return [...(hand || [])].sort((a, b) => {
     const dc = (COLOR_SORT_ORDER[a.c] ?? 9) - (COLOR_SORT_ORDER[b.c] ?? 9);
@@ -89,9 +99,9 @@ function sortHand(hand) {
   });
 }
 
-// RÈGLE EXACTE DEMANDÉE :
-// - Si pénalité +2 en cours -> SEULEMENT un +2 peut se superposer
-// - Si pénalité +4 en cours -> SEULEMENT un +4 peut se superposer
+// RÈGLE EXACTE :
+// - Pénalité +2 en cours -> SEULEMENT un +2 peut se superposer (seul ou en combo de +2)
+// - Pénalité +4 en cours -> SEULEMENT un +4 peut se superposer (seul ou en combo de +4)
 // - Sinon : Joker/Wild/+4 toujours jouable, ou même couleur active, ou même valeur
 function canPlayCard(card, st) {
   if (!card || !st || !st.topCard) return false;
@@ -136,7 +146,7 @@ function computeOpponentSeats(opponents) {
 }
 
 // Rendu HTML d'une vraie carte UNO face visible
-function renderUnoCardHTML(card, { extraCls = "", attrs = "", style = "" } = {}) {
+function renderUnoCardHTML(card, { extraCls = "", attrs = "", style = "", comboOrder = 0 } = {}) {
   if (!card) return "";
   const cm = COLOR_META[card.c] || COLOR_META.W;
   const glyph = cardGlyph(card.v);
@@ -149,8 +159,11 @@ function renderUnoCardHTML(card, { extraCls = "", attrs = "", style = "" } = {})
         ? `<div class="uno-p4-mini"><i style="background:#dc2626"></i><i style="background:#2563eb"></i><i style="background:#eab308"></i><i style="background:#16a34a"></i></div><span class="uno-p4-txt">+4</span>`
         : `<span class="uno-center-val ${card.v.length > 1 ? "sm" : ""}">${glyph}</span>`);
 
+  const orderTag = comboOrder > 0 ? `<span class="uno-combo-num">#${comboOrder}</span>` : "";
+
   return `
     <div class="uno-card ${isWild ? "is-wild" : ""} ${extraCls}" style="--cc:${cm.hex};--cd:${cm.dark};${style}" ${attrs}>
+      ${orderTag}
       <span class="uno-idx tl">${corner}</span>
       <div class="uno-oval">${centerContent}</div>
       <span class="uno-idx br">${corner}</span>
@@ -170,7 +183,7 @@ function renderRealOpponentFan(count, compact = false) {
 
   let html = `<div class="uno-opp-fan ${n === 1 ? "is-uno" : ""}">`;
   for (let i = 0; i < n; i++) {
-    const ratio = n <= 1 ? 0 : (i / (n - 1)) * 2 - 1; // -1 .. +1
+    const ratio = n <= 1 ? 0 : (i / (n - 1)) * 2 - 1;
     const rot = (ratio * maxAngle).toFixed(1);
     const lift = Math.round((1 - ratio * ratio) * 4);
     const ml = i === 0 ? 0 : overlap;
@@ -201,7 +214,9 @@ function createUnoAudio() {
     o.start(now); o.stop(now + dur + 0.02);
   };
   return {
-    play: () => beep(320, 520, 0.075, "triangle", 0.14),
+    play: (i = 0) => beep(320 + i * 55, 520 + i * 65, 0.075, "triangle", 0.14),
+    select: () => beep(460, 620, 0.045, "sine", 0.09),
+    turnGlide: () => beep(290, 440, 0.14, "sine", 0.06),
     draw: (i = 0) => beep(260 + (i % 5) * 30, 390 + (i % 5) * 30, 0.055, "sine", 0.11),
     stack: () => { beep(440, 660, 0.1, "sawtooth", 0.16, 0); beep(660, 880, 0.14, "sawtooth", 0.17, 0.08); },
     skip: () => beep(240, 140, 0.14, "square", 0.13),
@@ -224,11 +239,13 @@ export function mount(container, ctx) {
 
   // Config Lobby Hôte
   let cfgStartCards = 7;
-  let cfgBots = 0; // 0 = Auto (ajoute 2 bots si solo)
+  let cfgBots = 0;
 
-  // UI locale
-  let pendingWildCard = null;
+  // UI locale (sélection combo multi-cartes & fantôme de tour)
+  let selectedCardIds = [];
+  let pendingWildCards = null;
   let lastEventAnimId = null;
+  let lastTurnPid = null;
   let botTimer = null;
   let actionLock = false;
 
@@ -253,9 +270,7 @@ export function mount(container, ctx) {
       .uno-shell:fullscreen {
         background: #070b14; padding: 10px 14px; height: 100vh; overflow-y: auto;
       }
-      .uno-shell:fullscreen .uno-table-stage {
-        min-height: 60vh;
-      }
+      .uno-shell:fullscreen .uno-table-stage { min-height: 60vh; }
 
       #uno-root { display: flex; flex-direction: column; gap: 10px; width: 100%; }
       .uno-card-panel { display: flex; flex-direction: column; gap: 11px; }
@@ -298,7 +313,6 @@ export function mount(container, ctx) {
         user-select: none; -webkit-user-select: none;
       }
 
-      /* Plateau ovale (tapis vert feutre + rebord bois chaleureux) */
       .uno-table-stage {
         position: relative;
         width: 100%;
@@ -319,7 +333,6 @@ export function mount(container, ctx) {
           0 18px 46px rgba(0, 0, 0, 0.72);
       }
 
-      /* Anneau directionnel animé au milieu du tapis */
       .uno-dir-ring {
         position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%);
         width: clamp(220px, 44%, 340px); height: clamp(145px, 44%, 225px);
@@ -344,7 +357,6 @@ export function mount(container, ctx) {
         margin-top: 16px;
       }
 
-      /* PIOCHE PHYSIQUE (PAQUET EMPILÉ) */
       .uno-deck-wrap {
         position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px;
       }
@@ -401,7 +413,6 @@ export function mount(container, ctx) {
       }
       @keyframes unoBounce { from { transform: translate(-50%, 0); } to { transform: translate(-50%, -4px); } }
 
-      /* DÉFAUSSE AU CENTRE */
       .uno-discard-wrap {
         position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px;
       }
@@ -433,7 +444,7 @@ export function mount(container, ctx) {
         box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55);
         display: flex; align-items: center; justify-content: center;
         color: #ffffff; font-weight: 900; overflow: hidden; flex-shrink: 0;
-        transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+        transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease, border-color 0.14s ease;
       }
       .uno-oval {
         width: 82%; height: 74%; border-radius: 50%;
@@ -457,6 +468,15 @@ export function mount(container, ctx) {
       }
       .uno-idx.tl { top: 4px; left: 5px; }
       .uno-idx.br { bottom: 4px; right: 5px; transform: rotate(180deg); }
+
+      /* Pastille d'ordre (#1, #2, #3) pour un combo multi-cartes */
+      .uno-combo-num {
+        position: absolute; top: 3px; right: 3px; z-index: 5;
+        padding: 1px 5px; border-radius: 99px;
+        background: #090b14; border: 1.5px solid #facc15; color: #facc15;
+        font-size: 0.66rem; font-weight: 900; line-height: 1.1;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.8);
+      }
 
       .uno-wild-quad {
         width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr;
@@ -489,16 +509,35 @@ export function mount(container, ctx) {
         background: rgba(9, 13, 26, 0.92); border: 2px solid rgba(255, 255, 255, 0.16);
         box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6);
         min-width: 112px; max-width: 160px;
-        transition: border-color 0.18s, box-shadow 0.18s, transform 0.18s;
+        transition: border-color 0.22s, box-shadow 0.22s, transform 0.22s, background 0.22s;
       }
       .uno-seat.compact { padding: 4px 7px; min-width: 92px; max-width: 128px; }
       .uno-seat.cur {
         border-color: #facc15;
-        background: linear-gradient(160deg, rgba(250, 204, 21, 0.22), rgba(9, 13, 26, 0.96));
-        box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.45), 0 0 24px rgba(250, 204, 21, 0.6);
-        transform: translate(-50%, -50%) scale(1.06);
+        background: linear-gradient(160deg, rgba(250, 204, 21, 0.25), rgba(9, 13, 26, 0.96));
+        box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.55), 0 0 28px rgba(250, 204, 21, 0.72);
+        transform: translate(-50%, -50%) scale(1.07);
         z-index: 12;
       }
+      .uno-seat.phantom-waiting, .uno-my-dock.phantom-waiting {
+        border-color: rgba(255, 255, 255, 0.16) !important;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6) !important;
+      }
+      .uno-seat.phantom-landed {
+        animation: unoSeatImpact 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      @keyframes unoSeatImpact {
+        0%   { transform: translate(-50%, -50%) scale(1.16); box-shadow: 0 0 0 6px rgba(250, 204, 21, 0.85), 0 0 42px #facc15; }
+        100% { transform: translate(-50%, -50%) scale(1.07); }
+      }
+      .uno-my-dock.phantom-landed {
+        animation: unoDockImpact 0.42s ease-out;
+      }
+      @keyframes unoDockImpact {
+        0%   { box-shadow: 0 0 0 6px rgba(250, 204, 21, 0.9), 0 0 44px #facc15; }
+        100% { box-shadow: 0 0 24px rgba(250, 204, 21, 0.36); }
+      }
+
       .uno-seat-top {
         display: flex; align-items: center; gap: 6px; width: 100%; justify-content: center;
       }
@@ -512,7 +551,6 @@ export function mount(container, ctx) {
       }
       .uno-seat-cnt.uno { background: #dc2626; color: #ffffff; animation: unoPulseDeck 0.7s infinite alternate; }
 
-      /* VRAI ÉVENTAIL DE DOS DE CARTES POUR CHAQUE JOUEUR */
       .uno-opp-fan {
         display: flex; align-items: flex-end; justify-content: center;
         padding: 5px 4px 2px; min-height: 33px;
@@ -548,31 +586,56 @@ export function mount(container, ctx) {
         padding: 10px 12px 12px; border-radius: 15px;
         background: rgba(8, 12, 24, 0.92); border: 2px solid rgba(255, 255, 255, 0.14);
         display: flex; flex-direction: column; gap: 9px;
-        transition: border-color 0.2s, box-shadow 0.2s;
+        transition: border-color 0.22s, box-shadow 0.22s;
       }
       .uno-my-dock.cur {
         border-color: #facc15;
-        box-shadow: 0 0 24px rgba(250, 204, 21, 0.32), inset 0 0 0 1px rgba(250, 204, 21, 0.35);
+        box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.4), 0 0 28px rgba(250, 204, 21, 0.36);
       }
+
+      /* Barre de validation de combo multi-cartes */
+      .uno-combo-bar {
+        display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+        padding: 8px 12px; border-radius: 11px;
+        background: linear-gradient(90deg, rgba(250, 204, 21, 0.18), rgba(249, 115, 22, 0.14));
+        border: 1.5px solid #facc15;
+        box-shadow: 0 0 16px rgba(250, 204, 21, 0.24);
+        font-size: 0.82rem; font-weight: 800; color: #fef08a;
+      }
+
       .uno-hand-fan {
         display: flex; align-items: flex-end; justify-content: center;
-        overflow-x: auto; padding: 18px 10px 6px; min-height: 132px;
+        overflow-x: auto; padding: 22px 12px 6px; min-height: 138px;
       }
       .uno-hand-fan .uno-card {
-        cursor: not-allowed; filter: brightness(0.62) saturate(0.75);
+        cursor: not-allowed; filter: brightness(0.56) saturate(0.7);
       }
       .uno-hand-fan .uno-card.playable {
         cursor: pointer; filter: none;
         box-shadow: 0 8px 18px rgba(0, 0, 0, 0.6), 0 0 14px color-mix(in srgb, var(--cc) 55%, transparent);
       }
       .uno-hand-fan .uno-card.playable:hover {
-        transform: translateY(-18px) scale(1.1) !important;
+        transform: translateY(-16px) scale(1.08) !important;
         z-index: 40 !important;
-        box-shadow: 0 16px 28px rgba(0, 0, 0, 0.75), 0 0 22px #facc15;
+        box-shadow: 0 16px 28px rgba(0, 0, 0, 0.75), 0 0 20px #facc15;
       }
-      .uno-hand-fan .uno-card.drawn-hl {
-        outline: 3px solid #facc15;
+      .uno-hand-fan .uno-card.combo-addable {
+        cursor: pointer; filter: none;
+        border-color: #38bdf8;
+        box-shadow: 0 8px 18px rgba(0, 0, 0, 0.65), 0 0 16px rgba(56, 189, 248, 0.75);
       }
+      .uno-hand-fan .uno-card.combo-addable:hover {
+        transform: translateY(-16px) scale(1.08) !important;
+        z-index: 42 !important;
+      }
+      .uno-hand-fan .uno-card.combo-selected {
+        cursor: pointer; filter: none;
+        border-color: #facc15;
+        transform: translateY(-20px) scale(1.07) !important;
+        z-index: 45 !important;
+        box-shadow: 0 14px 26px rgba(0, 0, 0, 0.8), 0 0 24px rgba(250, 204, 21, 0.95);
+      }
+      .uno-hand-fan .uno-card.drawn-hl { outline: 3px solid #facc15; }
 
       .uno-shout-btn {
         padding: 7px 16px; border-radius: 99px; font-size: 0.9rem; font-weight: 900; font-style: italic;
@@ -588,11 +651,36 @@ export function mount(container, ctx) {
         font-size: 0.82rem; font-weight: 800; color: #e2e8f0;
       }
 
-      /* === COUCHE FX CARTES VOLANTES === */
+      /* === COUCHE FX : FANTÔME DE TOUR + CARTES VOLANTES === */
       #uno-fx-layer {
         position: fixed; inset: 0; pointer-events: none; z-index: 1200; overflow: hidden;
       }
       .uno-shell:fullscreen #uno-fx-layer { position: absolute; }
+
+      .uno-phantom-aura {
+        position: absolute; pointer-events: none;
+        border-radius: 16px;
+        border: 3px solid #facc15;
+        background: radial-gradient(circle, rgba(254, 240, 138, 0.34) 0%, rgba(250, 204, 21, 0.14) 60%, transparent 100%);
+        box-shadow:
+          0 0 28px rgba(250, 204, 21, 0.95),
+          0 0 56px rgba(249, 115, 22, 0.65),
+          inset 0 0 22px rgba(254, 240, 138, 0.55);
+        will-change: left, top, width, height, opacity;
+      }
+      .uno-phantom-ghost {
+        position: absolute; pointer-events: none;
+        border-radius: 16px;
+        border: 2px solid rgba(250, 204, 21, 0.65);
+        background: rgba(250, 204, 21, 0.14);
+        box-shadow: 0 0 20px rgba(250, 204, 21, 0.45);
+        animation: unoGhostFade 0.36s ease-out forwards;
+      }
+      @keyframes unoGhostFade {
+        0%   { opacity: 0.7; transform: scale(1); }
+        100% { opacity: 0; transform: scale(0.84); }
+      }
+
       .uno-fly-card {
         position: absolute; pointer-events: none; will-change: transform, opacity;
       }
@@ -611,7 +699,7 @@ export function mount(container, ctx) {
         100% { opacity: 0; transform: translate(-50%, -70%) scale(0.95); }
       }
 
-      /* MODALES (ROUE COULEUR & ℹ️ RÈGLES — DANS .uno-shell POUR PLEIN ÉCRAN) */
+      /* MODALES */
       .uno-modal-bg {
         position: fixed; inset: 0; z-index: 1260;
         background: rgba(4, 7, 16, 0.82); backdrop-filter: blur(6px);
@@ -666,31 +754,32 @@ export function mount(container, ctx) {
 
           <div class="uno-rule-item" style="--rc:#22c55e;">
             <strong>🎯 1. But du jeu & Tour de jeu</strong>
-            Être le premier à poser <strong>toutes ses cartes</strong>. À ton tour, pose une carte de la <strong>même couleur active</strong>, du <strong>même chiffre/symbole</strong>, ou un <strong>Joker (Change Couleur / +4)</strong>. Si tu ne peux pas (ou ne veux pas) jouer, clique sur la <strong>Pioche</strong> pour tirer 1 carte (si elle est jouable, tu peux la poser tout de suite !).
+            Être le premier à poser <strong>toutes ses cartes</strong>. À ton tour, pose une carte de la <strong>même couleur active</strong>, du <strong>même chiffre/symbole</strong>, ou un <strong>Joker (Change Couleur / +4)</strong>. Si tu ne peux pas jouer, clique sur la <strong>Pioche</strong> (si la carte piochée est jouable, tu peux la poser tout de suite).
+          </div>
+
+          <div class="uno-rule-item" style="--rc:#fb923c;">
+            <strong>⚡ 2. Combos multi-cartes dans le même tour</strong>
+            Tu peux poser <strong>plusieurs cartes du même chiffre ou du même symbole en un seul tour</strong> (ex. trois « 6 » d'affilée, ou plusieurs <strong>+4</strong>, <strong>+2</strong>, <strong>⊘</strong>, <strong>⇄</strong> d'un seul coup) !<br/>
+            • La <strong>1ʳᵉ carte</strong> doit être jouable sur la défausse ; la <strong>dernière carte</strong> choisit la couleur finale.<br/>
+            • Les effets se cumulent : 2 × <strong>+4</strong> = <strong>+8</strong>, 2 × <strong>+2</strong> = <strong>+4</strong>, 2 × <strong>⊘</strong> = 2 joueurs sautés !
           </div>
 
           <div class="uno-rule-item" style="--rc:#ef4444;">
-            <strong>🔥 2. Règle officielle de superposition (+2 et +4)</strong>
-            • <strong>Les +2 se superposent sur les +2 :</strong> si tu reçois un +2 (ou +4, +6… issu de +2), tu peux poser un autre <strong>+2</strong> (de n'importe quelle couleur) pour transférer le total au joueur suivant.<br/>
-            • <strong>Les +4 ne se superposent QUE sur des +4 :</strong> impossible de poser un +4 sur un +2, ni un +2 sur un +4 ! Si tu reçois un +4, seul un autre <strong>+4</strong> te sauve (sinon tu pioches tout le cumul et tu passes ton tour).
+            <strong>🔥 3. Superposition (+2 et +4)</strong>
+            • <strong>+2 sur +2 :</strong> tu peux répondre à un +2 par un ou plusieurs <strong>+2</strong> pour transférer le cumul au joueur suivant.<br/>
+            • <strong>+4 uniquement sur +4 :</strong> impossible de poser un +4 sur un +2, ni un +2 sur un +4 ! Seul un autre <strong>+4</strong> (ou plusieurs !) peut contrer un +4.
           </div>
 
           <div class="uno-rule-item" style="--rc:#38bdf8;">
-            <strong>⚡ 3. Cartes Spéciales</strong>
-            • <strong>⊘ Passer :</strong> le joueur suivant saute son tour.<br/>
-            • <strong>⇄ Inversion :</strong> change le sens de rotation de la table <em>(à 2 joueurs, l'Inversion agit comme un Passer et te fait rejouer)</em>.<br/>
-            • <strong>🌈 Change Couleur :</strong> jouable hors pénalité, te permet de choisir la nouvelle couleur active.<br/>
-            • <strong>+4 Joker :</strong> fait piocher 4 cartes au suivant (cumulable uniquement avec un autre +4) et te laisse choisir la couleur.
+            <strong>🌈 4. Cartes Spéciales</strong>
+            • <strong>⊘ Passer :</strong> le(s) joueur(s) suivant(s) saute(nt) leur tour.<br/>
+            • <strong>⇄ Inversion :</strong> inverse le sens de la table <em>(à 2 joueurs = rejoue)</em>.<br/>
+            • <strong>🌈 Change Couleur & +4 :</strong> te permettent de choisir la couleur active.
           </div>
 
           <div class="uno-rule-item" style="--rc:#facc15;">
-            <strong>📣 4. Cri « UNO ! » & Contre-UNO (+2 cartes)</strong>
-            Quand tu passes à <strong>1 seule carte</strong>, appuie sur le bouton <strong>UNO !</strong> (tu peux même pré-appuyer quand tu as 2 cartes à ton tour). Si un autre joueur clique sur <strong>🚨 CONTRE-UNO !</strong> avant toi, tu pioches immédiatement <strong>+2 cartes de pénalité</strong> !
-          </div>
-
-          <div class="uno-rule-item" style="--rc:#c084fc;">
-            <strong>👥 5. Joueurs illimités</strong>
-            Tout le salon peut s'asseoir autour de la table ! Le nombre de paquets de 108 cartes s'adapte automatiquement selon le nombre de joueurs, et la défausse est remélangée automatiquement si la pioche se vide.
+            <strong>📣 5. Cri « UNO ! » & Contre-UNO (+2 cartes)</strong>
+            Quand tu passes à <strong>1 seule carte</strong>, appuie sur <strong>📣 UNO !</strong> (ou pré-annonce avant de poser ton coup / combo qui te laisse à 1 carte). Sinon n'importe qui peut cliquer sur <strong>🚨 CONTRE-UNO !</strong> pour te faire piocher <strong>+2 cartes</strong> !
           </div>
         </div>
       </div>
@@ -698,7 +787,7 @@ export function mount(container, ctx) {
       <!-- MODALE ROUE DES 4 COULEURS (JOKER / +4) -->
       <div id="uno-color-modal" class="uno-modal-bg hidden">
         <div class="card uno-modal-box" style="max-width:340px;text-align:center;">
-          <h3 style="margin:0;color:#facc15;">🌈 Choisis la nouvelle couleur</h3>
+          <h3 id="uno-color-title" style="margin:0;color:#facc15;">🌈 Choisis la nouvelle couleur</h3>
           <div class="uno-color-wheel">
             <button type="button" class="uno-cw-btn R" data-pick-col="R">ROUGE</button>
             <button type="button" class="uno-cw-btn B" data-pick-col="B">BLEU</button>
@@ -716,21 +805,22 @@ export function mount(container, ctx) {
   const fxLayer = container.querySelector("#uno-fx-layer");
   const rulesModal = container.querySelector("#uno-rules-modal");
   const colorModal = container.querySelector("#uno-color-modal");
+  const colorTitle = container.querySelector("#uno-color-title");
 
   container.querySelector("#uno-rules-close").addEventListener("click", () => rulesModal.classList.add("hidden"));
   rulesModal.addEventListener("click", (e) => { if (e.target === rulesModal) rulesModal.classList.add("hidden"); });
 
   container.querySelector("#uno-color-cancel").addEventListener("click", () => {
-    pendingWildCard = null;
+    pendingWildCards = null;
     colorModal.classList.add("hidden");
   });
   colorModal.querySelectorAll("[data-pick-col]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const chosen = btn.dataset.pickCol;
-      const card = pendingWildCard;
-      pendingWildCard = null;
+      const cards = pendingWildCards;
+      pendingWildCards = null;
       colorModal.classList.add("hidden");
-      if (card) executePlayCard(card, chosen, false);
+      if (cards && cards.length > 0) executePlayCards(cards, chosen, false);
     });
   });
 
@@ -740,24 +830,120 @@ export function mount(container, ctx) {
   }
 
   // =========================================================
-  // ANIMATIONS DE CARTES VOLANTES (PIOCHE <-> JOUEURS <-> DÉFAUSSE)
+  // FX : FANTÔME DE SURBRILLANCE DE TOUR + CARTES VOLANTES
   // =========================================================
+  function getSeatElement(pid) {
+    if (!pid) return null;
+    if (pid === ctx.myId) return root.querySelector("#uno-my-dock") || root.querySelector(`[data-uno-seat="${pid}"]`);
+    return root.querySelector(`[data-uno-seat="${pid}"]`);
+  }
+
+  function getFxRect(el) {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) return null;
+    const isFs = document.fullscreenElement === shellEl;
+    const base = isFs ? shellEl.getBoundingClientRect() : { left: 0, top: 0 };
+    return {
+      left: r.left - base.left,
+      top: r.top - base.top,
+      width: r.width,
+      height: r.height,
+      cx: r.left - base.left + r.width / 2,
+      cy: r.top - base.top + r.height / 2
+    };
+  }
+
   function getAnchorCenter(key) {
     let el = null;
     if (key === "deck") el = root.querySelector("#uno-deck-anchor");
     else if (key === "discard") el = root.querySelector("#uno-discard-anchor");
-    else if (key === ctx.myId) el = root.querySelector("#uno-my-dock");
-    else if (key) el = root.querySelector(`[data-uno-seat="${key}"]`);
+    else el = getSeatElement(key);
     if (!el) el = root.querySelector("#uno-table-stage");
-    if (!el) return null;
+    const rect = getFxRect(el);
+    return rect ? { cx: rect.cx, cy: rect.cy } : null;
+  }
 
-    const r = el.getBoundingClientRect();
-    const isFs = document.fullscreenElement === shellEl;
-    const base = isFs ? shellEl.getBoundingClientRect() : { left: 0, top: 0 };
-    return {
-      cx: r.left - base.left + r.width / 2,
-      cy: r.top - base.top + r.height / 2
+  // Glisse une aura fantôme lumineuse + traînée spectrale du joueur précédent au suivant !
+  function animateTurnPhantom(fromRect, toPid) {
+    const destEl = getSeatElement(toPid);
+    const toRect = getFxRect(destEl);
+    if (!fromRect || !toRect || !destEl) return;
+
+    destEl.classList.add("phantom-waiting");
+
+    const phantom = document.createElement("div");
+    phantom.className = "uno-phantom-aura";
+    fxLayer.appendChild(phantom);
+    fx.turnGlide();
+
+    const startT = performance.now();
+    const dur = 470;
+    let lastTrailT = 0;
+
+    // Légère courbe vers l'extérieur de la table pour un vrai mouvement fluide
+    const stageRect = getFxRect(root.querySelector("#uno-table-stage"));
+    const tableCx = stageRect ? stageRect.cx : (fromRect.cx + toRect.cx) / 2;
+    const tableCy = stageRect ? stageRect.cy : (fromRect.cy + toRect.cy) / 2;
+    const midRawX = (fromRect.cx + toRect.cx) / 2;
+    const midRawY = (fromRect.cy + toRect.cy) / 2;
+    const dxCenter = midRawX - tableCx;
+    const dyCenter = midRawY - tableCy;
+    const len = Math.hypot(dxCenter, dyCenter) || 1;
+    const pushOut = Math.min(75, Math.hypot(toRect.cx - fromRect.cx, toRect.cy - fromRect.cy) * 0.16);
+    const ctrlX = midRawX + (dxCenter / len) * pushOut;
+    const ctrlY = midRawY + (dyCenter / len) * pushOut;
+
+    const step = (now) => {
+      const u = Math.min(1, (now - startT) / dur);
+      const ease = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+      const inv = 1 - ease;
+
+      const cx = inv * inv * fromRect.cx + 2 * inv * ease * ctrlX + ease * ease * toRect.cx;
+      const cy = inv * inv * fromRect.cy + 2 * inv * ease * ctrlY + ease * ease * toRect.cy;
+      const w = fromRect.width + (toRect.width - fromRect.width) * ease;
+      const h = fromRect.height + (toRect.height - fromRect.height) * ease;
+      // Légère compression au milieu du vol façon fantôme/spectre qui fuse
+      const squash = 1 - Math.sin(ease * Math.PI) * 0.14;
+      const rw = w * squash;
+      const rh = h * squash;
+      const left = cx - rw / 2;
+      const top = cy - rh / 2;
+
+      phantom.style.left = `${left}px`;
+      phantom.style.top = `${top}px`;
+      phantom.style.width = `${rw}px`;
+      phantom.style.height = `${rh}px`;
+      phantom.style.opacity = String(0.95 - ease * 0.12);
+
+      // Laisse 5-6 rémanences fantômes derrière la trajectoire !
+      if (now - lastTrailT > 55 && u < 0.92) {
+        lastTrailT = now;
+        const g = document.createElement("div");
+        g.className = "uno-phantom-ghost";
+        g.style.left = `${left}px`;
+        g.style.top = `${top}px`;
+        g.style.width = `${rw}px`;
+        g.style.height = `${rh}px`;
+        fxLayer.appendChild(g);
+        setTimeout(() => g.remove(), 380);
+      }
+
+      if (u < 1) {
+        requestAnimationFrame(step);
+      } else {
+        phantom.remove();
+        const curDest = getSeatElement(toPid);
+        if (curDest) {
+          curDest.classList.remove("phantom-waiting");
+          curDest.classList.remove("phantom-landed");
+          void curDest.offsetWidth;
+          curDest.classList.add("phantom-landed");
+          setTimeout(() => curDest.classList.remove("phantom-landed"), 450);
+        }
+      }
     };
+    requestAnimationFrame(step);
   }
 
   function showCenterBanner(text, borderCol = "#facc15") {
@@ -766,10 +952,10 @@ export function mount(container, ctx) {
     el.style.borderColor = borderCol;
     el.textContent = text;
     fxLayer.appendChild(el);
-    setTimeout(() => el.remove(), 1400);
+    setTimeout(() => el.remove(), 1450);
   }
 
-  function flyCardVisual({ fromKey, toKey, card = null, faceUp = false, delay = 0, dur = 420 }) {
+  function flyCardVisual({ fromKey, toKey, card = null, faceUp = false, delay = 0, dur = 400 }) {
     setTimeout(() => {
       const fromPt = getAnchorCenter(fromKey);
       const toPt = getAnchorCenter(toKey);
@@ -811,31 +997,39 @@ export function mount(container, ctx) {
 
   function playEventFX(ev) {
     if (!ev || !ev.id) return;
-    if (ev.type === "play" && ev.card) {
-      flyCardVisual({ fromKey: ev.actorId, toKey: "discard", card: ev.card, faceUp: true, dur: 380 });
-      if (ev.card.v === "+2" || ev.card.v === "+4") {
+    if (ev.type === "play") {
+      const cards = Array.isArray(ev.cards) && ev.cards.length > 0 ? ev.cards : (ev.card ? [ev.card] : []);
+      const lastCard = cards[cards.length - 1];
+      cards.forEach((c, idx) => {
+        flyCardVisual({ fromKey: ev.actorId, toKey: "discard", card: c, faceUp: true, delay: idx * 105, dur: 370 });
+        setTimeout(() => fx.play(idx), idx * 105);
+      });
+
+      if (lastCard?.v === "+2" || lastCard?.v === "+4") {
         fx.stack();
-        showCenterBanner(`💥 +${ev.pendingTotal || (ev.card.v === "+4" ? 4 : 2)} EN COURS !`, "#ef4444");
-      } else if (ev.card.v === "skip") {
+        const tag = cards.length > 1 ? `🔥 COMBO ×${cards.length} (${lastCard.v}) → +${ev.pendingTotal} !` : `💥 +${ev.pendingTotal || (lastCard.v === "+4" ? 4 : 2)} EN COURS !`;
+        showCenterBanner(tag, "#ef4444");
+      } else if (lastCard?.v === "skip") {
         fx.skip();
-        showCenterBanner("⊘ TOUR PASSÉ !", "#38bdf8");
-      } else if (ev.card.v === "rev") {
+        showCenterBanner(cards.length > 1 ? `⊘ COMBO ×${cards.length} — ${cards.length} JOUEURS SAUTÉS !` : "⊘ TOUR PASSÉ !", "#38bdf8");
+      } else if (lastCard?.v === "rev") {
         fx.rev();
-        showCenterBanner("⇄ SENS INVERSÉ !", "#a855f7");
-      } else {
-        fx.play();
+        showCenterBanner(cards.length > 1 ? `⇄ DOUBLE INVERSION (×${cards.length}) !` : "⇄ SENS INVERSÉ !", "#a855f7");
+      } else if (cards.length > 1 && lastCard) {
+        showCenterBanner(`⚡ COMBO ×${cards.length} ${valueLabelFr(lastCard.v)} !`, "#facc15");
       }
+
       if (ev.shoutedUno) {
         setTimeout(() => {
           fx.uno();
           showCenterBanner(`📣 UNO — ${ev.actorName} !`, "#facc15");
-        }, 260);
+        }, 320);
       }
     } else if (ev.type === "draw" || ev.type === "penalty" || ev.type === "counter_uno") {
-      const cnt = Math.max(1, Math.min(16, ev.count || 1));
+      const cnt = Math.max(1, Math.min(18, ev.count || 1));
       for (let i = 0; i < cnt; i++) {
-        flyCardVisual({ fromKey: "deck", toKey: ev.targetId, faceUp: false, delay: i * 105, dur: 410 });
-        setTimeout(() => fx.draw(i), i * 105);
+        flyCardVisual({ fromKey: "deck", toKey: ev.targetId, faceUp: false, delay: i * 95, dur: 400 });
+        setTimeout(() => fx.draw(i), i * 95);
       }
       if (ev.type === "counter_uno") {
         fx.caught();
@@ -853,7 +1047,7 @@ export function mount(container, ctx) {
   }
 
   // =========================================================
-  // LOGIQUE MÉTIER UNO (ETAT ATOMIQUE FIREBASE)
+  // LOGIQUE MÉTIER UNO + COMBOS MULTI-CARTES
   // =========================================================
   function cloneState(st) { return JSON.parse(JSON.stringify(st)); }
 
@@ -869,7 +1063,6 @@ export function mount(container, ctx) {
           st.deck = shuffle(st.discard);
           st.discard = [top];
         } else {
-          // Paquet de secours si toute la table tient 100+ cartes en main
           st.deck = buildUnoDeck(1, `ref_${Date.now().toString(36)}`);
         }
       }
@@ -936,7 +1129,6 @@ export function mount(container, ctx) {
       }
     });
 
-    // Première carte de la défausse = toujours un chiffre classique (0-9)
     let firstIdx = deck.findIndex((c) => c.c !== "W" && /^[0-9]$/.test(c.v));
     if (firstIdx < 0) firstIdx = deck.length - 1;
     const firstCard = deck.splice(firstIdx, 1)[0];
@@ -944,7 +1136,9 @@ export function mount(container, ctx) {
 
     publishedMatchId = null;
     lastEventAnimId = null;
-    pendingWildCard = null;
+    lastTurnPid = null;
+    selectedCardIds = [];
+    pendingWildCards = null;
     colorModal.classList.add("hidden");
 
     await ctx.setData("", {
@@ -968,9 +1162,10 @@ export function mount(container, ctx) {
     });
   }
 
-  async function executePlayCard(card, chosenColor = null, byBot = false) {
+  // Pose 1 ou PLUSIEURS cartes de même valeur/symbole dans le même tour !
+  async function executePlayCards(cardsToPlay, chosenColor = null, byBot = false) {
     const st0 = latestState;
-    if (!st0 || st0.phase !== "playing" || !card) return;
+    if (!st0 || st0.phase !== "playing" || !Array.isArray(cardsToPlay) || cardsToPlay.length === 0) return;
     if (!byBot && (actionLock || !canActForCurrentPlayer(st0))) return;
 
     const pid = st0.order?.[st0.turnIndex];
@@ -979,12 +1174,32 @@ export function mount(container, ctx) {
     if (byBot && !p.isBot) return;
 
     const hand0 = Array.isArray(st0.hands?.[pid]) ? st0.hands[pid] : [];
-    const cardIdx = hand0.findIndex((c) => c.id === card.id);
-    if (cardIdx < 0 || !canPlayCard(card, st0)) return;
+    const byId = new Map(hand0.map((c) => [c.id, c]));
 
-    // Si carte Joker / +4 jouée par humain sans couleur encore choisie -> ouvre la roue des couleurs
-    if (!byBot && card.c === "W" && !chosenColor) {
-      pendingWildCard = card;
+    // Validation stricte du combo : toutes présentes, même valeur v, et la 1re est légale
+    const validated = [];
+    const usedIds = new Set();
+    for (const c of cardsToPlay) {
+      if (!c || usedIds.has(c.id)) return;
+      const real = byId.get(c.id);
+      if (!real) return;
+      usedIds.add(real.id);
+      validated.push(real);
+    }
+
+    const lead = validated[0];
+    if (!canPlayCard(lead, st0)) return;
+    if (st0.drawnCardId && !usedIds.has(st0.drawnCardId)) return;
+    if (!validated.every((c) => c.v === lead.v)) return;
+
+    const lastCard = validated[validated.length - 1];
+
+    // Si la carte finale est un Joker / +4 (ex. 1 ou plusieurs +4 / Change Couleur) -> roue des couleurs
+    if (!byBot && lastCard.c === "W" && !chosenColor) {
+      pendingWildCards = validated;
+      colorTitle.textContent = validated.length > 1
+        ? `🌈 Combo ×${validated.length} (${lastCard.v}) — Choisis la couleur`
+        : "🌈 Choisis la nouvelle couleur";
       colorModal.classList.remove("hidden");
       return;
     }
@@ -993,27 +1208,27 @@ export function mount(container, ctx) {
       actionLock = true;
       setTimeout(() => { actionLock = false; }, 260);
     }
+    selectedCardIds = [];
 
     const st = cloneState(st0);
-    const hand = st.hands[pid] || [];
-    const [played] = hand.splice(cardIdx, 1);
+    const hand = (st.hands[pid] || []).filter((c) => !usedIds.has(c.id));
     st.hands[pid] = hand;
 
     if (!Array.isArray(st.discard)) st.discard = [];
-    st.discard.push(played);
-    if (st.discard.length > 60) {
-      // Garde l'historique raisonnable si énorme partie
-      const extra = st.discard.splice(0, st.discard.length - 40);
+    validated.forEach((c) => st.discard.push(c));
+    if (st.discard.length > 64) {
+      const extra = st.discard.splice(0, st.discard.length - 44);
       st.deck = shuffle([...(st.deck || []), ...extra]);
     }
-    st.topCard = played;
+    st.topCard = lastCard;
     st.drawnCardId = null;
 
-    const nextColor = played.c === "W" ? (COLORS.includes(chosenColor) ? chosenColor : "R") : played.c;
+    const nextColor = lastCard.c === "W" ? (COLORS.includes(chosenColor) ? chosenColor : "R") : lastCard.c;
     st.activeColor = nextColor;
     const now = serverNow();
+    const k = validated.length;
 
-    // Vérification UNO ! (pré-cri si le joueur avait cliqué UNO à 2 cartes)
+    // Vérification UNO !
     let shoutedUno = false;
     if (hand.length === 1) {
       if (st.players[pid].preUno) {
@@ -1037,48 +1252,61 @@ export function mount(container, ctx) {
       st.winnerId = pid;
       st.pendingDraw = 0;
       st.pendingDrawType = null;
-      st.lastLog = `🏆 ${p.name} pose sa dernière carte (${cardNameFr(played)}) et REMPORTE LA MANCHE !`;
-      st.lastEvent = { id: `ev_${now}`, type: "win", actorId: pid, actorName: p.name, card: played, ts: now };
+      st.lastLog = k > 1
+        ? `🏆 ${p.name} pose un combo ×${k} ${valueLabelFr(lead.v)} et REMPORTE LA MANCHE !`
+        : `🏆 ${p.name} pose sa dernière carte (${cardNameFr(lastCard)}) et REMPORTE LA MANCHE !`;
+      st.lastEvent = { id: `ev_${now}`, type: "win", actorId: pid, actorName: p.name, cards: validated, card: lastCard, ts: now };
       await ctx.setData("", st);
       return;
     }
 
-    // Effets des cartes spéciales
+    // Effets cumulés selon k cartes posées
     let step = 1;
     let extraTxt = "";
 
-    if (played.v === "+2") {
-      st.pendingDraw = (st.pendingDraw || 0) + 2;
+    if (lead.v === "+2") {
+      st.pendingDraw = (st.pendingDraw || 0) + 2 * k;
       st.pendingDrawType = "+2";
       extraTxt = ` 🔥 Cumul : +${st.pendingDraw} cartes (+2 pour contrer) !`;
-    } else if (played.v === "+4") {
-      st.pendingDraw = (st.pendingDraw || 0) + 4;
+    } else if (lead.v === "+4") {
+      st.pendingDraw = (st.pendingDraw || 0) + 4 * k;
       st.pendingDrawType = "+4";
       extraTxt = ` 💥 Cumul : +${st.pendingDraw} cartes (+4 pour contrer) • Couleur : ${COLOR_META[nextColor].name} !`;
-    } else if (played.v === "skip") {
-      step = 2;
-      const skippedId = st.order[advanceTurnIndex(st, 1)];
-      extraTxt = ` ⊘ ${st.players[skippedId]?.name || "?"} passe son tour !`;
-    } else if (played.v === "rev") {
+    } else if (lead.v === "skip") {
+      if (st.order.length === 2) {
+        step = 2;
+        extraTxt = ` ⊘ Adversaire sauté — ${p.name} rejoue !`;
+      } else {
+        step = 1 + k;
+        extraTxt = k > 1 ? ` ⊘ ${k} joueurs passent leur tour !` : ` ⊘ ${st.players[st.order[advanceTurnIndex(st, 1)]]?.name || "?"} passe son tour !`;
+      }
+    } else if (lead.v === "rev") {
       if (st.order.length === 2) {
         step = 2;
         extraTxt = ` ⇄ Inversion (à 2 joueurs = rejoue !)`;
       } else {
-        st.direction = st.direction === -1 ? 1 : -1;
-        extraTxt = ` ⇄ Sens inversé !`;
+        if (k % 2 === 1) {
+          st.direction = st.direction === -1 ? 1 : -1;
+          extraTxt = ` ⇄ Sens inversé !`;
+        } else {
+          extraTxt = ` ⇄ Double inversion (×${k}) — même sens !`;
+        }
       }
-    } else if (played.v === "wild") {
+    } else if (lead.v === "wild") {
       extraTxt = ` 🌈 Nouvelle couleur : ${COLOR_META[nextColor].name} !`;
     }
 
     st.turnIndex = advanceTurnIndex(st, step);
-    st.lastLog = `🃏 ${p.name} joue ${cardNameFr(played)}.${extraTxt}`;
+    st.lastLog = k > 1
+      ? `⚡ ${p.name} pose un COMBO ×${k} ${valueLabelFr(lead.v)} (couleur ${COLOR_META[nextColor].name}).${extraTxt}`
+      : `🃏 ${p.name} joue ${cardNameFr(lastCard)}.${extraTxt}`;
     st.lastEvent = {
       id: `ev_${now}_${Math.random().toString(36).slice(2, 5)}`,
       type: "play",
       actorId: pid,
       actorName: p.name,
-      card: played,
+      cards: validated,
+      card: lastCard,
       chosenColor: nextColor,
       pendingTotal: st.pendingDraw || 0,
       shoutedUno,
@@ -1102,12 +1330,12 @@ export function mount(container, ctx) {
       actionLock = true;
       setTimeout(() => { actionLock = false; }, 280);
     }
+    selectedCardIds = [];
 
     const st = cloneState(st0);
     if (!Array.isArray(st.hands[pid])) st.hands[pid] = [];
     const now = serverNow();
 
-    // Cas 1 : Subir une pénalité accumulée (+2, +4, +6, +8...)
     if ((st.pendingDraw || 0) > 0) {
       const qty = st.pendingDraw;
       const drawn = pullCardsFromDeck(st, qty);
@@ -1131,7 +1359,6 @@ export function mount(container, ctx) {
       return;
     }
 
-    // Cas 2 : Pioche normale de 1 carte (si déjà pioché ce tour -> impossible de repiocher)
     if (st.drawnCardId) return;
 
     const drawn = pullCardsFromDeck(st, 1);
@@ -1143,7 +1370,6 @@ export function mount(container, ctx) {
 
     const playableRightAway = canPlayCard(card, st);
     if (playableRightAway && !p.isBot) {
-      // Le joueur humain peut jouer la carte piochée tout de suite ou passer
       st.drawnCardId = card.id;
       st.lastLog = `📥 ${p.name} pioche 1 carte — elle est jouable tout de suite !`;
     } else {
@@ -1167,6 +1393,7 @@ export function mount(container, ctx) {
     const st0 = latestState;
     if (!st0 || st0.phase !== "playing" || !st0.drawnCardId) return;
     if (!canActForCurrentPlayer(st0)) return;
+    selectedCardIds = [];
     const st = cloneState(st0);
     const pid = st.order[st.turnIndex];
     st.drawnCardId = null;
@@ -1188,7 +1415,7 @@ export function mount(container, ctx) {
         lastLog: `📣 ${ctx.myPseudo} crie UNO !`,
         lastEvent: { id: `ev_${now}`, type: "uno", actorId: ctx.myId, actorName: ctx.myPseudo, ts: now }
       });
-    } else if (myHand.length === 2 && isMyTurn) {
+    } else if (isMyTurn && (myHand.length === 2 || (selectedCardIds.length > 0 && myHand.length - selectedCardIds.length === 1))) {
       await ctx.updateData("", {
         [`players/${ctx.myId}/preUno`]: true,
         lastLog: `📣 ${ctx.myPseudo} annonce UNO avant de poser !`,
@@ -1222,7 +1449,7 @@ export function mount(container, ctx) {
     await ctx.setData("", st);
   }
 
-  // --- BOT IA ---
+  // --- BOT IA (SAIT AUSSI POSER DES COMBOS MULTI-CARTES !) ---
   function scheduleBotTurn(st) {
     clearTimeout(botTimer);
     if (!ctx.isHost() || !st || st.phase !== "playing") return;
@@ -1241,26 +1468,33 @@ export function mount(container, ctx) {
         return;
       }
 
-      // Privilégie les cartes non-Joker et les actions (+2, skip, rev) avant les Jokers
       const ranked = [...playable].sort((a, b) => {
         const score = (c) => {
-          if (c.v === "+2") return 50;
-          if (c.v === "skip" || c.v === "rev") return 40;
-          if (c.c !== "W") return 30 + (Number(c.v) || 0);
+          const dupBonus = hand.filter((x) => x.v === c.v).length * 8;
+          if (c.v === "+2") return 50 + dupBonus;
+          if (c.v === "skip" || c.v === "rev") return 40 + dupBonus;
+          if (c.c !== "W") return 30 + (Number(c.v) || 0) + dupBonus;
           if (c.v === "wild") return 15;
-          return 10; // garde +4 en dernier recours
+          return 10;
         };
         return score(b) - score(a);
       });
-      const pick = ranked[0];
+
+      const lead = ranked[0];
+      // Empile les doublons de même valeur (garde ses +4 en réserve sauf s'il est en fin de main)
+      const extras = hand.filter((c) => c.id !== lead.id && c.v === lead.v && (lead.v !== "+4" || hand.length <= 3));
+      const combo = [lead, ...extras];
+
       let chosenCol = null;
-      if (pick.c === "W") {
+      const lastC = combo[combo.length - 1];
+      if (lastC.c === "W") {
+        const usedSet = new Set(combo.map((x) => x.id));
         const counts = { R: 0, B: 0, G: 0, Y: 0 };
-        hand.forEach((c) => { if (c.id !== pick.id && counts[c.c] !== undefined) counts[c.c]++; });
+        hand.forEach((c) => { if (!usedSet.has(c.id) && counts[c.c] !== undefined) counts[c.c]++; });
         chosenCol = COLORS.sort((a, b) => counts[b] - counts[a])[0] || "R";
       }
-      executePlayCard(pick, chosenCol, true);
-    }, 920);
+      executePlayCards(combo, chosenCol, true);
+    }, 960);
   }
 
   function publishWinScore(st) {
@@ -1271,7 +1505,6 @@ export function mount(container, ctx) {
     const humans = (st.order || []).map((id) => st.players?.[id]).filter((p) => p && !p.isBot);
     if (humans.length === 0) return;
 
-    // Points gagnés selon les cartes restantes dans les mains des autres joueurs (barème UNO officiel)
     let roundPts = 0;
     (st.order || []).forEach((pid) => {
       if (pid === st.winnerId) return;
@@ -1306,6 +1539,82 @@ export function mount(container, ctx) {
     }
   }
 
+  // --- GESTION DU CLIC SUR UNE CARTE DE MA MAIN (1-CLIC RAPIDE OU COMBO MULTI-CARTES) ---
+  function handleMyCardClick(card, myHand, st) {
+    if (!card || !st) return;
+
+    // Cas 1 : aucune sélection en cours
+    if (selectedCardIds.length === 0) {
+      if (!canPlayCard(card, st)) return;
+      if (st.drawnCardId && card.id !== st.drawnCardId) return;
+
+      const sameValCount = myHand.filter((c) => c.v === card.v).length;
+      if (sameValCount <= 1) {
+        // Une seule carte de cette valeur -> pose immédiate sans clic supplémentaire !
+        executePlayCards([card], null, false);
+      } else {
+        // Plusieurs cartes identiques en main -> active le mode combo !
+        selectedCardIds = [card.id];
+        fx.select();
+        render();
+      }
+      return;
+    }
+
+    const byId = new Map(myHand.map((c) => [c.id, c]));
+    const leadCard = byId.get(selectedCardIds[0]);
+    if (!leadCard) {
+      selectedCardIds = [];
+      render();
+      return;
+    }
+
+    // Re-clic sur l'unique carte sélectionnée -> la pose immédiatement !
+    if (selectedCardIds.length === 1 && card.id === leadCard.id) {
+      executePlayCards([leadCard], null, false);
+      return;
+    }
+
+    // Déselection d'une carte déjà dans le combo
+    if (selectedCardIds.includes(card.id)) {
+      if (card.id === leadCard.id) {
+        const rest = selectedCardIds.slice(1);
+        const nextLead = byId.get(rest[0]);
+        if (nextLead && canPlayCard(nextLead, st) && (!st.drawnCardId || rest.includes(st.drawnCardId))) {
+          selectedCardIds = rest;
+        } else {
+          selectedCardIds = [];
+        }
+      } else {
+        selectedCardIds = selectedCardIds.filter((id) => id !== card.id);
+      }
+      fx.select();
+      render();
+      return;
+    }
+
+    // Ajout d'une autre carte de MÊME chiffre / MÊME symbole au combo !
+    if (card.v === leadCard.v) {
+      selectedCardIds = [...selectedCardIds, card.id];
+      fx.select();
+      render();
+      return;
+    }
+
+    // Clic sur une autre carte jouable de valeur différente -> bascule dessus
+    if (canPlayCard(card, st) && (!st.drawnCardId || card.id === st.drawnCardId)) {
+      const sameValCount = myHand.filter((c) => c.v === card.v).length;
+      if (sameValCount <= 1) {
+        selectedCardIds = [];
+        executePlayCards([card], null, false);
+      } else {
+        selectedCardIds = [card.id];
+        fx.select();
+        render();
+      }
+    }
+  }
+
   // =========================================================
   // RENDU PRINCIPAL (LOBBY / TABLE / PODIUM)
   // =========================================================
@@ -1316,7 +1625,9 @@ export function mount(container, ctx) {
     // PHASE 1 : LOBBY
     if (!st || !st.phase || st.phase === "setup") {
       clearTimeout(botTimer);
-      pendingWildCard = null;
+      selectedCardIds = [];
+      pendingWildCards = null;
+      lastTurnPid = null;
       colorModal.classList.add("hidden");
 
       const humans = Object.values(ctx.getPlayers());
@@ -1329,7 +1640,7 @@ export function mount(container, ctx) {
           <div class="uno-topbar">
             <div>
               <strong style="color:#ef4444;font-size:1.15rem;">🎴 UNO — TABLE MULTIJOUEUR ILLIMITÉE</strong>
-              <div style="font-size:0.78rem;color:#94a3b8;">+2 sur +2 • +4 sur +4 uniquement • Tous les joueurs assis autour de la table !</div>
+              <div style="font-size:0.78rem;color:#94a3b8;">Combos multi-cartes • +2 sur +2 • +4 sur +4 uniquement • Tous autour de la table !</div>
             </div>
             <div class="uno-row">
               <button type="button" id="uno-fs-btn" class="btn-ghost btn-mini">⛶ Plein écran</button>
@@ -1397,14 +1708,37 @@ export function mount(container, ctx) {
     const isMyTurn = !isEnded && canActForCurrentPlayer(st);
     const actCol = COLOR_META[st.activeColor] || COLOR_META.R;
 
-    // Rotation de l'ordre autour de la table pour que JE sois toujours assis en bas !
+    // Capture le rectangle du joueur PRÉCÉDENT avant le re-render pour faire glisser le fantôme !
+    let pendingPhantomFrom = null;
+    if (!isEnded && lastTurnPid && curPid && lastTurnPid !== curPid) {
+      const prevEl = getSeatElement(lastTurnPid);
+      if (prevEl) pendingPhantomFrom = getFxRect(prevEl);
+    }
+
+    // Nettoie la sélection combo si le tour a changé ou si une carte a disparu
+    const myHandRaw = amInGame ? (st.hands?.[ctx.myId] || []) : [];
+    const myHand = sortHand(myHandRaw);
+    const myCardMap = new Map(myHand.map((c) => [c.id, c]));
+    if (!isMyTurn) {
+      selectedCardIds = [];
+    } else {
+      selectedCardIds = selectedCardIds.filter((id) => myCardMap.has(id));
+      if (selectedCardIds.length > 0 && !canPlayCard(myCardMap.get(selectedCardIds[0]), st)) {
+        selectedCardIds = [];
+      }
+    }
+
+    const selectedCards = selectedCardIds.map((id) => myCardMap.get(id)).filter(Boolean);
+    const comboLead = selectedCards[0] || null;
+    const allSameValAsLead = comboLead ? myHand.filter((c) => c.v === comboLead.v) : [];
+
+    // Rotation de la table pour que JE sois toujours assis en bas
     const myIdx = amInGame ? order.indexOf(ctx.myId) : 0;
     const rotated = myIdx > 0 ? [...order.slice(myIdx), ...order.slice(0, myIdx)] : [...order];
     const opponentsIds = amInGame ? rotated.slice(1) : rotated;
     const seats = computeOpponentSeats(opponentsIds.map((id) => st.players[id]).filter(Boolean));
     const compactSeats = opponentsIds.length >= 6;
 
-    // Sièges adverses autour de l'ovale avec VRAI ÉVENTAIL DE CARTES
     const seatsHtml = seats.map(({ player: p, xPct, yPct }) => {
       const cnt = (st.hands?.[p.id] || []).length;
       const isCur = !isEnded && p.id === curPid;
@@ -1425,19 +1759,19 @@ export function mount(container, ctx) {
       `;
     }).join("");
 
-    // Défausse (les 4 dernières cartes empilées avec angles naturels)
+    // Défausse (jusqu'à 5 dernières cartes visibles en éventail pour bien voir les combos posés)
     const discardArr = Array.isArray(st.discard) ? st.discard : (st.topCard ? [st.topCard] : []);
-    const visibleDiscard = discardArr.slice(-4);
+    const visibleDiscard = discardArr.slice(-5);
     const discardHtml = visibleDiscard.map((card, i) => {
       const isTop = i === visibleDiscard.length - 1;
       const seedAng = ((card.id?.charCodeAt(card.id.length - 1) || i) * 19 % 25) - 12;
       const rot = isTop ? Math.round(seedAng * 0.4) : seedAng;
       return renderUnoCardHTML(card, {
-        style: `transform:rotate(${rot}deg);z-index:${i + 1};${!isTop ? "filter:brightness(0.75);" : ""}`
+        style: `transform:rotate(${rot}deg);z-index:${i + 1};${!isTop ? "filter:brightness(0.78);" : ""}`
       });
     }).join("");
 
-    // Pioche physique (épaisseur réelle selon le nombre de cartes restantes)
+    // Pioche physique
     const deckCount = (st.deck || []).length;
     const deckLayers = Math.min(5, Math.max(1, Math.ceil(deckCount / 18)));
     const canDrawNow = isMyTurn && !st.drawnCardId;
@@ -1449,28 +1783,62 @@ export function mount(container, ctx) {
     deckLayersHtml += `<div class="uno-card-back-face"><span>UNO</span></div>`;
 
     // Ma main en bas
-    const myHandRaw = amInGame ? (st.hands?.[ctx.myId] || []) : [];
-    const myHand = sortHand(myHandRaw);
     const myOverlap = myHand.length > 9 ? Math.max(-36, Math.floor((620 - 80) / myHand.length) - 80) : (myHand.length > 6 ? -12 : 4);
     const myMe = st.players?.[ctx.myId];
 
     const canClickUnoBtn = !isEnded && amInGame && (
       (myHand.length === 1 && !myMe?.unoSafe) ||
-      (myHand.length === 2 && isMyTurn && !myMe?.preUno)
+      (isMyTurn && !myMe?.preUno && (myHand.length === 2 || (selectedCards.length > 0 && myHand.length - selectedCards.length === 1)))
     );
 
     const myHandHtml = myHand.map((card, idx) => {
-      const playable = isMyTurn && canPlayCard(card, st) && (!st.drawnCardId || st.drawnCardId === card.id);
+      const selIdx = selectedCardIds.indexOf(card.id);
+      const isSelected = selIdx >= 0;
+      const isComboAddable = isMyTurn && comboLead && !isSelected && card.v === comboLead.v;
+      const isDirectPlayable = isMyTurn && canPlayCard(card, st) && (!st.drawnCardId || st.drawnCardId === card.id);
+      const isClickable = isSelected || isComboAddable || isDirectPlayable;
       const isDrawnHl = st.drawnCardId === card.id;
+
       const ratio = myHand.length <= 1 ? 0 : (idx / (myHand.length - 1)) * 2 - 1;
       const rot = myHand.length > 3 ? (ratio * Math.min(10, myHand.length * 0.9)).toFixed(1) : "0";
       const ml = idx === 0 ? 0 : myOverlap;
+
+      let stateCls = "";
+      if (isSelected) stateCls = "combo-selected";
+      else if (isComboAddable) stateCls = "combo-addable";
+      else if (isDirectPlayable) stateCls = "playable";
+
       return renderUnoCardHTML(card, {
-        extraCls: `${playable ? "playable" : ""} ${isDrawnHl ? "drawn-hl" : ""}`,
-        attrs: playable ? `data-play-cid="${card.id}"` : "",
-        style: `margin-left:${ml}px;transform:rotate(${rot}deg);z-index:${idx + 1};`
+        extraCls: `${stateCls} ${isDrawnHl ? "drawn-hl" : ""}`,
+        attrs: isClickable ? `data-play-cid="${card.id}"` : "",
+        style: `margin-left:${ml}px;transform:rotate(${rot}deg);z-index:${idx + 1};`,
+        comboOrder: isSelected ? selIdx + 1 : 0
       });
     }).join("");
+
+    // Barre d'action Combo dès qu'au moins 1 carte avec doublons est sélectionnée
+    let comboBarHtml = "";
+    if (isMyTurn && comboLead) {
+      const k = selectedCards.length;
+      const maxK = allSameValAsLead.length;
+      const lastSel = selectedCards[k - 1];
+      const endColTxt = lastSel.c === "W" ? "Couleur au choix" : `Fin en ${COLOR_META[lastSel.c].name}`;
+      comboBarHtml = `
+        <div class="uno-combo-bar">
+          <span>
+            ⚡ Combo ${valueLabelFr(comboLead.v)} : <strong>${k} / ${maxK} carte${k > 1 ? "s" : ""}</strong>
+            <small style="color:#fde68a;font-weight:700;">(${endColTxt} — clique sur les autres ${valueLabelFr(comboLead.v)} pour les empiler)</small>
+          </span>
+          <div class="uno-row" style="gap:6px;">
+            ${k < maxK ? `<button type="button" id="uno-combo-all" class="btn-ghost btn-mini" style="border-color:#38bdf8;color:#bae6fd;">⚡ Tout empiler (×${maxK})</button>` : ""}
+            <button type="button" id="uno-combo-play" class="btn-primary btn-mini" style="background:linear-gradient(135deg,#16a34a,#eab308);color:#090b14;">
+              🚀 Poser (${k} carte${k > 1 ? "s" : ""})
+            </button>
+            <button type="button" id="uno-combo-cancel" class="btn-ghost btn-mini">✕</button>
+          </div>
+        </div>
+      `;
+    }
 
     // Podium si manche terminée
     let podiumHtml = "";
@@ -1571,7 +1939,7 @@ export function mount(container, ctx) {
 
                 <div class="uno-row">
                   ${canClickUnoBtn ? `<button type="button" id="uno-shout-btn" class="uno-shout-btn">📣 UNO !</button>` : ""}
-                  ${myMe?.preUno && myHand.length === 2 ? `<span style="font-size:0.76rem;font-weight:900;color:#4ade80;">✓ UNO pré-annoncé !</span>` : ""}
+                  ${myMe?.preUno && myHand.length > 1 ? `<span style="font-size:0.76rem;font-weight:900;color:#4ade80;">✓ UNO pré-annoncé !</span>` : ""}
                   ${isMyTurn && (st.pendingDraw || 0) > 0 ? `
                     <button type="button" id="uno-take-stack" class="btn-primary btn-mini" style="background:linear-gradient(135deg,#dc2626,#ea580c);">
                       📥 Piocher +${st.pendingDraw} cartes
@@ -1590,6 +1958,8 @@ export function mount(container, ctx) {
                 </div>
               </div>
 
+              ${comboBarHtml}
+
               <div class="uno-hand-fan">
                 ${myHandHtml || `<span style="color:#4ade80;font-weight:900;">🏆 Plus aucune carte !</span>`}
               </div>
@@ -1599,7 +1969,13 @@ export function mount(container, ctx) {
       </div>
     `;
 
-    // Déclenche l'animation de cartes volantes sur chaque nouvel événement !
+    // Déclenche le fantôme de surbrillance quand le tour passe d'un joueur au suivant !
+    lastTurnPid = isEnded ? null : curPid;
+    if (pendingPhantomFrom) {
+      requestAnimationFrame(() => animateTurnPhantom(pendingPhantomFrom, curPid));
+    }
+
+    // Animation de cartes volantes sur chaque nouvel événement
     if (st.lastEvent?.id && st.lastEvent.id !== lastEventAnimId) {
       lastEventAnimId = st.lastEvent.id;
       if (serverNow() - (st.lastEvent.ts || 0) < 7000) {
@@ -1630,6 +2006,22 @@ export function mount(container, ctx) {
     }
     root.querySelector("#uno-pass-btn")?.addEventListener("click", executePassAfterDraw);
 
+    // Boutons de la barre Combo
+    root.querySelector("#uno-combo-all")?.addEventListener("click", () => {
+      if (!comboLead) return;
+      const others = allSameValAsLead.filter((c) => !selectedCardIds.includes(c.id)).map((c) => c.id);
+      selectedCardIds = [...selectedCardIds, ...others];
+      fx.select();
+      render();
+    });
+    root.querySelector("#uno-combo-play")?.addEventListener("click", () => {
+      if (selectedCards.length > 0) executePlayCards(selectedCards, null, false);
+    });
+    root.querySelector("#uno-combo-cancel")?.addEventListener("click", () => {
+      selectedCardIds = [];
+      render();
+    });
+
     root.querySelector("#uno-skip-afk")?.addEventListener("click", () => {
       if (!ctx.isHost() || !latestState) return;
       const nxt = advanceTurnIndex(latestState, 1);
@@ -1641,11 +2033,10 @@ export function mount(container, ctx) {
     });
 
     if (isMyTurn) {
-      const handMap = new Map(myHand.map((c) => [c.id, c]));
       root.querySelectorAll("[data-play-cid]").forEach((el) => {
         el.addEventListener("click", () => {
-          const card = handMap.get(el.dataset.playCid);
-          if (card) executePlayCard(card, null, false);
+          const card = myCardMap.get(el.dataset.playCid);
+          if (card) handleMyCardClick(card, myHand, st);
         });
       });
     }
@@ -1667,6 +2058,8 @@ export function mount(container, ctx) {
     if (!data || !data.phase || data.phase === "setup") {
       publishedMatchId = null;
       lastEventAnimId = null;
+      lastTurnPid = null;
+      selectedCardIds = [];
     }
     render();
   });
