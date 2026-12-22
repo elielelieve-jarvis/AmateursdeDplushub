@@ -1,14 +1,21 @@
 // =========================================================
-// MOTEUR DÉS 3D TRANSPARENT SUR LE PLATEAU (VUE DE HAUT — 1 OU 2 DÉS)
-// Lancer Pokéball direct sur la map • Vraies ombres 3D • Synchro live pour tous
+// MOTEUR DÉS 3D TRANSPARENT SUR LE PLATEAU (VUE DE HAUT — 1 À 5 DÉS)
+// Lancer Pokéball direct sur la map • Vraies ombres 3D • Collisions multi-dés • Synchro live
 // =========================================================
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
 
-const DIE_SIZE = 1.48;
-const DIE_HALF = DIE_SIZE / 2;
+const BASE_DIE_SIZE = 1.48;
 const BOUND_X = 4.35;
 const BOUND_Z_MIN = -4.15;
 const BOUND_Z_MAX = 4.35;
+
+function clampDiceCount(count) {
+  return Math.max(1, Math.min(5, Math.round(Number(count) || 1)));
+}
+
+function dieScaleForCount(n) {
+  return n >= 3 ? 0.84 : 1.0;
+}
 
 // PRNG déterministe pour que toute la table voie exactement les mêmes rebonds
 function mulberry32(seed) {
@@ -110,9 +117,11 @@ function getDieMaterials() {
   return cachedFaceMats;
 }
 
-// --- BRUITAGES RÉALISTES ---
+// --- BRUITAGES RÉALISTES (AVEC ANTI-SATURATION POUR 5 DÉS) ---
 function createDiceAudio() {
   let ac = null;
+  let lastClackMs = 0;
+
   const ensure = () => {
     try {
       if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
@@ -154,9 +163,13 @@ function createDiceAudio() {
       src.start(now);
     },
     clack(strength = 0.6, pitchMul = 1.0) {
+      const tMs = performance.now();
+      if (tMs - lastClackMs < 26) return;
+      lastClackMs = tMs;
+
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
-      const vol = Math.min(0.28, Math.max(0.04, strength * 0.24));
+      const vol = Math.min(0.26, Math.max(0.04, strength * 0.22));
       const o = a.createOscillator(), g = a.createGain();
       o.type = "triangle";
       o.frequency.setValueAtTime((520 + Math.random() * 140) * pitchMul, now);
@@ -181,7 +194,7 @@ function createDiceAudio() {
     reveal(special = false) {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
-      const notes = special ? [587, 784, 1175] : [523, 659];
+      const notes = special ? [587, 784, 1046, 1318] : [523, 659];
       notes.forEach((f, i) => {
         const o = a.createOscillator(), g = a.createGain();
         o.type = "triangle";
@@ -221,7 +234,6 @@ function injectDice3DStyles() {
       position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; z-index: 2;
     }
 
-    /* HUD minimaliste transparent au-dessus du plateau */
     .d3d-top-pill {
       position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
       z-index: 4; pointer-events: none;
@@ -273,7 +285,7 @@ function injectDice3DStyles() {
       position: absolute; bottom: 14px; left: 50%; z-index: 5; pointer-events: none;
       padding: 7px 18px; border-radius: 99px;
       background: rgba(8, 12, 24, 0.94); border: 2px solid #facc15;
-      color: #ffffff; font-weight: 900; font-size: 1.06rem; white-space: nowrap;
+      color: #ffffff; font-weight: 900; font-size: 1.04rem; white-space: nowrap;
       box-shadow: 0 8px 26px rgba(0,0,0,0.7), 0 0 22px rgba(250, 204, 21, 0.45);
       opacity: 0; transform: translate(-50%, 14px) scale(0.86);
       transition: opacity 0.18s, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
@@ -288,9 +300,9 @@ function injectDice3DStyles() {
   document.head.appendChild(st);
 }
 
-// Génère un lancer aléatoire complet (pour Bots ou Lancer rapide)
+// Génère un lancer aléatoire complet pour 1 à 5 dés (Bots ou Lancer rapide)
 export function makeRandomDiceThrow(count = 1, rollerName = "", rollerColor = "#facc15") {
-  const n = count === 2 ? 2 : 1;
+  const n = clampDiceCount(count);
   const randBytes = new Uint32Array(n + 2);
   if (window.crypto?.getRandomValues) window.crypto.getRandomValues(randBytes);
   else for (let i = 0; i < randBytes.length; i++) randBytes[i] = Math.floor(Math.random() * 0xffffffff);
@@ -311,7 +323,7 @@ export function makeRandomDiceThrow(count = 1, rollerName = "", rollerColor = "#
       vy: Math.round((7.4 + Math.random() * 3.0) * 100) / 100,
       vz: Math.round((-11.8 - Math.random() * 5.2) * 100) / 100,
       curve: Math.round(((Math.random() - 0.5) * 2.4) * 100) / 100,
-      startX: Math.round(((Math.random() - 0.5) * 1.8) * 100) / 100
+      startX: Math.round(((Math.random() - 0.5) * (n >= 4 ? 1.0 : 1.8)) * 100) / 100
     },
     ts: Date.now()
   };
@@ -363,7 +375,6 @@ export function createDice3DOverlay() {
   renderer.domElement.className = "d3d-webgl";
   overlayEl.insertBefore(renderer.domElement, overlayEl.firstChild);
 
-  // Éclairage naturel venant du dessus + ombre douce portée SUR le plateau !
   scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.1));
 
   const sun = new THREE.DirectionalLight(0xfffbeb, 1.9);
@@ -384,7 +395,6 @@ export function createDice3DOverlay() {
   rim.position.set(-5, 8, -4);
   scene.add(rim);
 
-  // Sol 100% transparent qui ne rend QUE l'ombre portée des dés sur la map !
   const shadowFloor = new THREE.Mesh(
     new THREE.PlaneGeometry(18, 18),
     new THREE.ShadowMaterial({ opacity: 0.44 })
@@ -393,9 +403,8 @@ export function createDice3DOverlay() {
   shadowFloor.receiveShadow = true;
   scene.add(shadowFloor);
 
-  // Halo lumineux sous les dés quand prêts à être attrapés
   const launchRing = new THREE.Mesh(
-    new THREE.RingGeometry(1.05, 1.35, 32),
+    new THREE.RingGeometry(1.05, 1.35, 36),
     new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
   );
   launchRing.rotation.x = -Math.PI / 2;
@@ -403,10 +412,10 @@ export function createDice3DOverlay() {
   launchRing.visible = false;
   scene.add(launchRing);
 
-  // 2 dés 3D pré-instanciés
-  const dieGeo = new THREE.BoxGeometry(DIE_SIZE, DIE_SIZE, DIE_SIZE);
+  // 5 dés 3D pré-instanciés (seuls les `activeCount` premiers sont affichés)
+  const dieGeo = new THREE.BoxGeometry(BASE_DIE_SIZE, BASE_DIE_SIZE, BASE_DIE_SIZE);
   const dieMats = getDieMaterials();
-  const diceMeshes = [0, 1].map(() => {
+  const diceMeshes = [0, 1, 2, 3, 4].map(() => {
     const m = new THREE.Mesh(dieGeo, dieMats);
     m.castShadow = true;
     m.receiveShadow = true;
@@ -419,6 +428,8 @@ export function createDice3DOverlay() {
   let hostBoardEl = null;
   let mode = "idle"; // "idle" | "ready" | "throwing" | "reveal"
   let activeCount = 1;
+  let activeDieSize = BASE_DIE_SIZE;
+  let activeDieHalf = BASE_DIE_SIZE / 2;
   let currentCallbacks = {};
   let seenThrowIds = new Set();
   let rafId = null;
@@ -447,7 +458,7 @@ export function createDice3DOverlay() {
     const h = hostBoardEl.clientHeight || 520;
     const aspect = w / Math.max(1, h);
     camera.aspect = aspect;
-    camera.fov = aspect < 0.95 ? 50 : 44;
+    camera.fov = aspect < 0.95 ? 50 : (aspect > 1.35 ? 41 : 44);
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
     trailCanvas.width = w;
@@ -463,16 +474,23 @@ export function createDice3DOverlay() {
 
   function buildSimForThrow(count, values, flick) {
     const rng = mulberry32(flick?.seed || Date.now());
-    const n = count === 2 ? 2 : 1;
+    const n = clampDiceCount(count);
+    const scale = dieScaleForCount(n);
+    activeDieSize = BASE_DIE_SIZE * scale;
+    activeDieHalf = activeDieSize / 2;
+
     const baseVx = Number(flick?.vx) || 0;
     const baseVy = Math.max(5.5, Math.min(13.5, Number(flick?.vy) || 8.5));
     const baseVz = Math.min(-7.0, Math.max(-19.5, Number(flick?.vz) || -13.0));
     const curve = Number(flick?.curve) || 0;
-    const startX = Math.max(-2.6, Math.min(2.6, Number(flick?.startX) || 0));
+    const maxStartX = n >= 4 ? 1.35 : (n === 3 ? 1.85 : 2.6);
+    const startX = Math.max(-maxStartX, Math.min(maxStartX, Number(flick?.startX) || 0));
+    const spacing = n <= 2 ? 1.85 : (n === 3 ? 1.55 : 1.3);
 
     simDice = [];
     for (let i = 0; i < n; i++) {
-      const spreadX = n === 2 ? (i === 0 ? -0.95 : 0.95) : 0;
+      const spreadX = (i - (n - 1) / 2) * spacing;
+      const spreadZ = n >= 4 ? (i % 2 === 0 ? 0.25 : -0.35) : (n === 2 ? (i === 0 ? 0.14 : -0.14) : 0);
       const val = Math.max(1, Math.min(6, Number(values[i]) || 1));
       const finalSpinY = (rng() - 0.5) * Math.PI * 2;
       const qTarget = makeTargetQuaternion(val, finalSpinY);
@@ -490,12 +508,12 @@ export function createDice3DOverlay() {
         idx: i,
         val,
         x: Math.max(-BOUND_X + 0.3, Math.min(BOUND_X - 0.3, startX + spreadX)),
-        y: 1.7 + i * 0.25,
-        z: 3.3 + (n === 2 ? (i === 0 ? 0.14 : -0.14) : 0),
-        vx: baseVx + (n === 2 ? (i === 0 ? -1.55 : 1.55) : 0) + (rng() - 0.5) * 2.4,
-        vy: baseVy + (rng() - 0.5) * 1.6,
-        vz: baseVz + (rng() - 0.5) * 2.2,
-        curve: curve * (i === 0 ? 1 : 0.8),
+        y: 1.65 + (i % 3) * 0.22,
+        z: 3.15 + spreadZ,
+        vx: baseVx + (i - (n - 1) / 2) * (n >= 3 ? 0.95 : 1.55) + (rng() - 0.5) * 2.4,
+        vy: baseVy + (rng() - 0.5) * 1.8,
+        vz: baseVz + (rng() - 0.5) * 2.4,
+        curve: curve * (1 - i * 0.08),
         wx: (baseVz * 0.85) + (rng() - 0.5) * 7.5,
         wy: curve * 5.2 + (rng() - 0.5) * 8.5,
         wz: (-baseVx * 0.82) + (rng() - 0.5) * 7.5,
@@ -505,7 +523,7 @@ export function createDice3DOverlay() {
         qTease,
         teaseAxis,
         teaseMaxRad,
-        pitchMul: i === 0 ? 1.0 : 1.13
+        pitchMul: 0.92 + i * 0.08
       });
     }
 
@@ -522,15 +540,14 @@ export function createDice3DOverlay() {
 
     for (const d of simDice) {
       d.vy += GRAV * dt;
-      if (d.y > DIE_HALF + 0.12) d.vx += d.curve * 4.6 * dt;
+      if (d.y > activeDieHalf + 0.12) d.vx += d.curve * 4.6 * dt;
 
       d.x += d.vx * dt;
       d.y += d.vy * dt;
       d.z += d.vz * dt;
 
-      // Rebond sur le plateau
-      if (d.y <= DIE_HALF) {
-        d.y = DIE_HALF;
+      if (d.y <= activeDieHalf) {
+        d.y = activeDieHalf;
         if (Math.abs(d.vy) > 1.45) {
           fx.clack(Math.min(1, Math.abs(d.vy) / 11), d.pitchMul);
           d.vy = -d.vy * FLOOR_REST;
@@ -546,7 +563,6 @@ export function createDice3DOverlay() {
         }
       }
 
-      // Ricochets sur les 4 bords du plateau
       if (d.x < -BOUND_X) {
         d.x = -BOUND_X;
         d.vx = Math.abs(d.vx) * WALL_REST;
@@ -573,24 +589,26 @@ export function createDice3DOverlay() {
       }
     }
 
-    // Choc élastique entre les 2 dés
-    if (simDice.length === 2) {
-      const a = simDice[0], b = simDice[1];
-      const dx = b.x - a.x, dz = b.z - a.z;
-      const dist = Math.hypot(dx, dz);
-      const minDist = DIE_SIZE * 1.24;
-      if (dist < minDist) {
-        const nx = dist > 0.001 ? dx / dist : 1;
-        const nz = dist > 0.001 ? dz / dist : 0;
-        const overlap = (minDist - dist) * 0.52;
-        a.x -= nx * overlap; a.z -= nz * overlap;
-        b.x += nx * overlap; b.z += nz * overlap;
-        const vn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
-        if (vn < 0) {
-          const imp = -vn * 0.85;
-          a.vx -= nx * imp; a.vz -= nz * imp;
-          b.vx += nx * imp; b.vz += nz * imp;
-          if (Math.abs(vn) > 1.2) fx.clack(Math.min(1, Math.abs(vn) / 8), 1.35);
+    // Collisions élastiques entre TOUTES les paires de dés (1 à 5 dés)
+    const minDist = activeDieSize * 1.24;
+    for (let i = 0; i < simDice.length; i++) {
+      for (let j = i + 1; j < simDice.length; j++) {
+        const a = simDice[i], b = simDice[j];
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < minDist) {
+          const nx = dist > 0.001 ? dx / dist : 1;
+          const nz = dist > 0.001 ? dz / dist : 0;
+          const overlap = (minDist - dist) * 0.52;
+          a.x -= nx * overlap; a.z -= nz * overlap;
+          b.x += nx * overlap; b.z += nz * overlap;
+          const vn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
+          if (vn < 0) {
+            const imp = -vn * 0.85;
+            a.vx -= nx * imp; a.vz -= nz * imp;
+            b.vx += nx * imp; b.vz += nz * imp;
+            if (Math.abs(vn) > 1.2) fx.clack(Math.min(1, Math.abs(vn) / 8), 1.32);
+          }
         }
       }
     }
@@ -617,31 +635,34 @@ export function createDice3DOverlay() {
       d.vz *= Math.pow(0.015, dt);
     }
 
-    if (simDice.length === 2) {
-      const a = simDice[0], b = simDice[1];
-      const dx = b.x - a.x, dz = b.z - a.z;
-      const dist = Math.hypot(dx, dz);
-      const minD = DIE_SIZE * 1.28;
-      if (dist < minD) {
-        const nx = dist > 0.001 ? dx / dist : 1;
-        const nz = dist > 0.001 ? dz / dist : 0;
-        const push = (minD - dist) * 0.5;
-        a.x = Math.max(-BOUND_X, Math.min(BOUND_X, a.x - nx * push));
-        b.x = Math.max(-BOUND_X, Math.min(BOUND_X, b.x + nx * push));
-        a.z = Math.max(BOUND_Z_MIN, Math.min(BOUND_Z_MAX, a.z - nz * push));
-        b.z = Math.max(BOUND_Z_MIN, Math.min(BOUND_Z_MAX, b.z + nz * push));
+    // Séparation douce de sécurité pour qu'aucun des 5 dés ne se touche à l'arrêt
+    const minD = activeDieSize * 1.26;
+    for (let i = 0; i < simDice.length; i++) {
+      for (let j = i + 1; j < simDice.length; j++) {
+        const a = simDice[i], b = simDice[j];
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < minD) {
+          const nx = dist > 0.001 ? dx / dist : 1;
+          const nz = dist > 0.001 ? dz / dist : 0;
+          const push = (minD - dist) * 0.5;
+          a.x = Math.max(-BOUND_X, Math.min(BOUND_X, a.x - nx * push));
+          b.x = Math.max(-BOUND_X, Math.min(BOUND_X, b.x + nx * push));
+          a.z = Math.max(BOUND_Z_MIN, Math.min(BOUND_Z_MAX, a.z - nz * push));
+          b.z = Math.max(BOUND_Z_MIN, Math.min(BOUND_Z_MAX, b.z + nz * push));
+        }
       }
     }
 
-    // Phase suspens d'arête (le dé hésite penché sur un bord)
+    // Phase suspens d'arête
     if (pNorm < 0.78) {
       const u = (pNorm - 0.56) / 0.22;
       const ease = 1 - Math.pow(1 - u, 2.4);
       simDice.forEach((d, i) => {
         const qNow = d.qTumbleEnd.clone().slerp(d.qTease, ease);
         const theta = d.teaseMaxRad * ease;
-        const lift = DIE_HALF * (Math.cos(theta) + Math.sin(Math.abs(theta)) - 1);
-        const yFloor = DIE_HALF + Math.max(0, lift);
+        const lift = activeDieHalf * (Math.cos(theta) + Math.sin(Math.abs(theta)) - 1);
+        const yFloor = activeDieHalf + Math.max(0, lift);
         d.y += (yFloor - d.y) * Math.min(1, dt * 16);
         diceMeshes[i].position.set(d.x, Math.max(yFloor, d.y), d.z);
         diceMeshes[i].quaternion.copy(qNow);
@@ -659,8 +680,8 @@ export function createDice3DOverlay() {
     simDice.forEach((d, i) => {
       const theta = tiltFactor * d.teaseMaxRad;
       const qFinal = new THREE.Quaternion().setFromAxisAngle(d.teaseAxis, theta).multiply(d.qTarget.clone());
-      const lift = DIE_HALF * (Math.cos(theta) + Math.sin(Math.abs(theta)) - 1);
-      diceMeshes[i].position.set(d.x, DIE_HALF + Math.max(0, lift), d.z);
+      const lift = activeDieHalf * (Math.cos(theta) + Math.sin(Math.abs(theta)) - 1);
+      diceMeshes[i].position.set(d.x, activeDieHalf + Math.max(0, lift), d.z);
       diceMeshes[i].quaternion.copy(qFinal);
     });
 
@@ -671,16 +692,22 @@ export function createDice3DOverlay() {
     mode = "reveal";
     const isDouble = activeCount === 2 && simValues[0] === simValues[1];
     const isSix = activeCount === 1 && simValues[0] === 6;
-    const isSpecial = isDouble || isSix;
+    const isYams = activeCount === 5 && simValues.every((v) => v === simValues[0]);
+    const isSpecial = isDouble || isSix || isYams;
     const sum = simValues.reduce((a, b) => a + b, 0);
 
     if (activeCount === 1) {
       resultPill.textContent = isSix ? `🎲 6 ! REJOUE ! 🔥` : `🎲 ${simValues[0]}`;
-    } else {
+    } else if (activeCount === 2) {
       resultPill.textContent = isDouble
         ? `🎲 ${simValues[0]} + ${simValues[1]} = ${sum} ⚡ DOUBLE !`
         : `🎲 ${simValues[0]} + ${simValues[1]} = ${sum}`;
+    } else if (isYams) {
+      resultPill.textContent = `🔥 YAM'S DE ${simValues[0]} ! 🎲`;
+    } else {
+      resultPill.textContent = `🎲 ${simValues.join(" · ")}  (Total ${sum})`;
     }
+
     resultPill.classList.toggle("special", isSpecial);
     resultPill.classList.add("show");
     fx.reveal(isSpecial);
@@ -726,19 +753,21 @@ export function createDice3DOverlay() {
     if (mode === "ready") {
       const t = now * 0.0032;
       launchRing.visible = true;
-      launchRing.position.set(grabOffsetX, 0.04, 3.05 + grabOffsetZ * 0.5);
+      launchRing.position.set(grabOffsetX, 0.04, 3.0 + grabOffsetZ * 0.5);
       launchRing.rotation.z = t * 0.85;
 
+      const spacing = activeCount <= 2 ? 2.1 : (activeCount === 3 ? 1.65 : 1.32);
       for (let i = 0; i < activeCount; i++) {
         const m = diceMeshes[i];
-        const baseSpread = activeCount === 2 ? (i === 0 ? -1.1 : 1.1) : 0;
-        const bob = dragging ? 0.65 : Math.sin(t * 1.4 + i) * 0.14;
-        m.position.set(baseSpread + grabOffsetX, DIE_HALF + 0.35 + bob, 3.05 + grabOffsetZ);
+        const baseSpreadX = (i - (activeCount - 1) / 2) * spacing;
+        const baseSpreadZ = activeCount >= 4 ? (i % 2 === 0 ? 0.35 : -0.35) : 0;
+        const bob = dragging ? 0.65 : Math.sin(t * 1.4 + i * 0.8) * 0.14;
+        m.position.set(baseSpreadX + grabOffsetX, activeDieHalf + 0.35 + bob, 3.0 + baseSpreadZ + grabOffsetZ);
         if (dragging) {
           m.rotation.y += dt * (4.8 + spinEnergy * 5.2);
           m.rotation.x += dt * (2.4 + spinEnergy * 3.0);
         } else {
-          m.rotation.y = t * 0.75 + i * 0.9;
+          m.rotation.y = t * 0.75 + i * 0.7;
           m.rotation.x = 0.45 + Math.sin(t + i) * 0.16;
         }
       }
@@ -800,7 +829,7 @@ export function createDice3DOverlay() {
 
     seenThrowIds.add(throwPayload.id);
     simMeta = throwPayload;
-    topPill.textContent = `🎲 ${throwPayload.rollerName || "Toi"} lance...`;
+    topPill.textContent = `🎲 ${throwPayload.rollerName || "Toi"} lance ${activeCount} dé${activeCount > 1 ? "s" : ""}...`;
     buildSimForThrow(activeCount, values, throwPayload.flick);
     fx.whoosh(Math.min(1, Math.abs(flick.vz) / 16));
 
@@ -845,7 +874,8 @@ export function createDice3DOverlay() {
 
     const nx = (pt.x / pt.w) * 2 - 1;
     const ny = (pt.y / pt.h) * 2 - 1;
-    grabOffsetX = Math.max(-2.6, Math.min(2.6, nx * 3.2));
+    const maxGX = activeCount >= 4 ? 1.35 : (activeCount === 3 ? 1.85 : 2.6);
+    grabOffsetX = Math.max(-maxGX, Math.min(maxGX, nx * 3.0));
     grabOffsetZ = Math.max(-2.0, Math.min(0.85, (ny - 0.35) * 2.4));
 
     if (pointerHistory.length >= 3) {
@@ -882,7 +912,7 @@ export function createDice3DOverlay() {
       grabOffsetX = 0;
       grabOffsetZ = 0;
       arrowEl.classList.remove("hidden");
-      topPill.textContent = "👆 Glisse vers le haut sur le plateau pour lancer !";
+      topPill.textContent = "👆 Glisse vers le haut pour lancer (ou ⚡ Lancer rapide) !";
       return;
     }
 
@@ -912,7 +942,7 @@ export function createDice3DOverlay() {
       vy: 7.5 + Math.random() * 2.8,
       vz: -(11.8 + Math.random() * 5.0),
       curve: (Math.random() - 0.5) * 2.2,
-      startX: (Math.random() - 0.5) * 1.8
+      startX: (Math.random() - 0.5) * (activeCount >= 4 ? 1.0 : 1.8)
     });
   });
 
@@ -931,8 +961,7 @@ export function createDice3DOverlay() {
     rafId = null;
     mode = "idle";
     dragging = false;
-    diceMeshes[0].visible = false;
-    diceMeshes[1].visible = false;
+    diceMeshes.forEach((m) => { m.visible = false; });
     launchRing.visible = false;
     overlayEl.classList.remove("visible", "interactive", "dragging");
     topPill.classList.add("hidden");
@@ -946,9 +975,17 @@ export function createDice3DOverlay() {
 
   function showCommon({ count = 1, label = "", accentColor = "#facc15" }) {
     clearTimeout(hideTimer);
-    activeCount = count === 2 ? 2 : 1;
-    diceMeshes[0].visible = true;
-    diceMeshes[1].visible = activeCount === 2;
+    activeCount = clampDiceCount(count);
+    const scale = dieScaleForCount(activeCount);
+    activeDieSize = BASE_DIE_SIZE * scale;
+    activeDieHalf = activeDieSize / 2;
+
+    diceMeshes.forEach((m, idx) => {
+      m.visible = idx < activeCount;
+      m.scale.setScalar(scale);
+    });
+    launchRing.scale.setScalar(activeCount >= 4 ? 1.65 : (activeCount >= 2 ? 1.25 : 1.0));
+
     overlayEl.style.setProperty("--d3d-ac", accentColor);
     if (label) {
       topPill.textContent = label;
@@ -972,9 +1009,6 @@ export function createDice3DOverlay() {
   window.addEventListener("resize", onWinResize);
 
   return {
-    /**
-     * Attache (ou ré-attache sans couper l'animation) la couche 3D transparente sur le plateau courant.
-     */
     attach(boardEl) {
       if (!boardEl) return;
       hostBoardEl = boardEl;
@@ -987,9 +1021,6 @@ export function createDice3DOverlay() {
       if (mode !== "idle") resizeToHost();
     },
 
-    /**
-     * Active le lancer interactif Pokéball directement sur le plateau.
-     */
     promptThrow({
       count = 1,
       title = "",
@@ -1000,20 +1031,18 @@ export function createDice3DOverlay() {
       onComplete = null,
       onCancel = null
     } = {}) {
+      const n = clampDiceCount(count);
       currentCallbacks = { rollerName, rollerColor, onRelease, onComplete, onCancel };
       mode = "ready";
       overlayEl.classList.add("interactive");
       arrowEl.classList.remove("hidden");
       actionsEl.classList.remove("hidden");
-      const label = title || (count === 2
-        ? "👆 Attrape les 2 dés et lance-les sur le plateau !"
-        : "👆 Attrape le dé et lance-le sur le plateau !");
-      showCommon({ count, label, accentColor });
+      const label = title || (n === 1
+        ? "👆 Attrape le dé et lance-le sur le plateau !"
+        : `👆 Attrape les ${n} dés et balance-les sur le plateau !`);
+      showCommon({ count: n, label, accentColor });
     },
 
-    /**
-     * Rejoue en direct sur le plateau le lancer d'un autre joueur ou d'un Bot.
-     */
     playThrow(throwData, { title = "", onComplete = null } = {}) {
       if (!throwData || !throwData.id || !Array.isArray(throwData.values)) return false;
       if (seenThrowIds.has(throwData.id)) return false;
@@ -1025,11 +1054,11 @@ export function createDice3DOverlay() {
       arrowEl.classList.add("hidden");
       actionsEl.classList.add("hidden");
 
-      const count = throwData.count === 2 ? 2 : 1;
+      const n = clampDiceCount(throwData.count || throwData.values.length);
       simMeta = throwData;
-      buildSimForThrow(count, throwData.values, throwData.flick || {});
-      const label = title || `🎲 ${throwData.rollerName || "Joueur"} lance...`;
-      showCommon({ count, label, accentColor: throwData.rollerColor || "#facc15" });
+      buildSimForThrow(n, throwData.values, throwData.flick || {});
+      const label = title || `🎲 ${throwData.rollerName || "Joueur"} lance ${n} dé${n > 1 ? "s" : ""}...`;
+      showCommon({ count: n, label, accentColor: throwData.rollerColor || "#facc15" });
       fx.whoosh(0.8);
       return true;
     },
