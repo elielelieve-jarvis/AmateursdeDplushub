@@ -26,6 +26,7 @@ import {
   createDoomGoreFX,
   createLabelSprite,
   createRemotePlayerMesh,
+  setRemotePlayerWeapon,
   createStyledZombieMesh
 } from "../zombies/fx_chaos.js";
 import { ZOMBIE_STYLES, renderZombieLobby } from "../zombies/ui_lobby.js";
@@ -89,6 +90,7 @@ export function mount(container, ctx) {
       roster[p.id] = { id: p.id, name: p.name, color: p.color, avatar: p.avatar || "" };
       playersState[p.id] = {
         x: sp.x, y: sp.y, z: sp.z, yaw: sp.yaw,
+        wId: "m1911", pap: 0,
         hp: 100, maxHp: 100, status: "alive", downAt: 0, ts: Date.now()
       };
       stats[p.id] = { points: diffCfg.startPoints, kills: 0, downs: 0, revives: 0 };
@@ -295,11 +297,16 @@ export function mount(container, ctx) {
       const now = performance.now();
       if (!force && now - G.lastNetSync < 85) return;
       G.lastNetSync = now;
+      const s = G.curSlot();
+      const heldId = G.myStatus === "down" ? "m1911" : s.id;
+      const heldPap = G.myStatus === "down" ? 0 : normalizePapLevel(s.pap);
       ctx.updateData(`playersState/${ctx.myId}`, {
         x: Math.round(G.pos.x * 100) / 100,
         y: Math.round(G.pos.y * 100) / 100,
         z: Math.round(G.pos.z * 100) / 100,
         yaw: Math.round(G.yaw * 1000) / 1000,
+        wId: heldId,
+        pap: heldPap,
         hp: Math.round(G.myHp), maxHp: G.myMaxHp, status: G.myStatus, downAt: G.downAt, ts: Date.now()
       });
     };
@@ -383,7 +390,9 @@ export function mount(container, ctx) {
 
       if (st.maxAmmoPulse && st.maxAmmoPulse > lastMaxAmmoPulse) {
         lastMaxAmmoPulse = st.maxAmmoPulse;
-        G.weaponSlots.forEach((sl) => { sl.ammo = sl.magMax; sl.reserve = sl.resMax; });
+        G.weaponSlots.forEach((sl) => {
+          if (!sl.isTurret) { sl.ammo = sl.magMax; sl.reserve = sl.resMax; }
+        });
         hud.updateWeaponUI();
         fx.powerup("maxammo");
         hud.triggerScreenFlash("power", "rgba(250,204,21,0.48)");
@@ -459,6 +468,11 @@ export function mount(container, ctx) {
         rm.userData.targetYaw = ps.yaw || 0;
         rm.userData.status = ps.status;
         rm.userData.helpTag.visible = ps.status === "down";
+        setRemotePlayerWeapon(
+          rm,
+          ps.status === "down" ? "m1911" : (ps.wId || "m1911"),
+          ps.status === "down" ? 0 : (ps.pap || 0)
+        );
       });
 
       Object.values(st.revives || {}).forEach((rv) => {
@@ -572,6 +586,20 @@ export function mount(container, ctx) {
           const startPt = new THREE.Vector3(t.x1, t.y1, t.z1);
           const endPt = new THREE.Vector3(t.x2, t.y2, t.z2);
           const papLvl = normalizePapLevel(t.pap);
+
+          // Tirs des tourelles TF2 synchronisés aux clients non-hôtes
+          if (t.turret) {
+            vfx.spawnTurretShotFX(startPt, endPt, t.turret, papLvl);
+            const sp = G.computeSpatialParams(startPt);
+            if (sp.dist < 38) fx.turretShot(t.turret, papLvl);
+            if (t.turret === "mortar") {
+              vfx.spawnExplosion(endPt, (t.sp || 4.4) * 0.68, t.col, "fire");
+              const expSp = G.computeSpatialParams(endPt);
+              chaosAudio.playRemoteExplosion(expSp.dist, expSp.pan, false);
+            }
+            return;
+          }
+
           const wDef = t.wId ? getWeaponStats(t.wId, papLvl) : null;
 
           vfx.spawnRemoteShotFX(startPt, endPt, wDef, papLvl);
@@ -729,6 +757,9 @@ export function mount(container, ctx) {
           gm.rotation.y += dt * 2.5;
         } else if (gd.kind === "mine" && gm.userData?.animPart) {
           gm.userData.animPart.visible = Math.sin(now * 0.015) > 0;
+        } else if (gd.kind === "turret" && gm.userData?.papHalo) {
+          gm.userData.papHalo.rotation.z += dt * 2.8;
+          gm.userData.papHalo.rotation.y += dt * 1.9;
         } else if (gd.kind === "firezone" && Math.random() < dt * 7) {
           vfx.spawnFirePoolTick(new THREE.Vector3(gd.x, gd.y ?? getTerrainY(gd.x, gd.z), gd.z), (gd.splash || 4.8) * 0.75, gd.pap || 0);
         }
@@ -771,6 +802,7 @@ export function mount(container, ctx) {
           hud.updateHpPerksUI(); G.syncMyPose(true);
         } else if (nowDate - G.downAt >= BLEEDOUT_MS) {
           G.myStatus = "dead";
+          combat.clearMyDeployedTurret();
           hud.showToast("💀 Tu as succombé — retour à la manche suivante", "#ef4444");
           hud.updateHpPerksUI(); G.syncMyPose(true);
         } else {
@@ -862,6 +894,9 @@ export function mount(container, ctx) {
               if (G.repairPtsThisWave < MAX_REPAIR_PTS_PER_WAVE) { G.repairPtsThisWave += 10; G.addPoints(10); }
             }
           } else { repairHoldTime = 0; hud.els.hudProgFill.style.width = "0%"; }
+        } else if (near.kind === "turret_pickup") {
+          hud.els.hudProgBar.classList.add("hidden");
+          hud.els.hudPromptTxt.textContent = `🔧 [E] Récupérer ${near.label} (déplacer)`;
         } else if (near.kind === "door") {
           hud.els.hudProgBar.classList.add("hidden");
           hud.els.hudPromptTxt.textContent = `🔓 [E] Débloquer : ${near.def.name} (${near.def.cost} pts)`;
@@ -874,7 +909,8 @@ export function mount(container, ctx) {
           } else {
             const nextTier = PAP_TIERS[curLvl + 1];
             const preview = getWeaponStats(s.id, curLvl + 1);
-            hud.els.hudPromptTxt.textContent = `✨ [E] Pack-a-Punch → ${nextTier.short} (${preview.displayName}) — ${nextTier.cost} pts`;
+            const tag = s.isTurret ? "Améliorer Tourelle" : "Pack-a-Punch";
+            hud.els.hudPromptTxt.textContent = `✨ [E] ${tag} → ${nextTier.short} (${preview.displayName}) — ${nextTier.cost} pts`;
           }
         } else {
           hud.els.hudProgBar.classList.add("hidden");
@@ -915,6 +951,7 @@ export function mount(container, ctx) {
             vfx.spawnSparkleBurst(dropPt, 0x38bdf8, 24);
             ctx.updateData("", { doubleUntil: Date.now() + diffCfg.buffDurationMs });
           } else if (d.type === "nuke") {
+            vfx.spawnSparkleBurst(dropPt, 0x4ade80, 26);
             ctx.updateData("", {
               nukePulse: Date.now(),
               nukePos: { x: Math.round(dropPt.x * 10) / 10, y: Math.round(dropPt.y * 10) / 10, z: Math.round(dropPt.z * 10) / 10 }
@@ -976,11 +1013,31 @@ export function mount(container, ctx) {
         while (d > Math.PI) d -= Math.PI * 2;
         while (d < -Math.PI) d += Math.PI * 2;
         rm.rotation.y += d * Math.min(1, dt * 12);
-        if (rm.userData.shootKick > 0) {
-          rm.userData.shootKick = Math.max(0, rm.userData.shootKick - dt * 10);
-          if (rm.userData.torso) rm.userData.torso.rotation.x = -rm.userData.shootKick * 0.22;
-        } else if (rm.userData.torso) {
-          rm.userData.torso.rotation.x = 0;
+
+        const kick = rm.userData.shootKick || 0;
+        if (kick > 0) {
+          rm.userData.shootKick = Math.max(0, kick - dt * 10);
+          if (rm.userData.torso) rm.userData.torso.rotation.x = -kick * 0.22;
+          if (rm.userData.weaponAnchor) {
+            rm.userData.weaponAnchor.position.z = -0.34 + kick * 0.12;
+            rm.userData.weaponAnchor.rotation.x = kick * 0.20;
+          }
+        } else {
+          if (rm.userData.torso) rm.userData.torso.rotation.x = 0;
+          if (rm.userData.weaponAnchor) {
+            rm.userData.weaponAnchor.position.z = -0.34;
+            rm.userData.weaponAnchor.rotation.x = 0;
+          }
+        }
+
+        const wm = rm.userData.weaponMesh;
+        if (wm?.userData?.spinPart) {
+          wm.userData.spinPart.rotation.z += dt * (kick > 0.05 ? 24 : 2.6);
+          wm.userData.spinPart.rotation.y += dt * 1.8;
+        }
+        if (wm?.userData?.papHalo) {
+          wm.userData.papHalo.rotation.z += dt * (kick > 0.05 ? 14 : 3.2);
+          wm.userData.papHalo.rotation.y += dt * 2.1;
         }
       }
 
@@ -999,6 +1056,7 @@ export function mount(container, ctx) {
     engine = {
       onStateUpdate: handleStateUpdate,
       destroy() {
+        combat.clearMyDeployedTurret();
         horde.saveCurrentRecord(true);
         cancelAnimationFrame(rafId);
         if (document.pointerLockElement === renderer.domElement) { try { document.exitPointerLock(); } catch {} }
