@@ -4,7 +4,7 @@ import { makeWoodPlankTex, makeSignSprite } from "./map_builder.js";
 export function buildNoreMap(B) {
   const {
     scene, heightFn, mats, colliders, worldMeshes, animatedProps,
-    pushNode, linkNodes, addBox, addSlopedFenceZ, addSlopedFenceX,
+    addBoxSpot, pushNode, linkNodes, addBox, addSlopedFenceZ, addSlopedFenceX,
     addRockRidgeX, addRockRidgeZ, addStairsWithNav, addLadderWithNav,
     buildPasserelleMazamet, addNaturalDoor, addBarricade, addStation,
     addLamp, addPineTree, addBoulder, addTrailPost
@@ -203,13 +203,13 @@ export function buildNoreMap(B) {
   addBox(22.5, abriY - 0.5, 18.5, 3.6, 1.25, 1.6, trunkMat);
   addBox(22.5, abriY + 1.6, 18.5, 4.0, 0.22, 2.2, slateRoofMat, { solid: false, raycast: false });
 
-  // --- SECTEUR NORE : 🌉 PASSERELLE + PILES SOLIDES (SANS isStep!) + PIC DE NORE ---
+  // --- SECTEUR NORE : 🌉 PASSERELLE + PILES SOLIDES + PIC DE NORE ---
   const passY = 4.95;
   addBox(5.6, -2.5, -13.0, 4.0, passY + 2.5, 4.4, stoneWallMat);
   addBox(22.4, -2.5, -13.0, 4.0, passY + 2.5, 4.4, stoneWallMat);
   buildPasserelleMazamet({ x1: 7.6, x2: 20.4, y: passY, z: -13.0, width: 3.4 });
 
-  // Tour Relais rouge & blanche (solide) + radar rotatif
+  // Tour Relais rouge & blanche + radar rotatif
   const towerX = 28.6, towerZ = -21.0;
   const towerY = heightFn(towerX, towerZ);
   for (let s = 0; s < 6; s++) {
@@ -247,7 +247,7 @@ export function buildNoreMap(B) {
   const picSign = makeSignSprite("📡 PIC DE NORE • 1211m", "#ef4444", "rgba(35,8,12,0.92)", 4.0);
   picSign.position.set(26.2, deckY + 3.2, -18.0); scene.add(picSign);
 
-  // Rochers SOLIDES dans l'arène & sapins alpins en périphérie
+  // Rochers SOLIDES & sapins alpins
   [[-27, 17, 1.2], [-27, 7, 1.0], [11, 20, 1.1], [28, 19, 1.3], [-4, -18, 1.4], [-28, -22, 1.3], [29, -3, 1.2]].forEach(([bx, bz, br]) => {
     addBoulder(bx, bz, br, true, true);
   });
@@ -257,7 +257,7 @@ export function buildNoreMap(B) {
     [35, 28, 1.4], [26, 33, 1.6], [4, 34, 1.5], [-18, 34, 1.6], [-36, 28, 1.5]
   ].forEach(([tx, tz, sc]) => addPineTree(tx, tz, sc, true, false));
 
-  // --- GRAPHE DE NAVIGATION SANS TRAVERSÉE DE MUR (MONTAGNE NOIRE) ---
+  // --- GRAPHE DE NAVIGATION (MONTAGNE NOIRE) ---
   pushNode("n_s_center", -6.0, "terrain", 18.0, "start");
   pushNode("n_s_sw", -22.0, "terrain", 21.0, "start", ["n_s_center"]);
   pushNode("n_s_se", -4.0, "terrain", 21.0, "start", ["n_s_center", "n_s_sw"]);
@@ -322,8 +322,14 @@ export function buildNoreMap(B) {
   addLamp(20.0, 5.4, 13.0, 0xbae6fd, 32, 40);
   addLamp(14.0, 9.0, -13.0, 0x7dd3fc, 40, 46, false);
 
+  // 4 Emplacements de Boîte Mystère (Index 0 = zone de spawn, forcé en Difficile / Impossible)
+  addBoxSpot({ id: "nore_box_0", name: "Balcon La Gachal",  zone: "start", x: -15.2, y: bY,        z: 16.0,  rotY: Math.PI });
+  addBoxSpot({ id: "nore_box_1", name: "Croix de Prat",     zone: "croix", x: -22.5, y: "terrain", z: -19.5, rotY: 0 });
+  addBoxSpot({ id: "nore_box_2", name: "Combe de Mazamet",  zone: "combe", x: 21.5,  y: "terrain", z: 6.8,   rotY: 0 });
+  addBoxSpot({ id: "nore_box_3", name: "Flanc Pic de Nore", zone: "nore",  x: 26.8,  y: "terrain", z: -6.5,  rotY: -Math.PI / 2 });
+
+  // 7 Stations fixes (Atouts, Munitions & Pack-a-Punch)
   addStation({ id: "revive",  type: "perk", perk: "revive",  name: "Quick Revive",        cost: 500,  x: -15.0, y: gY,        z: 9.0,   color: "#38bdf8", icon: "💙" });
-  addStation({ id: "box",     type: "box",                   name: "Boîte Mystère",       cost: 950,  x: -15.2, y: bY,        z: 16.0,  color: "#facc15", icon: "🎁" });
   addStation({ id: "ammo",    type: "ammo",                  name: "Caisse Munitions",    cost: 1250, x: 4.5,   y: "terrain", z: 8.5,   color: "#f59e0b", icon: "📦" });
   addStation({ id: "stamina", type: "perk", perk: "stamina", name: "Endurance D+",        cost: 1500, x: -10.5, y: "terrain", z: -21.5, color: "#22c55e", icon: "⚡" });
   addStation({ id: "speed",   type: "perk", perk: "speed",   name: "Recharge Rapide",     cost: 2000, x: -27.5, y: "terrain", z: -2.5,  color: "#10b981", icon: "🔄" });
