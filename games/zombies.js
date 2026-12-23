@@ -593,6 +593,7 @@ export function mount(container, ctx) {
           const papLvl = normalizePapLevel(t.pap);
 
           if (t.turret) {
+            combat.onRemoteTurretShot(t);
             vfx.spawnTurretShotFX(startPt, endPt, t.turret, papLvl);
             const sp = G.computeSpatialParams(startPt);
             if (sp.dist < 38) fx.turretShot(t.turret, papLvl);
@@ -1002,7 +1003,8 @@ export function mount(container, ctx) {
         }
       }
 
-      combat.hostTickGadgets(nowDate);
+      combat.hostTickGadgets(nowDate, dt);
+      combat.updateTurretsVisuals(nowDate, dt);
       horde.hostTickZombies(now, dt);
 
       if (!G.matchEnded && now >= nextZombieGroanAt && G.zombieMeshes.size > 0) {
