@@ -1,6 +1,7 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
 import {
   PAP_TIERS,
+  WEAPON_BY_ID,
   normalizePapLevel,
   getWeaponStats,
   animateZombieMesh,
@@ -34,6 +35,7 @@ import { createZombieHud } from "../zombies/ui_hud.js";
 import { createPhysicsNav } from "../zombies/physics_nav.js";
 import { createHostHorde } from "../zombies/host_horde.js";
 import { createCombatGadgets, makeWeaponSlot } from "../zombies/combat_gadgets.js";
+import { createMysteryBox, pickInitialBoxSpotIdx, BOX_COST } from "../zombies/mystery_box.js";
 
 let activeCleanup = null;
 
@@ -109,6 +111,7 @@ export function mount(container, ctx) {
       stats[p.id] = { points: diffCfg.startPoints, kills: 0, downs: 0, revives: 0 };
     });
 
+    const initialBoxSpot = pickInitialBoxSpotIdx(mapId, diffId, 4);
     const waveTotal = computeWaveTotal(1, currentPlayers.length, diffCfg);
     await ctx.setData("", {
       matchId: Date.now(),
@@ -132,6 +135,20 @@ export function mount(container, ctx) {
       nukePos: null,
       unlockedDoors: {},
       barricades: { bar_1: 5, bar_2: 5, bar_3: 5, bar_4: 5, bar_5: 5, bar_6: 5 },
+      mysteryBox: {
+        spotIdx: initialBoxSpot,
+        rollsAtSpot: 0,
+        status: "idle",
+        ownerId: "",
+        ownerName: "",
+        weaponId: "",
+        isTeddy: false,
+        startedAt: 0,
+        readyAt: 0,
+        expiresAt: 0,
+        nextSpotIdx: initialBoxSpot,
+        rollId: ""
+      },
       roster,
       playersState,
       stats,
@@ -162,6 +179,7 @@ export function mount(container, ctx) {
 
     const G = {
       ctx, fx, chaosAudio, mapId, diffId, mapCfg, diffCfg, matchIdVal, amInRoster, fallbackSpawn,
+      serverNow,
       getLatestState: () => latestState,
 
       // Armes
@@ -253,6 +271,7 @@ export function mount(container, ctx) {
       doorObjects: builtMap.doorObjects,
       barricadeObjects: builtMap.barricadeObjects,
       stations: builtMap.stations,
+      boxSpots: builtMap.boxSpots || [],
       ladders: builtMap.ladders,
       navNodes: builtMap.navNodes,
       animatedProps: builtMap.animatedProps,
@@ -264,7 +283,7 @@ export function mount(container, ctx) {
     const startY = Math.max(myInit.y ?? fallbackSpawn.y ?? 0, getTerrainY(startX, startZ));
     G.pos.set(startX, startY, startZ);
 
-    // Raycast léger pour le laser tactique 1re personne (converge sur murs & zombies)
+    // Raycast léger pour le laser tactique 1re personne
     const fpLaserRay = new THREE.Raycaster();
     const fpLaserDir = new THREE.Vector3();
     const fpTmpZ = new THREE.Vector3();
@@ -359,9 +378,11 @@ export function mount(container, ctx) {
     const physics = createPhysicsNav(G);
     const horde = createHostHorde(G);
     const combat = createCombatGadgets(G);
+    const mysteryBox = createMysteryBox(G);
     G.physics = physics;
     G.horde = horde;
     G.combat = combat;
+    G.mysteryBox = mysteryBox;
 
     let lastMaxAmmoPulse = initialState.maxAmmoPulse || 0;
     let lastNukePulse = initialState.nukePulse || 0;
@@ -470,6 +491,7 @@ export function mount(container, ctx) {
       }
 
       combat.syncGadgetVisuals(st.gadgets);
+      mysteryBox.sync(st.mysteryBox);
 
       const pStates = st.playersState || {};
       const connected = ctx.getPlayers();
@@ -770,6 +792,7 @@ export function mount(container, ctx) {
       const dt = Math.min(0.05, (now - prevT) / 1000);
       prevT = now;
       const nowDate = Date.now();
+      const srvNow = serverNow();
 
       G.animatedProps.forEach((fn) => fn(dt));
 
@@ -811,7 +834,7 @@ export function mount(container, ctx) {
       }
 
       if (G.rematchAt > 0) {
-        const remMs = G.rematchAt - serverNow();
+        const remMs = G.rematchAt - srvNow;
         hud.updateRematchCountdown(remMs);
         if (remMs <= 0 && ctx.isHost() && !G.rematchFired) {
           G.rematchFired = true;
@@ -942,6 +965,31 @@ export function mount(container, ctx) {
               if (G.repairPtsThisWave < MAX_REPAIR_PTS_PER_WAVE) { G.repairPtsThisWave += 10; G.addPoints(10); }
             }
           } else { repairHoldTime = 0; hud.els.hudProgFill.style.width = "0%"; }
+        } else if (near.kind === "mystery_box") {
+          const bx = near.state;
+          if (near.phase === "idle") {
+            hud.els.hudProgBar.classList.add("hidden");
+            hud.els.hudPromptTxt.textContent = `🎁 [E] Boîte Mystère — ${BOX_COST} pts`;
+          } else if (near.phase === "rolling") {
+            const dur = Math.max(1, (bx.readyAt || 0) - (bx.startedAt || 0));
+            const pct = Math.max(0, Math.min(100, ((srvNow - (bx.startedAt || 0)) / dur) * 100));
+            hud.els.hudPromptTxt.textContent = `🎰 Roulette Boîte Mystère (${bx.ownerName})...`;
+            hud.els.hudProgBar.classList.remove("hidden");
+            hud.els.hudProgFill.style.background = "#facc15";
+            hud.els.hudProgFill.style.width = `${pct}%`;
+          } else if (near.phase === "ready") {
+            const wName = WEAPON_BY_ID[bx.weaponId]?.name || "Arme";
+            hud.els.hudProgBar.classList.add("hidden");
+            hud.els.hudPromptTxt.textContent = bx.ownerId === ctx.myId
+              ? `🎁 [E] Prendre ${wName} (${near.remSec}s)`
+              : `⏳ ${wName} réservé à ${bx.ownerName} (${near.remSec}s)`;
+          } else {
+            hud.els.hudProgBar.classList.add("hidden");
+            hud.els.hudPromptTxt.textContent = "🧸 La Boîte Mystère déménage !";
+          }
+        } else if (near.kind === "mystery_box_empty") {
+          hud.els.hudProgBar.classList.add("hidden");
+          hud.els.hudPromptTxt.textContent = "📦 Emplacement vide — suis le pilier doré dans le ciel";
         } else if (near.kind === "turret_pickup") {
           const remMs = (near.gd?.readyAt || 0) - nowDate;
           if (remMs > 0) {
@@ -981,7 +1029,7 @@ export function mount(container, ctx) {
         reviveHoldTime = 0; repairHoldTime = 0;
       }
 
-      // Raycast laser 1re personne (uniquement si l'arme équipée possède un laser)
+      // Raycast laser 1re personne
       if (G.myStatus === "alive" && fpGun.userData.hasActiveLaser()) {
         fpLaserTimer -= dt;
         if (fpLaserTimer <= 0) {
@@ -1055,6 +1103,8 @@ export function mount(container, ctx) {
 
       combat.hostTickGadgets(nowDate, dt);
       combat.updateTurretsVisuals(nowDate, dt);
+      mysteryBox.update(dt, srvNow);
+      mysteryBox.hostTick(srvNow);
       horde.hostTickZombies(now, dt);
 
       if (!G.matchEnded && now >= nextZombieGroanAt && G.zombieMeshes.size > 0) {
@@ -1161,6 +1211,7 @@ export function mount(container, ctx) {
         window.removeEventListener("keyup", onKeyUp);
         window.removeEventListener("resize", onResize);
         window.removeEventListener("beforeunload", onBeforeUnload);
+        try { mysteryBox.dispose(); } catch {}
         try { combat.dispose(); } catch {}
         try { hud.dispose(); } catch {}
         try { vfx.dispose(); } catch {}
