@@ -1,5 +1,37 @@
 import { PLAYER_RADIUS, PLAYER_HEIGHT, STEP_HEIGHT, GRAVITY } from "./config.js";
 
+function segmentIntersectsBox2D(x1, z1, x2, z2, minX, maxX, minZ, maxZ) {
+  const dx = x2 - x1;
+  const dz = z2 - z1;
+  let tMin = 0;
+  let tMax = 1;
+
+  if (Math.abs(dx) < 1e-6) {
+    if (x1 < minX || x1 > maxX) return null;
+  } else {
+    let tx1 = (minX - x1) / dx;
+    let tx2 = (maxX - x1) / dx;
+    if (tx1 > tx2) { const tmp = tx1; tx1 = tx2; tx2 = tmp; }
+    tMin = Math.max(tMin, tx1);
+    tMax = Math.min(tMax, tx2);
+    if (tMin > tMax) return null;
+  }
+
+  if (Math.abs(dz) < 1e-6) {
+    if (z1 < minZ || z1 > maxZ) return null;
+  } else {
+    let tz1 = (minZ - z1) / dz;
+    let tz2 = (maxZ - z1) / dz;
+    if (tz1 > tz2) { const tmp = tz1; tz1 = tz2; tz2 = tmp; }
+    tMin = Math.max(tMin, tz1);
+    tMax = Math.min(tMax, tz2);
+    if (tMin > tMax) return null;
+  }
+
+  if (tMax < 0.015 || tMin > 0.985) return null;
+  return (tMin + tMax) * 0.5;
+}
+
 export function createPhysicsNav(G) {
   function overlapsPlayerXZ(px, pz, py, box) {
     const h = G.isCrouching ? 1.25 : PLAYER_HEIGHT;
@@ -132,16 +164,22 @@ export function createPhysicsNav(G) {
     return false;
   }
 
-  function segmentHitsWallXZ(x1, z1, x2, z2, y) {
+  // Intersection exacte 2D segment vs AABB : détecte même les murs très fins (0.18m..0.45m)
+  function segmentHitsWallXZ(x1, z1, x2, z2, y, r = 0.30, yEnd = null) {
     const dist = Math.hypot(x2 - x1, z2 - z1);
-    if (dist < 0.75) return false;
-    const steps = Math.min(12, Math.max(3, Math.ceil(dist / 0.85)));
-    for (let i = 1; i < steps; i++) {
-      const t = i / steps;
+    if (dist < 0.25) return false;
+    const y2 = typeof yEnd === "number" ? yEnd : y;
+
+    for (const b of G.colliders) {
+      if (!b.active || b.playerOnly || b.isStep) continue;
+      const t = segmentIntersectsBox2D(x1, z1, x2, z2, b.minX - r, b.maxX + r, b.minZ - r, b.maxZ + r);
+      if (t === null) continue;
       const sx = x1 + (x2 - x1) * t;
       const sz = z1 + (z2 - z1) * t;
-      const sy = Math.max(y, G.getTerrainY(sx, sz));
-      if (pointHitsWallXZ(sx, sz, sy, 0.34)) return true;
+      const interpY = y + (y2 - y) * t;
+      const sy = Math.max(interpY, G.getTerrainY(sx, sz));
+      if (sy >= b.maxY - 0.15 || sy + 1.65 <= b.minY + 0.15) continue;
+      return true;
     }
     return false;
   }
@@ -152,7 +190,7 @@ export function createPhysicsNav(G) {
       if (openZones && n.zone && !openZones.has(n.zone)) continue;
       const hDist = Math.hypot(n.x - x, n.z - z);
       const vDist = Math.abs(n.y - y);
-      const blocked = (vDist < 1.5 && segmentHitsWallXZ(x, z, n.x, n.z, Math.min(y, n.y))) ? 14.0 : 0;
+      const blocked = (vDist < 1.8 && segmentHitsWallXZ(x, z, n.x, n.z, y, 0.30, n.y)) ? 45.0 : 0;
       const score = hDist + vDist * 5.8 + blocked;
       if (score < bestScore) { bestScore = score; best = n; }
     }
