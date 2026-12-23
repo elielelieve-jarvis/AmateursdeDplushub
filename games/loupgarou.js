@@ -1,5 +1,5 @@
 // =========================================================
-// LOUP-GAROU 3D — version 0.22 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
+// LOUP-GAROU 3D — version 0.23 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
 // Monde ouvert à la première personne, vocal de proximité, cycle jour/nuit, vote.
 // Règles de référence : document « Loup-garou — règles de référence ».
 // =========================================================
@@ -3083,6 +3083,7 @@ export function mount(container, ctx) {
   let salD = {}, salCoul = {}, reglesD = null, logD = {}; // salon : choix de chacun, couleurs attribuées, règles, journal des éliminations
   const PALETTE = [["Rouge", "#D8483A"], ["Bordeaux", "#7A2436"], ["Gris", "#8A93A0"], ["Vert", "#3FA66B"], ["Bleu", "#3F7FD6"], ["Rose", "#E58AC0"], ["Jaune", "#F0B545"], ["Violet", "#8C5BD6"], ["Orange", "#E8762C"], ["Turquoise", "#35B8BD"], ["Blanc", "#F2F2F2"], ["Brun", "#9A6B44"]];
   const enSalon = () => !st || !st.phase || st.phase === "lobby";
+  const GEANT = 4.2; // taille du géant (invisibilité ratée)
   const others = new Map(); // id -> { group, vil, wolf, corpse, snaps:[], phase }
   const keys = {};
   let testFly = false, testStam = false, menuOpen = false;
@@ -3207,6 +3208,13 @@ export function mount(container, ctx) {
     return [CERCLE.x + Math.sin(a) * CERCLE.r, CERCLE.z + Math.cos(a) * CERCLE.r, a]; // tourné vers le centre
   }
 
+  // énorme : chaque coup projette à l'opposé du loup, de 10 m (griffe) ou 30 m (coup chargé) ; un mur arrête
+  function pousseLoin(par, fort) {
+    const o = others.get(par), c = o && o.cur; let x = c ? P.x - c.x : Math.sin(P.yaw), z = c ? P.z - c.z : Math.cos(P.yaw); const d = Math.hypot(x, z);
+    if (d < 0.05) { x = Math.sin(P.yaw); z = Math.cos(P.yaw); } else { x /= d; z /= d; }
+    const v = fort ? 25 : 20; P.pousse = { x: x * v, z: z * v, t: fort ? 1.2 : 0.5 };
+    P.climb = false; P.ech = null; P.echNon = performance.now() / 1000 + 0.6; P.ground = false; P.vy = fort ? 8 : 4; P.apex = P.y;
+  }
   function step(dt) {
     if (spec) return; // spectateur : je suis celui que je regarde
     const t = performance.now() / 1000;
@@ -3217,7 +3225,7 @@ export function mount(container, ctx) {
     let mx = -sinY * fwd + cosY * str, mz = -cosY * fwd - sinY * str;
     const ml = Math.hypot(mx, mz); if (ml) { mx /= ml; mz /= ml; }
     if (cache) { const C = CACHES[cache.i]; P.x = C.x; P.y = C.y; P.z = C.z; P.hv.set(0, 0); P.vy = 0; P.ground = true; P.climb = false; P.crouch = false; P.st = clamp(P.st + dt / SPEED.recIdle); return; }
-    const frozen = (t < P.frozenUntil || (st && ["dawn", "dusk", "vote"].includes(st.phase) && inGame()) || enSalon()) && !testFly;
+    const frozen = (t < P.frozenUntil || t < fxL.giant || (st && ["dawn", "dusk", "vote"].includes(st.phase) && inGame()) || enSalon()) && !testFly;
 
     if (ghost || testFly) { // fantôme ou vol libre du mode test : traverse les murs
       const sp = keys.ShiftLeft || keys.ShiftRight ? 22 : 11;
@@ -3290,6 +3298,9 @@ export function mount(container, ctx) {
       if (keys.Space && !P.crouch && !frozen) { P.vy = Math.sqrt(2 * GRAV * JUMP_H); P.ground = false; P.take = P.hv.length(); P.apex = P.y; }
     } else if (ml) { const s = Math.max(P.take, P.hv.length()); P.hv.set(mx * s, mz * s); }
     if (P.kb > 0) { P.kb -= dt; P.hv.add(P.kbv); }
+    if (P.pousse) {
+      const k = Math.min(dt, P.pousse.t) / dt; P.hv.set(P.pousse.x * k, P.pousse.z * k); P.pousse.t -= dt; P.take = 0;
+    }
     // toboggan et descenderie : on glisse vers le bas, impossible de remonter
     if (!P.climb && P.ground && tf0 && tf0.s.t === "slide") {
       const s = tf0.s, dn = s.y1 < s.y0 ? 1 : -1, along = P.hv.x * s.ux + P.hv.y * s.uz;
@@ -3307,11 +3318,15 @@ export function mount(container, ctx) {
         const ux = (nx - P.x) / d, uz = (nz - P.z) / d; // pente de plus de 60° : on regarde 0,8 m plus loin (un simple rebord se franchit)
         return terrainH(P.x + ux * 0.8, P.z + uz * 0.8) - h0 < 0.8 * 1.73;
       };
-      const nx = P.x + P.hv.x * dt, nz = P.z + P.hv.y * dt;
-      if (canMove(nx, nz)) { P.x = nx; P.z = nz; }
-      else if (canMove(nx, P.z)) P.x = nx;
-      else if (canMove(P.x, nz)) P.z = nz;
-      collide();
+      const pasN = P.pousse ? Math.max(1, Math.ceil((P.hv.length() * dt) / 0.18)) : 1; // projeté très vite : par petits pas, pour ne traverser aucun mur
+      for (let i = 0; i < pasN; i++) {
+        const nx = P.x + (P.hv.x * dt) / pasN, nz = P.z + (P.hv.y * dt) / pasN;
+        if (canMove(nx, nz)) { P.x = nx; P.z = nz; }
+        else if (canMove(nx, P.z)) P.x = nx;
+        else if (canMove(P.x, nz)) P.z = nz;
+        collide();
+      }
+      if (P.pousse && P.pousse.t <= 0) { P.pousse = null; P.hv.set(0, 0); P.take = 3; }
     }
     if (!P.climb && !swim) {
       const g = groundAt(P.x, P.z, P.y);
@@ -3334,7 +3349,7 @@ export function mount(container, ctx) {
   // ---------------- ATTAQUES DES LOUPS ----------------
   const eyePos = () => cache ? oeilCache(CACHES[cache.i]) : new THREE.Vector3(P.x, P.y + (amWolfForm() ? (P.crouch ? 1.05 : EYE_W) : P.crouch ? EYE_C : EYE) * geantK, P.z); // loup accroupi : il rampe
   const aimDir = () => new THREE.Vector3(-Math.sin(P.yaw) * Math.cos(P.pitch), Math.sin(P.pitch), -Math.cos(P.yaw) * Math.cos(P.pitch));
-  function canAttack() { return [1, 2].includes(etatLoup(me)); }
+  function canAttack() { return [1, 2].includes(etatLoup(me)) && !(tnow() < fxL.giant); } // un géant ne peut pas attaquer
   function targetsVisible() {
     const out = [];
     for (const [id, o] of others) {
@@ -3624,7 +3639,7 @@ export function mount(container, ctx) {
       const showLiving = !dead;
       const showGhost = dead && iAmDead;
       o.group.visible = (showLiving && !(o.cur && (o.cur.f & 1))) || (showGhost && !(o.cur && (o.cur.f & 8)));
-      { const f = (o.cur && o.cur.f) || 0, gs = f & 2 ? 2.1 : 1; o.group.scale.set(gs * (f & 4 ? 1.45 : 1), gs, gs * (f & 4 ? 1.45 : 1)); }
+      { const f = (o.cur && o.cur.f) || 0, gs = f & 2 ? GEANT : 1; o.group.scale.set(gs * (f & 4 ? 1.45 : 1), gs, gs * (f & 4 ? 1.45 : 1)); }
       o.group.position.set(o.cur.x, o.cur.y, o.cur.z);
       const showVil = transAnim(o, id);
       const wf = (wolfForm(id) && !showVil) || (hallucinating() && !dead && !o.cur.h);
@@ -3646,6 +3661,7 @@ export function mount(container, ctx) {
       for (const m of [...o.vil.userData.mats, ...o.wolf.userData.mats]) {
         m.transparent = ghostLook; m.opacity = ghostLook ? 0.35 : 1;
         if (o.hitT && performance.now() - o.hitT < 260 && !dead) { m.color.set(0xffffff); m.emissive.set(0xffd0c0); }
+        else if (o.potT && performance.now() - o.potT < 1400 && !dead && !o.cur.h) { const q = (performance.now() - o.potT) / 1000; m.color.copy(m.userData.base); m.emissive.set(o.potC).multiplyScalar(0.8 * (1 - q / 1.4) * (0.55 + 0.45 * Math.cos(q * 16))); } // touché par une potion
         else if (wolfVision && o.cur.h) { const c = m.userData.base, l = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; m.color.setRGB(l, l, l); m.emissive.set(0x000000); } // caché : ni rouge ni couleur, gris comme le décor
         else if (wolfVision && !wf && !dead && !(st.roles && st.roles[id] === "w")) { m.color.set(0xd02020); m.emissive.set(0x601010); }
         else { m.color.copy(m.userData.base); if (!m.userData.keepEm) m.emissive.set(0x000000); }
@@ -3842,14 +3858,14 @@ export function mount(container, ctx) {
     const aliveW = ids.filter((id) => st.roles[id] === "w" && !isDead(id)).length;
     const aliveV = ids.filter((id) => st.roles[id] !== "w" && !isDead(id)).length;
     let winner = null;
-    if (aliveW === 0) winner = "v"; else if (aliveV === 0) winner = "w"; else if (par) winner = "v";
+    if (aliveW === 0 && aliveV === 0) winner = "n"; /* égalité */ else if (aliveW === 0) winner = "v"; else if (aliveV === 0) winner = "w"; else if (par) winner = "v";
     if (!winner) return false;
     ctx.updateData("state", { phase: "end", phaseEnd: now(), winner, par: aliveW && winner === "v" ? par : null });
     try {
       ctx.publishScore?.(st.matchId, ids.map((id) => {
-        const won = (winner === "w") === (st.roles[id] === "w");
+        const won = winner !== "n" && (winner === "w") === (st.roles[id] === "w");
         return { name: st.roster[id].name, color: st.roster[id].color, pts: won ? 1 : 0, wins: won ? 1 : 0, games: 1 };
-      }), { title: winner === "w" ? "🐺 Victoire des loups" : "🏡 Victoire du village", scoreLabel: "Village, forêt et montagne", detail: `Jour ${st.day}`, sortValue: Date.now() });
+      }), { title: winner === "n" ? "☠️ Égalité" : winner === "w" ? "🐺 Victoire des loups" : "🏡 Victoire du village", scoreLabel: "Village, forêt et montagne", detail: `Jour ${st.day}`, sortValue: Date.now() });
     } catch {}
     return true;
   }
@@ -4051,9 +4067,10 @@ export function mount(container, ctx) {
     but: ["Par joueur (0 = jamais)", 350, 25, 1500], pend: ["Perdu par pendaison (%)", 10, 5, 100],
     fusil: ["Fusil", 300, 25, 1000], marmite: ["Marmite", 250, 25, 1000], boule: ["Boule de cristal", 200, 25, 1000], poupee: ["Poupée", 150, 25, 1000],
     balle: ["Une balle", 50, 10, 500], charge: ["Charger la boule", 100, 10, 500],
-    p_vitesse: ["Potion de vitesse", 50, 10, 500], p_soins: ["Potion de soins", 10, 10, 500], p_invis: ["Potion d'invisibilité", 50, 10, 500], p_tp: ["Potion de téléportation", 50, 10, 500], p_hallu: ["Potion d'hallucination", 50, 10, 500], p_ralenti: ["Potion de ralentissement", 50, 10, 500], p_mort: ["Potion de mort", 150, 10, 500]
+    // prix des potions : 2 ressources (20 pour la mort) tant que l'hôte n'y touche pas
+    p_vitesse: ["Potion de vitesse", 12, 2, 2000], p_soins: ["Potion de soins", 12, 2, 2000], p_invis: ["Potion d'invisibilité", 12, 2, 2000], p_tp: ["Potion de téléportation", 12, 2, 2000], p_hallu: ["Potion d'hallucination", 12, 2, 2000], p_ralenti: ["Potion de ralentissement", 12, 2, 2000], p_mort: ["Potion de mort", 120, 10, 2000]
   };
-  const avN = (k) => { const s = st && st.roles && inGame() ? st.av : (reglesD || {}).av; return (s && s[k]) ?? AVANCE[k][1]; };
+  const avN = (k) => { const enJeu = st && st.roles && inGame(), s = enJeu ? st.av : (reglesD || {}).av; return (s && s[k]) ?? (k.startsWith("p_") ? (enJeu ? xpRes() : xpSalon()) * (k === "p_mort" ? 20 : 2) : AVANCE[k][1]); };
   const xpMax = () => Math.max(...["fusil", "marmite", "boule", "poupee"].map(avN), ...["balle", "charge", ...POT_IDS.map((p) => "p_" + p)].map((k) => avN(k) - 50)) + 50; // toujours assez pour tout débloquer
   const QDEF = {
     fusil: { name: "Fusil", get need() { return avN("fusil"); } },
@@ -4068,10 +4085,10 @@ export function mount(container, ctx) {
     invis: { name: "Invisibilité", desc: "invisible 15 s (la voix s'entend toujours)" },
     tp: { name: "Téléportation", desc: "vers un point sûr au hasard" },
     hallu: { name: "Hallucination", desc: "tout le monde ressemble à un loup pendant 20 s" },
-    ralenti: { name: "Ralentissement", desc: "ralenti de 50 % pendant 8 s" },
-    mort: { name: "Mort", desc: "tue un loup" }
+    ralenti: { name: "Ralentissement", desc: "un cercle au sol qui ralentit de moitié" },
+    mort: { name: "Mort", desc: "tue tous ceux qu'elle touche" }
   };
-  const POT_IDS = Object.keys(POTS), GROUND_POTS = ["vitesse", "soins", "invis", "vitesse", "hallu", "tp"];
+  const POT_IDS = Object.keys(POTS), GROUND_POTS = ["vitesse", "soins", "invis", "vitesse", "hallu", "tp", "ralenti"];
   const POT_COST = (p) => avN("p_" + p); // en XP
   const POT_TIME = (p) => (p === "mort" ? 10 : 5); // secondes immobile
   const POT_MAX = (p) => (p === "mort" ? 1 : 3); // potions identiques portées au maximum
@@ -4347,35 +4364,42 @@ export function mount(container, ctx) {
   function potionOnMe(p, fail, how, par) {
     if (!inGame() || isDead(me)) return;
     const t = tnow();
-    if (p === "vitesse") { if (fail) { fxL.obese = true; toast("Tu deviens <b>énorme</b> jusqu'au matin : lent, plus résistant, plus d'échelle.", 5000); } else { fxL.speed = t + 20; toast("Tu te sens rapide (20 s).", 2500); } }
+    if (p === "vitesse") { if (fail) { fxL.obese = t + 20; toast("Tu deviens <b>énorme</b> (20 s) : lent, ni sprint ni échelle, mais les coups du loup te font peu mal et te projettent loin de lui.", 6000); } else { fxL.speed = t + 20; toast("Tu te sens rapide (20 s).", 2500); } }
     else if (p === "soins") { P.hp = Math.min(100, P.hp + 50); if (fail) { fxL.pet = t + 15; toast("+50 PV, mais ton ventre gargouille… Tu pètes pendant 15 s !", 3500); } else toast("+50 PV.", 2000); }
-    else if (p === "invis") { if (fail) { fxL.giant = t + 30; toast("Tu deviens <b>géant</b> pendant 30 s !", 3500); } else { fxL.invis = t + 15; toast("Tu es invisible (15 s). Ta voix s'entend toujours.", 3500); } }
+    else if (p === "invis") { if (fail) { fxL.giant = t + 15; P.pousse = null; toast("Tu deviens <b>géant</b> (15 s) : tu ne peux plus bouger, mais rien ne peut te blesser.", 4500); } else { fxL.invis = t + 15; toast("Tu es invisible (15 s). Ta voix s'entend toujours.", 3500); } }
     else if (p === "tp") {
       const [x, z] = safeSpot();
       if (fail && how === "drink") { let best = null, bd = 12; for (const [id, o] of others) if (o.cur && !isDead(id) && roster()[id]) { const d = Math.hypot(o.cur.x - P.x, o.cur.z - P.z); if (d < bd) { bd = d; best = id; } } if (best) fxSend({ t: "drag", to: best, x, z }); }
       teleport(x, z); toast("Téléporté !", 2000);
     }
     else if (p === "hallu") { fxL.hallu = t + 20; toast("Tout le monde a l'air d'un loup…", 3000); }
-    else if (p === "ralenti") { fxL.slow = t + 8; toast("Tu es ralenti (8 s).", 2500); }
+    else if (p === "ralenti") { const s = how === "throw" ? 3 : 8; fxL.slow = Math.max(fxL.slow, t + s); toast(how === "throw" ? "Tu es ralenti : sors du cercle !" : "Tu es ralenti (8 s).", 2500); }
     else if (p === "mort") {
-      if (!isWolfCamp()) { toast("Rien ne se passe.", 2000); return; }
-      if (fail) { P.frozenUntil = t + 10; toast("Étourdi pendant 10 s !", 3000); }
-      else { elimine(me, { by: "sorciere", k: par || null, x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2) }); toast("La potion de mort t'a tué.", 5000); }
+      if (t < fxL.giant) { toast("La potion de mort ne te fait rien : tu es géant.", 3000); return; }
+      elimine(me, { by: "sorciere", k: par || null, x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2) }); toast("La potion de mort t'a tué.", 5000);
     }
   }
+  // pas de potion de mort pendant le vote ni les changements de phase : tout le monde est figé en cercle
+  function mortInterdite() { const pt = inv.pots[inv.potI]; if (!pt || pt.p !== "mort" || !st || ["day", "night"].includes(st.phase)) return false; toast("Pas de potion de mort maintenant.", 1800); return true; }
   function takePotion() { const pt = inv.pots[inv.potI]; if (!pt) return null; inv.pots.splice(inv.potI, 1); inv.potI = Math.max(0, Math.min(inv.potI, inv.pots.length - 1)); return pt; }
   function drinkPotion() {
     if (inv.sel !== 3 || !inv.pots.length || amWolfForm() || amGhost()) return;
+    if (mortInterdite()) return;
     const pt = takePotion(), fail = Math.random() < 0.1;
     snd.boire();
+    if (pt.p === "mort") { // bue : elle éclate sur le buveur, avec le même rayon que lancée
+      if (!pt.nul) ctx.setData("known/mort", 1);
+      fxSend({ t: "spl", p: "mort", x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), r: 2.5, fail: 0, nul: pt.nul ? 1 : 0 }); return;
+    }
     if (pt.nul) return; // potion d'un loup qui tient la marmite : aucun effet (lui seul le sait)
     ctx.setData(`known/${pt.p}`, 1);
     potionOnMe(pt.p, fail, "drink");
   }
   const flying = [];
   function throwPotion() {
+    if (mortInterdite()) return;
     const pt = takePotion(); if (!pt) return;
-    const fail = Math.random() < 0.1, e = eyePos(), d = aimDir(), dist = Math.max(1.5, rayFree(e, d, 16) - 0.3);
+    const fail = pt.p !== "mort" && Math.random() < 0.1, e = eyePos(), d = aimDir(), dist = Math.max(1.5, rayFree(e, d, 16) - 0.3);
     let x = e.x + d.x * dist, z = e.z + d.z * dist; const y = groundAt(x, z, e.y + d.y * dist + 0.5);
     let tx = x, ty = y, tz = z;
     if (fail && pt.p === "ralenti") { tx = P.x; ty = P.y; tz = P.z; } // éclate aux pieds du lanceur
@@ -4387,12 +4411,46 @@ export function mount(container, ctx) {
     } });
     if (!pt.nul) ctx.setData(`known/${pt.p}`, 1);
   }
-  const splashes = [];
+  // ----- une potion se brise : onde au sol à la taille exacte de la zone, dôme, verre, gouttes ; fumée noire pour la mort. Le cercle de ralentissement reste au sol tant qu'il agit -----
+  const splashes = [], zones = [], ZONE_S = 8;
+  const eclG = { v: new THREE.TetrahedronGeometry(0.1), g: new THREE.IcosahedronGeometry(0.09, 0), f: new THREE.IcosahedronGeometry(0.3, 0), d: new THREE.IcosahedronGeometry(1, 2) };
+  function eclatPotion(f, r) {
+    const col = (loot && loot.colors[f.p]) || 0xffffff, g = new THREE.Group(), reste = f.p === "ralenti", al = (a, b) => a + Math.random() * (b - a);
+    const mb = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: o });
+    g.position.set(f.x, f.y, f.z);
+    const pose = (geo, h) => { geo.rotateX(-Math.PI / 2); const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const dy = groundAt(f.x + p.getX(i), f.z + p.getZ(i), f.y + 1.2) - f.y; p.setY(i, (Math.abs(dy) < 1.6 ? dy : 0) + h); } return geo; }; // épouse le relief
+    const anneau = new THREE.Mesh(pose(new THREE.RingGeometry(r * 0.94, r, 48), 0.09), mb(col, 1)), disque = new THREE.Mesh(pose(new THREE.RingGeometry(0.02, r, 28, 4), 0.06), mb(col, 0.42)), dome = new THREE.Mesh(eclG.d, mb(col, 0.4));
+    g.add(anneau, disque, dome);
+    const mv = new THREE.MeshLambertMaterial({ color: 0xdfeef2, transparent: true }), mg = mb(col, 0.95), mn = mb(0x15101c, 0.85), P2 = [];
+    const jet = (geo, mat, n, vmin, vmax, hmin, hmax) => { for (let i = 0; i < n; i++) { const m = new THREE.Mesh(geo, mat), a = al(0, 6.283), v = al(vmin, vmax); m.scale.setScalar(al(0.6, 1.5)); m.position.y = 0.2; g.add(m); P2.push({ m, v: [Math.cos(a) * v, al(hmin, hmax), Math.sin(a) * v], w: al(5, 14) }); } };
+    jet(eclG.v, mv, 14, 2, 5, 3, 6); jet(eclG.g, mg, 40, 1.2, r * 1.15, 2.5, 6.5);
+    const F = []; if (f.p === "mort") for (let i = 0; i < 24; i++) { const m = new THREE.Mesh(eclG.f, i % 3 ? mn : mg); m.visible = false; g.add(m); F.push({ m, a: al(0, 6.283), q: al(0.2, r * 0.85), s: al(0.9, 2), t0: al(0, 0.5), w: al(-2, 2), k: al(0.6, 1.4) }); }
+    scene.add(g); splashes.push({ g, r, anneau, disque, dome, mv, mg, mn, P2, F, t0: tnow(), av: tnow(), dur: reste ? ZONE_S : f.p === "mort" ? 2.5 : 1.6, reste });
+  }
+  function eclatTick() {
+    const T = tnow();
+    for (let i = splashes.length - 1; i >= 0; i--) {
+      const s = splashes[i], t = T - s.t0, dt = Math.min(0.05, T - s.av); s.av = T;
+      if (t > s.dur) { scene.remove(s.g); for (const m of [s.anneau, s.disque]) m.geometry.dispose(); for (const m of [s.anneau.material, s.disque.material, s.dome.material, s.mv, s.mg, s.mn]) m.dispose(); splashes.splice(i, 1); continue; }
+      const k = Math.max(0.01, 1 - Math.pow(1 - Math.min(1, t / 0.35), 3)), fin = s.reste ? 1 : s.dur * 0.4, f = Math.min(1, (s.dur - t) / fin), e = Math.max(0, 1 - Math.max(0, t - 0.8) / 0.6);
+      s.anneau.scale.set(k, 1, k); s.disque.scale.set(k, 1, k); s.anneau.material.opacity = f; s.disque.material.opacity = (s.reste ? 0.34 + 0.08 * Math.sin(t * 5) : 0.42) * f;
+      s.dome.visible = t < 0.7; s.dome.scale.setScalar(s.r * 0.96 * k); s.dome.material.opacity = 0.4 * Math.max(0, 1 - t / 0.7);
+      s.mv.opacity = 0.95 * e; if (!s.F.length) s.mg.opacity = 0.95 * e; else s.mg.opacity = 0.95 * f;
+      for (const p of s.P2) { const m = p.m; m.visible = e > 0; if (m.position.y > 0.05 || p.v[1] > 0) { p.v[1] -= 14 * dt; m.position.x += p.v[0] * dt; m.position.y = Math.max(0.04, m.position.y + p.v[1] * dt); m.position.z += p.v[2] * dt; m.rotation.x += p.w * dt; m.rotation.y += p.w * dt; } }
+      for (const p of s.F) { const u = t - p.t0; p.m.visible = u > 0 && u < 1.9; if (!p.m.visible) continue; const a = p.a + u * p.w; p.m.position.set(Math.cos(a) * p.q, 0.2 + u * p.s, Math.sin(a) * p.q); p.m.rotation.y = u * 2; p.m.scale.setScalar(p.k * Math.min(1, u * 5) * (1 - u / 1.9)); }
+    }
+    for (let i = zones.length - 1; i >= 0; i--) { // cercle de ralentissement : 3 s de malus, renouvelées tant qu'on est dedans
+      const z = zones[i]; if (T > z.fin) { zones.splice(i, 1); continue; }
+      if (inGame() && !isDead(me) && Math.hypot(P.x - z.x, P.z - z.z) <= z.r && Math.abs(P.y - z.y) < 2.5) fxL.slow = Math.max(fxL.slow, T + 3);
+    }
+    if (fxL.obese && T >= fxL.obese) { fxL.obese = false; toast("Tu retrouves ta taille normale.", 2000); }
+  }
   function splashFx(f) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8), new THREE.MeshBasicMaterial({ color: (loot && loot.colors[f.p]) || 0xffffff, transparent: true, opacity: 0.45, depthWrite: false }));
-    m.position.set(f.x, f.y + 0.3, f.z); scene.add(m); splashes.push({ m, t: 0, r: f.r });
-    snd.eclate([f.x, f.y, f.z]);
+    const r = f.p === "mort" ? 2.5 : 4; // une fausse potion (loup à la marmite) a la même apparence qu'une vraie
+    eclatPotion(f, r); snd.eclate([f.x, f.y, f.z]);
+    for (const [, o] of others) if (o.cur && Math.hypot(o.cur.x - f.x, o.cur.y - f.y, o.cur.z - f.z) <= r) { o.potT = performance.now(); o.potC = (loot && loot.colors[f.p]) || 0xffffff; }
     if (f.nul) return;
+    if (f.p === "ralenti") zones.push({ x: f.x, y: f.y, z: f.z, r, fin: tnow() + ZONE_S });
     if (inGame() && !isDead(me) && Math.hypot(P.x - f.x, P.y - f.y, P.z - f.z) <= f.r) potionOnMe(f.p, !!f.fail, "throw", f.by);
   }
   // sons courts (coup de feu, piège, éclaboussure), placés dans l'espace
@@ -4433,7 +4491,7 @@ export function mount(container, ctx) {
     };
     for (const [id, o] of others) {
       if (!o.cur || !roster()[id] || isDead(id) || (o.cur.f & 1)) continue;
-      const c = o.cur, wf = wolfForm(id), k = (c.f & 2) ? 2 : 1;
+      const c = o.cur, wf = wolfForm(id), k = (c.f & 2) ? GEANT : 1;
       const body = wf ? segHit(new THREE.Vector3(c.x, c.y + 0.3 * k, c.z), new THREE.Vector3(c.x, c.y + (c.c ? 0.9 : 1.5) * k, c.z), 0.55 * k) : segHit(new THREE.Vector3(c.x, c.y + 0.3 * k, c.z), new THREE.Vector3(c.x, c.y + (c.c ? 0.9 : 1.35) * k, c.z), ((c.f & 4) ? 0.5 : 0.35) * k);
       const hy = c.y + (wf ? (c.c ? 1.0 : 1.95) : c.c ? 1.15 : 1.62) * k;
       const head = segHit(new THREE.Vector3(c.x, hy, c.z), new THREE.Vector3(c.x, hy, c.z), 0.24 * k);
@@ -4443,6 +4501,7 @@ export function mount(container, ctx) {
     if (best && best.d > 0.3 && rayFree(e, d, best.d) < best.d - 0.001) best = null; // portée illimitée, mais un mur ou le relief arrête la balle
     if (!best) { toast("Pan ! Raté.", 1000); return; }
     const id = best.id, c = others.get(id).cur, wolf = st.roles[id] === "w";
+    if (c.f & 2) { toast("La balle ne lui fait rien : un géant est invulnérable.", 2500); return; }
     const tr = etatLoup(id);
     if (tr === 1 || (tr === 2 && now() - wfS[id].t < TRANS_MS + 1500)) { toast("La balle ne lui fait rien (il finit de se transformer).", 2000); return; }
     elimine(id, { by: "chasseur", k: me, x: +c.x.toFixed(2), y: +c.y.toFixed(2), z: +c.z.toFixed(2) });
@@ -4782,7 +4841,7 @@ export function mount(container, ctx) {
     const t = tnow();
     for (const o of itemObj.values()) if (o.mesh && o.mesh.visible && o.k !== "res") { o.mesh.rotation.y += dt * 0.6; for (const c of o.mesh.children) if (c.userData.spark) { const k = c.userData.spark * (0.75 + 0.25 * Math.sin(t * 3 + o.at[0])); c.scale.set(k, k, 1); } }
     for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; f.t += dt / 0.45; const k = Math.min(1, f.t); f.m.position.copy(f.a).lerp(f.b, k); f.m.position.y += Math.sin(k * Math.PI) * 1.2; if (k >= 1) { itemsRoot.remove(f.m); flying.splice(i, 1); f.done(); } }
-    for (let i = splashes.length - 1; i >= 0; i--) { const s = splashes[i]; s.t += dt; const k = Math.min(1, s.t / 0.6); s.m.scale.setScalar(0.3 + k * s.r); s.m.material.opacity = 0.45 * (1 - Math.max(0, (s.t - 0.6) / 0.6)); if (s.t > 1.2) { scene.remove(s.m); s.m.geometry.dispose(); splashes.splice(i, 1); } }
+    eclatTick();
     for (let i = depotFx.length - 1; i >= 0; i--) { const s = depotFx[i]; s.t += dt; s.v.forEach((v, j) => { v[1] -= 9 * dt; const m = s.ms[j]; m.position.x += v[0] * dt; m.position.y += v[1] * dt; m.position.z += v[2] * dt; }); if (s.t > 0.9) { s.ms.forEach((m) => scene.remove(m)); depotFx.splice(i, 1); } }
     // le loup lâche son objet de rôle en se transformant, et ne peut plus rien ramasser tant qu'il est en loup
     if (inv.obj && amWolfForm()) dropRoleObject();
@@ -5254,6 +5313,7 @@ export function mount(container, ctx) {
     if (st.phase !== "night") { toast("Tu ne peux te transformer que la nuit.", 1800); return; }
     const e = etatLoup(me);
     if (e === 1 || e === 3) return;
+    if (tnow() < fxL.giant) { toast("Impossible tant que tu es géant.", 1800); return; }
     if (e === 2) { wfS[me] = { ...wfS[me], b: now() }; ctx.updateData(`wf/${me}`, { b: wfS[me].b }); charging = 0; toast("Tu redeviens humain.", 2500); }
     else {
       if (!transfoPossible()) { toast("Tu t'es déjà transformé cette nuit.", 2000); return; }
@@ -5402,7 +5462,7 @@ export function mount(container, ctx) {
     add(fxL.speed, "vitesse"); add(fxL.invis, "oeil"); add(fxL.seer, "boule"); add(scentUntil, "odeurs");
     if (!(st && ["dawn", "dusk", "vote"].includes(st.phase)) && etatLoup(me) % 2 === 0 && !craft) add(P.frozenUntil, "piege", 1);
     add(Math.max(fxL.trapSlow, fxL.slow, fxL.fallSlow || 0), "souffle", 1); add(fxL.giant, "geant", 1); add(fxL.hallu, "loup", 1); add(fxL.pet, "pet", 1);
-    if (fxL.obese) L.push(["geant", "matin", 1]);
+    add(fxL.obese || 0, "geant", 1);
     H("lg-fx", L.map(([i, d, b]) => `<div class="${b ? "bad" : ""}">${icoS(i, 28, b ? "#FF8A78" : "#7ED68A")}${d}</div>`).join(""));
   }
   function fx2Tick(dt) {
@@ -5484,7 +5544,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
       const e = eyePos(), d = aimDir(), maxD = 25;
       for (const [id, o] of others) {
         if (!o.cur || !o.group.visible || (inGame() && isDead(id))) continue;
-        const k = o.cur.f & 2 ? 2.1 : 1, wf = wolfForm(id);
+        const k = o.cur.f & 2 ? GEANT : 1, wf = wolfForm(id);
         for (const h of o.cur.c ? [0.5, 1] : [0.6, 1.1, 1.6]) {
           const vx = o.cur.x - e.x, vy = o.cur.y + h * k - e.y, vz = o.cur.z - e.z, a = vx * d.x + vy * d.y + vz * d.z;
           if (a < 0.3 || a > maxD || Math.hypot(vx - d.x * a, vy - d.y * a, vz - d.z * a) > (wf ? 0.55 : 0.4) * k) continue;
@@ -5526,7 +5586,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
   }
 
   // ----- Tab : rôle, objectif et ressources -----
-  const POT_COURT = { vitesse: "+50 % pendant 20 s", soins: "+50 PV", invis: "invisible 15 s", tp: "vers un point sûr", hallu: "tous en loup, 20 s", ralenti: "ralentit de moitié, 8 s", mort: "tue un loup" };
+  const POT_COURT = { vitesse: "+50 % pendant 20 s", soins: "+50 PV", invis: "invisible 15 s", tp: "vers un point sûr", hallu: "tous en loup, 20 s", ralenti: "cercle qui ralentit de moitié", mort: "tue tout le monde, zone de 2,5 m" };
   function catHud() {
     if (catOpen && (!inGame() || !loot || amGhost())) catOpen = false;
     show("lg-cat", catOpen); if (!catOpen) return;
@@ -5580,7 +5640,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
   function cycleVue() { vue = (vue + 1) % (spec ? 2 : 3); camD = 0.4; if (!spec) toast(["Première personne", "Troisième personne", "Troisième personne, de face"][vue], 1200); }
   // les yeux montent avec la potion de géant, sans jamais traverser un plafond
   function geantTick(dt) {
-    const veut = inGame() && !amGhost() && tnow() < fxL.giant ? 2.1 : 1;
+    const veut = inGame() && !amGhost() && tnow() < fxL.giant ? GEANT : 1;
     geantK += (veut - geantK) * Math.min(1, dt * 4); if (Math.abs(veut - geantK) < 0.004) geantK = veut;
     if (geantK > 1.01) { const base = 1.2, haut = (amWolfForm() ? EYE_W : EYE) * geantK; const libre = rayFree(new THREE.Vector3(P.x, P.y + base, P.z), new THREE.Vector3(0, 1, 0), haut - base + 0.3); geantK = Math.max(1, Math.min(geantK, (base + libre - 0.3) / (amWolfForm() ? EYE_W : EYE))); }
   }
@@ -5606,14 +5666,14 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
     if (spec) {
       const o = others.get(spec), c = o && o.cur; if (!c) return;
       if (c.h && !vue) { o.group.visible = false; cam.position.copy(oeilCache(CACHES[c.h - 1])); cam.rotation.set(P.pitch, P.yaw, 0, "YXZ"); return; }
-      const wf = wolfForm(spec), e = new THREE.Vector3(c.x, c.y + (wf ? (c.c ? 1.05 : EYE_W) : c.c ? EYE_C : EYE) * (c.f & 2 ? 2.1 : 1), c.z);
+      const wf = wolfForm(spec), e = new THREE.Vector3(c.x, c.y + (wf ? (c.c ? 1.05 : EYE_W) : c.c ? EYE_C : EYE) * (c.f & 2 ? GEANT : 1), c.z);
       o.group.visible = vue !== 0 && !(c.f & 1);
       if (!vue) { cam.position.copy(e); cam.rotation.set(P.pitch, P.yaw, 0, "YXZ"); } else poseCam(e, aimDir(), -1, wf ? 3.6 : 3, dt);
       return;
     }
     const e = eyePos();
     if (!vue || cache || amGhost()) { cam.position.copy(e); cam.rotation.set(P.pitch, P.yaw, 0, "YXZ"); }
-    else poseCam(e, aimDir(), vue === 1 ? -1 : 1, (amWolfForm() ? 3.6 : 3) * (geantK > 1.3 ? 1.7 : 1), dt);
+    else poseCam(e, aimDir(), vue === 1 ? -1 : 1, (amWolfForm() ? 3.6 : 3) * (geantK > 1.3 ? 3 : 1), dt);
   }
   // mon propre personnage, affiché seulement en 3e personne
   const moiCorps = {};
@@ -5822,10 +5882,10 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
   function finHud() {
     const v = !!(st && st.phase === "end" && inGame()); show("lg-fin", v); if (!v) { finT = 0; return; }
     if (!finT) { finT = tnow(); voteOpen = false; libereSouris(); }
-    const w = st.winner === "w", ids = Object.keys(roster()), loups = ids.filter((id) => st.roles[id] === "w"), titre = w ? "Les loups ont gagné" : "Le village a gagné", col = w ? "#FF8A78" : "#F0C567";
+    const w = st.winner === "w", nul = st.winner === "n", ids = Object.keys(roster()), loups = ids.filter((id) => st.roles[id] === "w"), titre = nul ? "Égalité" : w ? "Les loups ont gagné" : "Le village a gagné", col = nul ? "#B4C6F0" : w ? "#FF8A78" : "#F0C567";
     if (tnow() - finT < 6.5) {
       const g = w ? `<span class="loup">${persoSvg("#000", "", true)}</span>` : ids.filter((id) => st.roles[id] !== "w" && !isDead(id)).slice(0, 5).map((id) => `<span>${persoSvg(colorOf(id), coiffeOf(id))}</span>`).join("");
-      return H("lg-fin", `<div class="f-noir"></div><div class="f-titre"><div class="h-tit" style="color:${col}">${titre}</div>${w ? "Il ne reste plus un seul villageois sur le plateau." : st.par === "fontaine" ? `La fontaine a réuni ${st.jauge} XP : le village est sauvé.` : "Le dernier loup-garou est tombé."}<div class="qui">${g}</div></div>`);
+      return H("lg-fin", `<div class="f-noir"></div><div class="f-titre"><div class="h-tit" style="color:${col}">${titre}</div>${nul ? "La potion de mort a emporté les derniers survivants." : w ? "Il ne reste plus un seul villageois sur le plateau." : st.par === "fontaine" ? `La fontaine a réuni ${st.jauge} XP : le village est sauvé.` : "Le dernier loup-garou est tombé."}<div class="qui">${g}</div></div>`);
     }
     const J = Object.values(logD || {}).filter((l) => l && roster()[l.id]).sort((a, b) => a.at - b.at), nuit = (l) => ["night", "transform"].includes(l.ph);
     H("lg-fin", `<div class="f-noir" style="animation:none"></div><div class="f-recap"><h1 style="color:${col}">${titre}</h1><div class="f-log"><h2 style="margin-bottom:8px">Les éliminations</h2>${J.map((l) => `<div>${icoS(nuit(l) ? "lune" : "soleil", 24, nuit(l) ? "#9DB4E8" : "#F0B545")}<span style="color:#c3cbd8">${nuit(l) ? "Nuit" : "Jour"} ${l.day}</span><span>${carre(l.id)}${esc(nameOf(l.id))}</span><span style="color:${st.roles[l.id] === "w" ? "#ff9c8c" : "#f2f4f8"}">${finTexte(l)}</span></div>`).join("") || "<p>Aucune élimination.</p>"}</div>
@@ -5973,7 +6033,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
     for (const id of Object.keys(deadData)) { const dd = deadData[id]; if (!premier && !before[id] && dd && dd.by !== "vote" && dd.x != null && inGame()) snd.cri([dd.x, dd.y + 1.4, dd.z], wallBetween(P.x, P.z, dd.x, dd.z)); }
     if (deadData[me] && !before[me]) { onMyDeath(); if (deadData[me].by === "chasseur") toast("Tu as été abattu.", 5000); }
     for (const id of Object.keys(deadData)) if (!before[id] && st && st.phase !== "hang" && deadData[id].by !== "vote" && id !== me) { /* mort silencieuse la nuit */ }
-    if (ctx.isHost() && st && !["vote", "hang"].includes(st.phase)) checkWin();
+    if (ctx.isHost()) setTimeout(() => { if (alive && ctx.isHost() && st && !["vote", "hang"].includes(st.phase)) checkWin(); }, 1500); // une potion de mort peut tuer plusieurs joueurs d'un coup : on attend toutes les morts avant de désigner le vainqueur
   });
   let doorsReady = false;
   ctx.listenData("doors", (v) => {
@@ -5989,9 +6049,10 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
       ctx.removeData(`hits/${me}/${k}`);
       if (!inGame() || isDead(me) || !st || !["night", "transform"].includes(st.phase)) continue;
       if (cache) sortCache("Le loup a frappé ta cachette !");
-      if (h.kx || h.kz) { P.kb = 0.25; P.kbv.set(h.kx, h.kz); }
-      if (fxL.obese) { P.kb = 0.3; P.kbv.set(-Math.sin(P.yaw) * -8, -Math.cos(P.yaw) * -8); }
-      hurt(fxL.obese ? Math.round(h.dmg * 0.8) : h.dmg, "loup", h.by);
+      if (tnow() < fxL.giant) continue; // géant : invulnérable
+      const fort = h.dmg >= ATTACK.chargedDmg;
+      if (fxL.obese) pousseLoin(h.by, fort); else if (h.kx || h.kz) { P.kb = 0.25; P.kbv.set(h.kx, h.kz); }
+      hurt(fxL.obese ? (fort ? 25 : 5) : h.dmg, "loup", h.by);
     }
   });
   ctx.listenData(`rtc/${me}`, (v) => {
