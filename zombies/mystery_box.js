@@ -13,13 +13,12 @@ const BOX_ROLL_MS = 3600;
 const BOX_CLAIM_MS = 10500;
 const BOX_TROLL_MS = 4600;
 
-// Probabilité d'apparition du Maxi Pénis selon le nombre de tirages sur le même spot
+// Probabilité d'apparition du Maxi Pénis (aussi rare voire plus rare qu'une arme parmi 44)
 function getTrollChance(rollsAtSpot) {
-  if (rollsAtSpot < 3) return 0; // 3 premiers tirages garantis sans déménagement
-  if (rollsAtSpot === 3) return 0.18;
-  if (rollsAtSpot === 4) return 0.35;
-  if (rollsAtSpot === 5) return 0.55;
-  return 0.85;
+  if (rollsAtSpot < 3) return 0;      // 3 premiers tirages garantis sans déménagement
+  if (rollsAtSpot < 8) return 0.02;   // 2 % (tirages 4 à 8)
+  if (rollsAtSpot < 14) return 0.04;  // 4 % (tirages 9 à 14)
+  return 0.07;                        // 7 % max au-delà de 14 tirages au même spot
 }
 
 // Sélection du spot initial : zone "start" (index 0) forcée en Difficile / Impossible
