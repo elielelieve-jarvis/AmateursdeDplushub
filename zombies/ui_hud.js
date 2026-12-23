@@ -4,7 +4,7 @@ import {
   PAP_TIERS,
   getWeaponStats,
   renderArsenalPanel
-} from "../../estetik/zombies_models.js";
+} from "../estetik/zombies_models.js";
 import { BLEEDOUT_MS } from "./config.js";
 
 export function createZombieHud(root, G) {
