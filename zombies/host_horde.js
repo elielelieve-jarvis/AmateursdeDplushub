@@ -1,1 +1,567 @@
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
+import { computeWaveTotal, computeZombieBaseHp } from "./config.js";
+import { createStyledZombieMesh } from "./fx_chaos.js";
 
+export function createHostHorde(G) {
+  function saveCurrentRecord(finalizeLeaderboard = false) {
+    const latestState = G.getLatestState();
+    if (!G.ctx.isHost() || !latestState) return;
+    const stats = latestState.stats || {};
+    const roster = latestState.roster || {};
+    const names = Object.values(roster).map((p) => p.name);
+    if (names.length === 0) return;
+
+    const getKills = (pid) => (pid === G.ctx.myId ? Math.max(G.myKills, stats[pid]?.kills || 0) : (stats[pid]?.kills || 0));
+    const totalKills = Object.keys(roster).reduce((s, pid) => s + getKills(pid), 0);
+    const wave = Math.max(G.hostWave || 1, latestState.wave || 1);
+
+    if (wave <= 1 && totalKills < 3 && !finalizeLeaderboard) return;
+    if (wave <= 1 && totalKills === 0) return;
+
+    const recId = `zm_${G.diffCfg.id}_${G.matchIdVal}`;
+    const recPayload = {
+      difficulty: G.diffCfg.id,
+      difficultyLabel: G.diffCfg.label,
+      difficultyIcon: G.diffCfg.icon,
+      mapId: G.mapCfg.id,
+      mapName: G.mapCfg.name,
+      wave,
+      totalKills,
+      title: `${G.mapCfg.icon} ${G.mapCfg.name} — ${names.join(", ")}`,
+      scoreLabel: `Manche ${wave} (${totalKills} kills)`,
+      detail: `${G.diffCfg.icon} ${G.diffCfg.label} • ` + Object.entries(roster).map(([pid, p]) => `${p.name}: ${getKills(pid)} kills`).join(" • "),
+      sortValue: wave * 100000 + totalKills,
+      ts: Date.now()
+    };
+
+    if (G.ctx.saveRecord) {
+      G.ctx.saveRecord("zombies", recId, recPayload);
+    }
+
+    if (finalizeLeaderboard && !G.matchStatsRecorded && G.ctx.recordMatch) {
+      G.matchStatsRecorded = true;
+      G.ctx.recordMatch("zombies", {
+        matchKey: `zm_${G.matchIdVal}`,
+        record: {
+          ...recPayload,
+          title: `${G.diffCfg.icon} [${G.diffCfg.label}] ${G.mapCfg.icon} ${G.mapCfg.name} — ${names.join(", ")}`
+        },
+        players: Object.values(roster).map((p) => ({
+          name: p.name,
+          color: p.color,
+          pts: wave,
+          kills: getKills(p.id),
+          best: wave,
+          wins: wave >= 5 ? 1 : 0,
+          games: 1
+        }))
+      });
+    }
+  }
+
+  function maybeSpawnDrop(x, y, z, isBoss = false) {
+    if (G.hostDropsThisWave >= G.diffCfg.maxDropsPerWave) return;
+    const chance = isBoss ? G.diffCfg.bossDropChance : G.diffCfg.dropChance;
+    if (Math.random() > chance) return;
+    G.hostDropsThisWave++;
+    const types = ["maxammo", "insta", "double", "nuke"];
+    const type = types[Math.floor(Math.random() * types.length)];
+    const did = `dr_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+    G.ctx.setData(`drops/${did}`, {
+      id: did, type,
+      x: Math.round(x * 10) / 10,
+      y: Math.round(y * 10) / 10,
+      z: Math.round(z * 10) / 10,
+      exp: Date.now() + G.diffCfg.dropLifetimeMs
+    });
+  }
+
+  function applyZombieDamageOnHost(zId, fromId, dmg, headshot, special, px = null, pz = null, isInsta = false) {
+    const z = G.hostZombies.get(zId);
+    if (!z) return;
+
+    if (z.isBoss && special === "nuke") return;
+
+    if (special === "freeze" || special === "toxic") {
+      z.slowUntil = Date.now() + (z.isBoss ? 1800 : 4200);
+    }
+    if (special === "vortex" && !z.isBoss && typeof px === "number" && z.phase === "walk") {
+      const tx = Math.max(G.mapBounds.minX + 0.8, Math.min(G.mapBounds.maxX - 0.8, z.x + (px - z.x) * 0.55));
+      const tz = Math.max(G.mapBounds.minZ + 0.8, Math.min(G.mapBounds.maxZ - 0.8, z.z + (pz - z.z) * 0.55));
+      if (!G.physics.pointHitsWallXZ(tx, tz, z.y, 0.42)) {
+        z.x = tx; z.z = tz;
+        z.y = Math.max(z.y, G.getTerrainY(tx, tz));
+        z.toNodeId = null;
+      }
+    }
+    if (special === "knockback" && typeof px === "number" && z.phase === "walk") {
+      const dx = z.x - px, dz = z.z - pz;
+      const d = Math.hypot(dx, dz) || 1;
+      const pushDist = z.isBoss ? 1.8 : 4.6;
+      const steps = 6;
+      for (let s = 1; s <= steps; s++) {
+        const nx = z.x + (dx / d) * (pushDist / steps);
+        const nz = z.z + (dz / d) * (pushDist / steps);
+        if (nx < G.mapBounds.minX + 0.8 || nx > G.mapBounds.maxX - 0.8 || nz < G.mapBounds.minZ + 0.8 || nz > G.mapBounds.maxZ - 0.8) break;
+        if (G.physics.pointHitsWallXZ(nx, nz, z.y, 0.45)) break;
+        z.x = nx; z.z = nz;
+      }
+      z.y = Math.max(z.y, G.getTerrainY(z.x, z.z));
+      z.toNodeId = null;
+      z.slowUntil = Math.max(z.slowUntil || 0, Date.now() + 900);
+    }
+
+    let appliedDmg = dmg || 30;
+    if (z.isBoss && (isInsta || appliedDmg >= 5000)) {
+      appliedDmg = Math.min(appliedDmg, 240);
+    }
+
+    z.hp -= appliedDmg;
+    const zmRef = G.zombieMeshes.get(zId);
+    if (zmRef && z.isBoss) {
+      zmRef.userData.hp = Math.max(0, z.hp);
+      zmRef.userData.maxHp = z.maxHp;
+    }
+
+    if (z.hp <= 0) {
+      const deathPos = new THREE.Vector3(z.x, z.y, z.z);
+      const wasBoss = z.isBoss;
+      G.hostZombies.delete(zId);
+      if (zmRef) { G.scene.remove(zmRef); G.zombieMeshes.delete(zId); }
+      G.triggerDoomZombieDeathAt(deathPos, wasBoss, headshot);
+
+      G.hostWaveKilled++;
+      if (z.phase === "walk" && special !== "nuke") maybeSpawnDrop(z.x, z.y, z.z, wasBoss);
+      const latestState = G.getLatestState();
+      const mult = (latestState?.doubleUntil || 0) > Date.now() ? 2 : 1;
+      const baseKillPts = special === "knife" ? 130 : (headshot ? 100 : 60);
+      const bonus = baseKillPts * (wasBoss ? 8 : (z.kind === "sprinter" ? 1.5 : 1)) * mult;
+      if (fromId === G.ctx.myId) {
+        G.myKills++; G.myPoints += Math.round(bonus); G.syncMyStats();
+      } else {
+        const curSt = latestState?.stats?.[fromId] || { points: G.diffCfg.startPoints, kills: 0, downs: 0, revives: 0 };
+        G.ctx.updateData(`stats/${fromId}`, {
+          points: Math.round((curSt.points || 0) + bonus),
+          kills: (curSt.kills || 0) + 1
+        });
+      }
+    }
+  }
+
+  function sendZombieDamage(zId, dmg, headshot, special, pullPos = null, isInsta = false) {
+    if (G.ctx.isHost()) {
+      applyZombieDamageOnHost(zId, G.ctx.myId, Math.round(dmg), headshot, special, pullPos?.x ?? null, pullPos?.z ?? null, isInsta);
+      return;
+    }
+    const hid = `zh_${G.ctx.myId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    G.ctx.setData(`zHits/${hid}`, {
+      id: hid, zId, fromId: G.ctx.myId, dmg: Math.round(dmg),
+      headshot: Boolean(headshot), special: special || null,
+      insta: Boolean(isInsta),
+      px: pullPos ? Math.round(pullPos.x * 10) / 10 : null,
+      pz: pullPos ? Math.round(pullPos.z * 10) / 10 : null,
+      ts: Date.now()
+    });
+  }
+
+  function pickActiveBarricadeDef(unlockedDoors) {
+    const openZones = G.physics.getOpenZones(unlockedDoors);
+    const list = [];
+    for (const obj of G.barricadeObjects.values()) {
+      if (openZones.has(obj.def.zone)) list.push(obj.def);
+    }
+    return list[Math.floor(Math.random() * list.length)] || [...G.barricadeObjects.values()][0].def;
+  }
+
+  async function triggerGameOver() {
+    if (G.matchEnded) return;
+    await G.ctx.updateData("", { phase: "ended" });
+    saveCurrentRecord(true);
+  }
+
+  function hostTickZombies(nowPerf, dt) {
+    const latestState = G.getLatestState();
+    if (!G.ctx.isHost() || G.matchEnded || !latestState) return;
+
+    const nowDate = Date.now();
+    const unlockedDoors = latestState.unlockedDoors || {};
+    const openZones = G.physics.getOpenZones(unlockedDoors);
+    const pStates = latestState.playersState || {};
+    const connected = G.ctx.getPlayers();
+
+    const aliveTargets = Object.entries(latestState.roster || {})
+      .filter(([pid]) => connected[pid] && (pid === G.ctx.myId ? G.myStatus === "alive" : pStates[pid]?.status === "alive"))
+      .map(([pid]) => (pid === G.ctx.myId
+        ? { id: pid, x: G.pos.x, y: G.pos.y, z: G.pos.z }
+        : { id: pid, x: pStates[pid].x, y: pStates[pid].y ?? G.getTerrainY(pStates[pid].x, pStates[pid].z), z: pStates[pid].z }));
+
+    const activePlayers = Object.entries(latestState.roster || {}).filter(([pid]) => connected[pid]);
+    const anyAliveOrSoloReviving = activePlayers.some(([pid]) => {
+      const stP = pid === G.ctx.myId ? G.myStatus : pStates[pid]?.status;
+      if (stP === "alive") return true;
+      if (activePlayers.length === 1 && stP === "down" && G.perks.revive) return true;
+      return false;
+    });
+    if (activePlayers.length > 0 && !anyAliveOrSoloReviving) {
+      triggerGameOver();
+      return;
+    }
+
+    if (G.hostWaveKilled >= G.hostWaveTotal) {
+      if (!G.hostNextWaveAt) {
+        G.hostNextWaveAt = nowPerf + 4000;
+        G.ctx.updateData("", { nextWaveAt: nowDate + 4000 });
+        saveCurrentRecord(false);
+      } else if (nowPerf >= G.hostNextWaveAt) {
+        G.hostWave++;
+        G.hostWaveSpawned = 0;
+        G.hostWaveKilled = 0;
+        G.hostSprintersThisWave = 0;
+        G.hostSlowsThisWave = 0;
+        G.hostBossesThisWave = 0;
+        G.hostDropsThisWave = 0;
+        G.hostWaveTotal = computeWaveTotal(G.hostWave, activePlayers.length, G.diffCfg);
+        G.hostNextWaveAt = 0;
+        G.hostZombies.clear();
+        for (const zm of G.zombieMeshes.values()) G.scene.remove(zm);
+        G.zombieMeshes.clear();
+        G.ctx.updateData("", {
+          wave: G.hostWave, waveTotal: G.hostWaveTotal, waveSpawned: 0, waveKilled: 0,
+          nextWaveAt: 0, zombies: null, zHits: null, tracers: null
+        });
+        saveCurrentRecord(false);
+      }
+      return;
+    }
+
+    if (G.hostZombies.size < G.diffCfg.maxActive && G.hostWaveSpawned < G.hostWaveTotal && nowPerf >= G.hostNextSpawnAt) {
+      const bossesNeeded = (G.hostWave % 5 === 0) ? G.diffCfg.bossCount(G.hostWave) : 0;
+      const bossesLeft = bossesNeeded - G.hostBossesThisWave;
+      const remainingSpawns = G.hostWaveTotal - G.hostWaveSpawned;
+      const bossStride = bossesNeeded > 0 ? Math.max(2, Math.floor(G.hostWaveTotal / (bossesNeeded + 1))) : 999;
+
+      const isBoss = bossesLeft > 0 && (
+        remainingSpawns <= bossesLeft ||
+        (G.hostWaveSpawned > 0 && G.hostWaveSpawned % bossStride === 0)
+      );
+
+      let kind = "normal";
+      if (isBoss) {
+        G.hostBossesThisWave++;
+        G.fx.sprintScream();
+        G.hud.showToast(`👹 BOSS BLINDÉ EN APPROCHE (${G.hostBossesThisWave}/${bossesNeeded}) !`, "#ef4444");
+      } else {
+        const maxSprinters = G.diffCfg.maxSprinters(G.hostWave);
+        const maxSlows = G.diffCfg.maxSlows(G.hostWave);
+        const sprintersLeft = maxSprinters - G.hostSprintersThisWave;
+        if (sprintersLeft > 0 && (Math.random() < 0.28 || remainingSpawns - bossesLeft <= sprintersLeft)) {
+          kind = "sprinter";
+          G.hostSprintersThisWave++;
+          G.fx.sprintScream();
+          G.hud.showToast("⚡ UN ZOMBIE SPRINTEUR ARRIVE !", "#ff006e");
+        } else if (G.hostSlowsThisWave < maxSlows && Math.random() < 0.18) {
+          kind = "slow";
+          G.hostSlowsThisWave++;
+        }
+      }
+
+      const barDef = pickActiveBarricadeDef(unlockedDoors);
+      const baseHp = computeZombieBaseHp(G.hostWave, G.diffCfg);
+      const baseSpd = (3.35 + Math.min(3.6, (G.hostWave - 1) * 0.22)) * G.diffCfg.spdMult;
+
+      let hp = baseHp;
+      let speed = baseSpd * (0.92 + Math.random() * 0.16);
+      if (isBoss) {
+        const coopBossScale = 1 + Math.max(0, activePlayers.length - 1) * 0.40;
+        hp = Math.round(baseHp * G.diffCfg.bossHpMult * coopBossScale);
+        speed = Math.min(7.5, baseSpd * 1.10);
+      } else if (kind === "sprinter") {
+        hp = Math.round(baseHp * 0.78);
+        speed = Math.min(9.2, baseSpd * 1.62);
+      } else if (kind === "slow") {
+        hp = Math.round(baseHp * 1.40);
+        speed = Math.max(1.1, baseSpd * 0.38);
+      }
+
+      const spX = barDef.spawnPos.x + (Math.random() - 0.5) * 1.4;
+      const spZ = barDef.spawnPos.z + (Math.random() - 0.5) * 1.4;
+      const spY = G.getTerrainY(spX, spZ);
+      const zid = `z_${G.hostWave}_${G.hostWaveSpawned}`;
+      G.hostZombies.set(zid, {
+        id: zid, variant: G.hostWaveSpawned % 2, kind, barId: barDef.id,
+        phase: "approach", climbT: 0, ripAccum: 0,
+        fromNodeId: barDef.entryNodeId, toNodeId: null,
+        segStartX: barDef.innerPos.x, segStartY: barDef.innerPos.y ?? spY, segStartZ: barDef.innerPos.z, segLen: 1,
+        x: spX, y: spY, z: spZ,
+        yaw: 0, hp, maxHp: hp, speed, isBoss, slowUntil: 0, animState: "walk",
+        lastCheckAt: nowPerf, lastCheckX: spX, lastCheckZ: spZ
+      });
+      G.hostWaveSpawned++;
+      const rawDelay = Math.max(380, 1380 - G.hostWave * 55) * G.diffCfg.spawnDelayMult;
+      G.hostNextSpawnAt = nowPerf + Math.max(250, rawDelay);
+    }
+
+    const activeMonkeys = [];
+    for (const gd of G.activeGadgets.values()) {
+      if (gd.kind === "monkey" && nowDate < gd.expAt) activeMonkeys.push(gd);
+    }
+
+    for (const z of G.hostZombies.values()) {
+      const spd = z.speed * (nowDate < (z.slowUntil || 0) ? (z.isBoss ? 0.65 : 0.32) : 1.0);
+      const barObj = G.barricadeObjects.get(z.barId);
+      const barDef = barObj?.def;
+
+      if (z.phase === "approach" && barDef) {
+        const dx = barDef.outerPos.x - z.x;
+        const dz = barDef.outerPos.z - z.z;
+        const dist = Math.hypot(dx, dz);
+        z.yaw = Math.atan2(-dx, -dz);
+        z.animState = "walk";
+        if (dist <= 0.3) {
+          z.x = barDef.outerPos.x; z.z = barDef.outerPos.z;
+          z.phase = "rip"; z.ripAccum = 0;
+        } else {
+          z.x += (dx / dist) * Math.min(dist, spd * dt);
+          z.z += (dz / dist) * Math.min(dist, spd * dt);
+        }
+        z.y = G.getTerrainY(z.x, z.z);
+        continue;
+      }
+
+      if (z.phase === "rip" && barDef) {
+        const planks = G.barricadeCounts[z.barId] ?? 5;
+        z.yaw = Math.atan2(-(barDef.x - z.x), -(barDef.z - z.z));
+        z.y = G.getTerrainY(z.x, z.z);
+        if (planks <= 0) { z.phase = "climb"; z.climbT = 0; z.animState = "climb"; }
+        else {
+          z.animState = "rip";
+          z.ripAccum += dt * G.diffCfg.ripMult * (nowDate < (z.slowUntil || 0) ? 0.35 : 1.0);
+          const ripTime = z.isBoss ? 0.55 : (z.kind === "sprinter" ? 0.80 : (z.kind === "slow" ? 2.1 : 1.30));
+          if (z.ripAccum >= ripTime) {
+            z.ripAccum = 0;
+            const nextP = Math.max(0, planks - 1);
+            G.barricadeCounts[z.barId] = nextP;
+            barObj.setPlanks(nextP);
+            G.ctx.setData(`barricades/${z.barId}`, nextP);
+            G.fx.woodBreak();
+          }
+        }
+        continue;
+      }
+
+      if (z.phase === "climb" && barDef) {
+        z.climbT = Math.min(1, z.climbT + dt * (z.kind === "sprinter" ? 1.55 : (z.kind === "slow" ? 0.65 : 1.15)));
+        z.animState = "climb";
+        z.x = barDef.outerPos.x + (barDef.innerPos.x - barDef.outerPos.x) * z.climbT;
+        z.z = barDef.outerPos.z + (barDef.innerPos.z - barDef.outerPos.z) * z.climbT;
+        const yOut = barDef.outerPos.y ?? G.getTerrainY(barDef.outerPos.x, barDef.outerPos.z);
+        const yIn = barDef.innerPos.y ?? G.getTerrainY(barDef.innerPos.x, barDef.innerPos.z);
+        z.y = yOut + (yIn - yOut) * z.climbT + Math.sin(z.climbT * Math.PI) * 0.95;
+        z.yaw = Math.atan2(-(barDef.innerPos.x - barDef.outerPos.x), -(barDef.innerPos.z - barDef.outerPos.z));
+        if (z.climbT >= 1) {
+          z.y = G.getTerrainY(z.x, z.z);
+          z.phase = "walk"; z.animState = "walk";
+          z.fromNodeId = barDef.entryNodeId; z.toNodeId = null;
+          z.lastCheckAt = nowPerf; z.lastCheckX = z.x; z.lastCheckZ = z.z;
+        }
+        continue;
+      }
+
+      let bestT = null, bestD = Infinity;
+      if (!z.isBoss && activeMonkeys.length > 0) {
+        for (const mk of activeMonkeys) {
+          const pullRange = (mk.pap || 0) >= 3 ? 28 : 20;
+          const d = Math.hypot(mk.x - z.x, mk.z - z.z);
+          if (d <= pullRange && d < bestD) { bestD = d; bestT = { x: mk.x, y: mk.y ?? G.getTerrainY(mk.x, mk.z), z: mk.z }; }
+        }
+      }
+      if (!bestT) {
+        if (aliveTargets.length === 0) continue;
+        bestT = aliveTargets[0]; bestD = Infinity;
+        for (const t of aliveTargets) {
+          const d = Math.hypot(t.x - z.x, t.z - z.z) + Math.abs(t.y - z.y) * 1.8;
+          if (d < bestD) { bestD = d; bestT = t; }
+        }
+      }
+
+      const curNode = (z.fromNodeId && G.navNodeById.has(z.fromNodeId))
+        ? G.navNodeById.get(z.fromNodeId)
+        : G.physics.findNearestNavNode(z.x, z.y, z.z, openZones);
+      const tgtNode = G.physics.findNearestNavNode(bestT.x, bestT.y, bestT.z, openZones);
+
+      if (z.toNodeId) {
+        const toN = G.navNodeById.get(z.toNodeId);
+        if (!toN) { z.toNodeId = null; continue; }
+        const isLadderEdge = Boolean(curNode?.edgeClimb?.[toN.id]);
+
+        if (isLadderEdge) {
+          const hDist = Math.hypot(toN.x - z.x, toN.z - z.z);
+          if (hDist > 0.15) {
+            const s = Math.min(hDist, spd * dt);
+            z.x += ((toN.x - z.x) / hDist) * s; z.z += ((toN.z - z.z) / hDist) * s;
+            z.yaw = Math.atan2(-(toN.x - z.x), -(toN.z - z.z)); z.animState = "walk";
+          } else {
+            z.x = toN.x; z.z = toN.z;
+            const dy = toN.y - z.y;
+            z.animState = "climb";
+            if (Math.abs(dy) <= 0.12) { z.y = toN.y; z.fromNodeId = toN.id; z.toNodeId = null; z.animState = "walk"; }
+            else z.y += Math.sign(dy) * Math.min(Math.abs(dy), Math.max(2.6, spd * 0.85) * dt);
+          }
+        } else {
+          const dx = toN.x - z.x, dz = toN.z - z.z;
+          const distXZ = Math.hypot(dx, dz);
+          if (distXZ <= 0.30) {
+            z.x = toN.x; z.z = toN.z;
+            z.y = toN.onTerrain ? G.getTerrainY(toN.x, toN.z) : toN.y;
+            z.fromNodeId = toN.id; z.toNodeId = null; z.animState = "walk";
+          } else {
+            const step = Math.min(distXZ, spd * dt);
+            z.x += (dx / distXZ) * step; z.z += (dz / distXZ) * step;
+            z.yaw = Math.atan2(-dx, -dz); z.animState = "walk";
+            if (curNode?.onTerrain && toN.onTerrain) {
+              z.y = G.getTerrainY(z.x, z.z);
+            } else {
+              const remFrac = Math.max(0, Math.min(1, 1 - (distXZ - step) / Math.max(0.1, z.segLen)));
+              const interpY = z.segStartY + (toN.y - z.segStartY) * remFrac;
+              z.y = Math.max(interpY, G.getTerrainY(z.x, z.z));
+            }
+          }
+        }
+        continue;
+      }
+
+      const bothOnTerrain = Boolean(curNode?.onTerrain && tgtNode?.onTerrain && Math.abs(bestT.y - G.getTerrainY(bestT.x, bestT.z)) < 0.85);
+      const onSameSlope = Boolean(curNode?.isStair && tgtNode && curNode.id === tgtNode.id && Math.abs(bestT.y - z.y) < 1.5);
+      const sameZoneDirect = curNode && tgtNode && curNode.zone === tgtNode.zone &&
+        ((bothOnTerrain && Math.hypot(bestT.x - z.x, bestT.z - z.z) < 12.0) ||
+         (!bothOnTerrain && Math.abs(bestT.y - z.y) < 0.85 && (curNode.id === tgtNode.id || (Math.hypot(bestT.x - z.x, bestT.z - z.z) < 8.5 && Math.abs(curNode.y - tgtNode.y) < 0.35)))) &&
+        !G.physics.segmentHitsWallXZ(z.x, z.z, bestT.x, bestT.z, z.y);
+
+      if (sameZoneDirect || onSameSlope) {
+        const dx = bestT.x - z.x, dz = bestT.z - z.z;
+        const distXZ = Math.hypot(dx, dz) || 0.001;
+        z.yaw = Math.atan2(-dx, -dz); z.animState = "walk";
+
+        const step = Math.min(distXZ, spd * dt);
+        const vx = (dx / distXZ) * step, vz = (dz / distXZ) * step;
+        let movedDirect = false;
+        if (!G.physics.pointHitsWallXZ(z.x + vx, z.z, z.y)) { z.x += vx; movedDirect = true; }
+        if (!G.physics.pointHitsWallXZ(z.x, z.z + vz, z.y)) { z.z += vz; movedDirect = true; }
+        if (!movedDirect) {
+          const side = (z.variant % 2 === 0 ? 1 : -1);
+          const tx = (-vz) * side, tz = (vx) * side;
+          if (!G.physics.pointHitsWallXZ(z.x + tx, z.z + tz, z.y)) { z.x += tx; z.z += tz; }
+          else if (!G.physics.pointHitsWallXZ(z.x - tx, z.z - tz, z.y)) { z.x -= tx; z.z -= tz; }
+        }
+        z.x = Math.max(G.mapBounds.minX, Math.min(G.mapBounds.maxX, z.x));
+        z.z = Math.max(G.mapBounds.minZ, Math.min(G.mapBounds.maxZ, z.z));
+
+        if (bothOnTerrain) {
+          z.y = G.getTerrainY(z.x, z.z);
+        } else if (onSameSlope) {
+          const dy = bestT.y - z.y;
+          z.y = Math.max(G.getTerrainY(z.x, z.z), z.y + Math.sign(dy) * Math.min(Math.abs(dy), spd * 0.7 * dt));
+        } else {
+          z.y = Math.max(curNode.y, G.getTerrainY(z.x, z.z));
+        }
+
+        const freshNode = G.physics.findNearestNavNode(z.x, z.y, z.z, openZones);
+        if (freshNode && Math.abs(freshNode.y - z.y) < 1.1) z.fromNodeId = freshNode.id;
+      } else if (curNode && tgtNode) {
+        const nextN = G.physics.getNextPathNode(curNode.id, tgtNode.id, unlockedDoors);
+        if (nextN && nextN.id !== curNode.id) {
+          const distToCur = Math.hypot(curNode.x - z.x, curNode.z - z.z);
+          const needsAlign = (Boolean(curNode.edgeClimb?.[nextN.id]) || (!curNode.onTerrain && Math.abs(nextN.y - curNode.y) > 0.25) || G.physics.segmentHitsWallXZ(z.x, z.z, nextN.x, nextN.z, z.y)) && distToCur > 0.7;
+          const chosen = needsAlign ? curNode : nextN;
+          z.toNodeId = chosen.id; z.segStartX = z.x; z.segStartY = z.y; z.segStartZ = z.z;
+          z.segLen = Math.max(0.2, Math.hypot(chosen.x - z.x, chosen.z - z.z));
+        } else {
+          const distToCur = Math.hypot(curNode.x - z.x, curNode.z - z.z);
+          if (distToCur > 0.65) {
+            z.toNodeId = curNode.id; z.segStartX = z.x; z.segStartY = z.y; z.segStartZ = z.z; z.segLen = distToCur;
+          } else {
+            const dx = bestT.x - z.x, dz = bestT.z - z.z, d = Math.hypot(dx, dz) || 1;
+            const side = (z.variant % 2 === 0 ? 1 : -1);
+            const vx = ((dx / d) * 0.45 - (dz / d) * side * 0.85) * spd * dt;
+            const vz = ((dz / d) * 0.45 + (dx / d) * side * 0.85) * spd * dt;
+            if (!G.physics.pointHitsWallXZ(z.x + vx, z.z, z.y)) z.x += vx;
+            if (!G.physics.pointHitsWallXZ(z.x, z.z + vz, z.y)) z.z += vz;
+            if (curNode.onTerrain) z.y = G.getTerrainY(z.x, z.z);
+            z.yaw = Math.atan2(-vx, -vz);
+          }
+        }
+      }
+
+      if (nowPerf - z.lastCheckAt > 2400) {
+        const moved = Math.hypot(z.x - z.lastCheckX, z.z - z.lastCheckZ);
+        z.lastCheckAt = nowPerf; z.lastCheckX = z.x; z.lastCheckZ = z.z;
+        if (moved < 0.30 && bestD > 2.0 && curNode) {
+          const rescue = (tgtNode && G.physics.getNextPathNode(curNode.id, tgtNode.id, unlockedDoors)) || curNode;
+          z.x = rescue.x; z.z = rescue.z;
+          z.y = rescue.onTerrain ? G.getTerrainY(rescue.x, rescue.z) : rescue.y;
+          z.fromNodeId = rescue.id; z.toNodeId = null;
+        }
+      }
+    }
+
+    for (const [zid, zm] of G.zombieMeshes.entries()) {
+      if (!G.hostZombies.has(zid)) { G.scene.remove(zm); G.zombieMeshes.delete(zid); }
+    }
+    for (const [zid, z] of G.hostZombies.entries()) {
+      let zm = G.zombieMeshes.get(zid);
+      if (!zm) {
+        zm = createStyledZombieMesh({
+          isBoss: z.isBoss, mapId: G.mapCfg.zombieTheme || "bunker", variant: z.variant, kind: z.kind
+        });
+        zm.position.set(z.x, z.y, z.z);
+        G.scene.add(zm); G.zombieMeshes.set(zid, zm);
+      }
+      zm.visible = true;
+      zm.userData.targetPos.set(z.x, z.y, z.z);
+      zm.userData.targetYaw = z.yaw;
+      zm.userData.state = z.animState;
+      zm.userData.frozen = nowDate < (z.slowUntil || 0);
+      if (z.isBoss) { zm.userData.hp = Math.max(0, z.hp); zm.userData.maxHp = z.maxHp; }
+    }
+
+    if (nowPerf - G.lastHostSimSync >= 140) {
+      G.lastHostSimSync = nowPerf;
+      const zOut = {};
+      for (const [id, z] of G.hostZombies.entries()) {
+        const entry = {
+          id, v: z.variant, k: z.kind === "sprinter" ? "s" : (z.kind === "slow" ? "l" : "n"),
+          x: Math.round(z.x * 10) / 10, y: Math.round(z.y * 10) / 10, z: Math.round(z.z * 10) / 10,
+          yaw: Math.round(z.yaw * 100) / 100, st: z.animState,
+          b: z.isBoss ? 1 : 0, f: nowDate < (z.slowUntil || 0) ? 1 : 0
+        };
+        if (z.isBoss) { entry.hp = Math.max(0, Math.round(z.hp)); entry.mhp = Math.round(z.maxHp); }
+        zOut[id] = entry;
+      }
+      const patch = { zombies: zOut, waveSpawned: G.hostWaveSpawned, waveKilled: G.hostWaveKilled };
+
+      if (nowPerf - G.lastGcAt > 2200) {
+        G.lastGcAt = nowPerf;
+        Object.entries(latestState?.tracers || {}).forEach(([tid, t]) => {
+          if (nowDate - (t?.ts || 0) > 1800) patch[`tracers/${tid}`] = null;
+        });
+        Object.entries(latestState?.revives || {}).forEach(([rid, r]) => {
+          if (nowDate - (r?.ts || 0) > 9000) patch[`revives/${rid}`] = null;
+        });
+        Object.entries(latestState?.heals || {}).forEach(([hid, h]) => {
+          if (nowDate - (h?.ts || 0) > 6000) patch[`heals/${hid}`] = null;
+        });
+      }
+      G.ctx.updateData("", patch);
+    }
+  }
+
+  return {
+    saveCurrentRecord,
+    maybeSpawnDrop,
+    applyZombieDamageOnHost,
+    sendZombieDamage,
+    pickActiveBarricadeDef,
+    triggerGameOver,
+    hostTickZombies
+  };
+}
