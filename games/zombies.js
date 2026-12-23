@@ -37,6 +37,7 @@ import { createHostHorde } from "../zombies/host_horde.js";
 import { createCombatGadgets, makeWeaponSlot } from "../zombies/combat_gadgets.js";
 import { createMysteryBox, pickInitialBoxSpotIdx, BOX_COST } from "../zombies/mystery_box.js";
 import { createPowerupDropMesh, animatePowerupDropMesh } from "../zombies/powerups_3d.js";
+import { createPerkConsumableRig } from "../zombies/perk_anim.js";
 
 let activeCleanup = null;
 
@@ -262,9 +263,10 @@ export function mount(container, ctx) {
     const gore = createDoomGoreFX(scene, getTerrainY);
     const fpGun = createFirstPersonWeaponRig();
     camera.add(fpGun);
+    const perkAnim = createPerkConsumableRig(camera);
 
     Object.assign(G, {
-      scene, camera, renderer, vfx, gore, fpGun, getTerrainY,
+      scene, camera, renderer, vfx, gore, fpGun, perkAnim, getTerrainY,
       mapBounds: builtMap.mapBounds,
       playerSpawns: builtMap.playerSpawns,
       colliders: builtMap.colliders,
@@ -362,6 +364,7 @@ export function mount(container, ctx) {
       G.triggerCamShake(0.024, 180);
       if (G.myHp <= 0) {
         G.myStatus = "down"; G.downAt = now; G.myDowns++; G.isAiming = false;
+        perkAnim.cancel();
         G.syncMyStats();
         const solo = Object.keys(latestState?.roster || {}).length <= 1;
         hud.showToast(
@@ -680,6 +683,7 @@ export function mount(container, ctx) {
       if (st.phase === "ended" && !G.matchEnded) {
         G.matchEnded = true;
         G.isAiming = false; G.isLeftDown = false;
+        perkAnim.cancel();
         if (document.pointerLockElement) { try { document.exitPointerLock(); } catch {} }
         hud.showGameOver(st);
       }
@@ -852,7 +856,9 @@ export function mount(container, ctx) {
         hud.updateWeaponUI();
       }
 
-      if (G.isLeftDown && G.myStatus === "alive" && G.curDef().auto && now >= G.reloadUntil) {
+      const perkPlaying = perkAnim.update(dt);
+
+      if (G.isLeftDown && G.myStatus === "alive" && G.curDef().auto && now >= G.reloadUntil && !perkPlaying) {
         combat.fireWeapon();
       }
 
@@ -915,7 +921,7 @@ export function mount(container, ctx) {
       camera.rotation.y = G.yaw + shakeY;
       camera.rotation.x = Math.min(Math.PI / 2 - 0.04, G.pitch + G.kickPitch + shakeX);
 
-      const aimingNow = G.myStatus === "alive" && G.isAiming && !G.isRepairingNow && !G.curDef().isTurret;
+      const aimingNow = G.myStatus === "alive" && G.isAiming && !G.isRepairingNow && !G.curDef().isTurret && !perkPlaying;
       hud.els.aimVig.classList.toggle("show", aimingNow);
       hud.els.hudCh.classList.toggle("aiming", aimingNow);
       const tgtFov = aimingNow ? (G.curDef().zoom || 46) : 75;
@@ -951,6 +957,7 @@ export function mount(container, ctx) {
           hud.els.hudProgBar.classList.remove("hidden");
           hud.els.hudProgFill.style.background = "#f59e0b";
           if (G.keys.KeyE) {
+            perkAnim.cancel();
             G.isRepairingNow = true;
             if (repairTargetId !== near.id) { repairTargetId = near.id; repairHoldTime = 0; }
             repairHoldTime += dt;
@@ -1031,7 +1038,7 @@ export function mount(container, ctx) {
       }
 
       // Raycast laser 1re personne
-      if (G.myStatus === "alive" && fpGun.userData.hasActiveLaser()) {
+      if (G.myStatus === "alive" && fpGun.userData.hasActiveLaser() && !perkPlaying) {
         fpLaserTimer -= dt;
         if (fpLaserTimer <= 0) {
           fpLaserTimer = 0.035;
@@ -1064,10 +1071,13 @@ export function mount(container, ctx) {
       if (G.knifeProg > 0) G.knifeProg = Math.max(0, G.knifeProg - dt * 4.5);
       const relProg = G.reloadUntil > now ? 1 - (G.reloadUntil - now) / G.reloadDur : 0;
       const walkBob = (G.myStatus === "alive" && G.onGround && mLen > 0 && !aimingNow) ? Math.sin(now * 0.012) * 0.012 : 0;
-      fpGun.userData.update(
-        aimingNow, G.gunRecoil, relProg, G.knifeProg, now < G.flashUntil,
-        walkBob, G.isRepairingNow, dt, G.myStatus === "alive" ? fpLaserDist : 0
-      );
+      fpGun.visible = !perkPlaying;
+      if (!perkPlaying) {
+        fpGun.userData.update(
+          aimingNow, G.gunRecoil, relProg, G.knifeProg, now < G.flashUntil,
+          walkBob, G.isRepairingNow, dt, G.myStatus === "alive" ? fpLaserDist : 0
+        );
+      }
 
       hud.updateBuffsHud(nowDate);
 
@@ -1213,6 +1223,7 @@ export function mount(container, ctx) {
         window.removeEventListener("keyup", onKeyUp);
         window.removeEventListener("resize", onResize);
         window.removeEventListener("beforeunload", onBeforeUnload);
+        try { perkAnim.dispose(); } catch {}
         try { mysteryBox.dispose(); } catch {}
         try { combat.dispose(); } catch {}
         try { hud.dispose(); } catch {}
