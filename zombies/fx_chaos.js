@@ -1,5 +1,9 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
-import { createArticulatedZombie } from "../estetik/zombies_models.js";
+import {
+  createArticulatedZombie,
+  createThirdPersonWeaponMesh,
+  normalizePapLevel
+} from "../estetik/zombies_models.js";
 
 // --- MOTEUR AUDIO SPATIALISÉ BOOSTÉ (TIRS ALLIÉS + GROGNEMENTS + GORE DOOM) ---
 export function createChaosAudioEngine() {
@@ -434,7 +438,7 @@ export function createRemotePlayerMesh(info) {
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.68, 0.34), bodyMat);
   torso.position.set(0, 1.02, 0);
 
-  // Point d'ancrage prêt pour afficher l'arme 3D tenue par l'allié
+  // Point d'ancrage pour afficher l'arme 3D tenue par l'allié
   const weaponAnchor = new THREE.Group();
   weaponAnchor.position.set(0.38, 0.98, -0.34);
 
@@ -454,6 +458,8 @@ export function createRemotePlayerMesh(info) {
   g.add(legL, legR, torso, head, weaponAnchor, tag, helpTag);
   g.userData = {
     legL, legR, torso, head, weaponAnchor, helpTag,
+    weaponCache: new Map(),
+    weaponMesh: null,
     curWeaponKey: "",
     targetPos: new THREE.Vector3(),
     targetYaw: 0,
@@ -462,6 +468,27 @@ export function createRemotePlayerMesh(info) {
     shootKick: 0
   };
   return g;
+}
+
+export function setRemotePlayerWeapon(rm, wId, papInput = 0) {
+  if (!rm?.userData?.weaponAnchor) return;
+  const id = wId || "m1911";
+  const papLvl = normalizePapLevel(papInput);
+  const key = `${id}_p${papLvl}`;
+  if (rm.userData.curWeaponKey === key) return;
+
+  rm.userData.curWeaponKey = key;
+  const cache = rm.userData.weaponCache;
+  if (rm.userData.weaponMesh) rm.userData.weaponMesh.visible = false;
+
+  if (!cache.has(key)) {
+    const mesh = createThirdPersonWeaponMesh(id, papLvl);
+    rm.userData.weaponAnchor.add(mesh);
+    cache.set(key, mesh);
+  }
+  const active = cache.get(key);
+  active.visible = true;
+  rm.userData.weaponMesh = active;
 }
 
 export function createStyledZombieMesh({ isBoss, mapId, variant, kind }) {
