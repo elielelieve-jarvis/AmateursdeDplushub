@@ -1,5 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
-import { createArticulatedZombie } from "../../estetik/zombies_models.js";
+import { createArticulatedZombie } from "../estetik/zombies_models.js";
 
 // --- MOTEUR AUDIO SPATIALISÉ BOOSTÉ (TIRS ALLIÉS + GROGNEMENTS + GORE DOOM) ---
 export function createChaosAudioEngine() {
