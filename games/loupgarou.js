@@ -1,5 +1,5 @@
 // =========================================================
-// LOUP-GAROU 3D — version 0.21.2 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
+// LOUP-GAROU 3D — version 0.22 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
 // Monde ouvert à la première personne, vocal de proximité, cycle jour/nuit, vote.
 // Règles de référence : document « Loup-garou — règles de référence ».
 // =========================================================
@@ -3601,6 +3601,7 @@ export function mount(container, ctx) {
       const last = o.snaps[o.snaps.length - 1];
       if (last && last.t === v.t) continue;
       o.snaps.push({ ...v, rt: tnow }); if (o.snaps.length > 4) o.snaps.shift();
+      noteTrace(o, v.x, v.y, v.z);
     }
     for (const id of [...others.keys()]) if (!posData[id]) removeOther(id);
   }
@@ -3668,8 +3669,8 @@ export function mount(container, ctx) {
     const wolfV = visionLoup();
     const mineV = inMineAt(P.x, P.z, P.y) && (!amGhost() || spec) && !MINE.nearMouth(P.x, P.y, P.z, 16); // au fond de la mine (pas près d'une sortie)
     torch.position.set(P.x, P.y + 1.7, P.z);
-    const dark = darkOn(), fume = dansFumee(cam.position);
-    const key = (night ? "n" : "d") + (wolfV ? "w" : "") + (mineV ? "m" : "") + (dark ? "b" : "") + (fume ? "f" : "");
+    const fume = dansFumee(cam.position);
+    const key = (night ? "n" : "d") + (wolfV ? "w" : "") + (mineV ? "m" : "") + (fume ? "f" : "");
     if (key === lookKey) return; lookKey = key;
     for (const m of envMats) {
       if (wolfV) { const c = m.userData.base, l = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; m.color.setRGB(l, l, l); }
@@ -3693,8 +3694,7 @@ export function mount(container, ctx) {
       hemi.intensity = wolfV ? 0.5 : 0.12; sun.intensity = 0;
     }
     torch.intensity = mineV ? 22 : 0;
-    if (dark) { scene.fog.near = 0.5; scene.fog.far = 9; hemi.intensity = 0.08; sun.intensity = 0.05; } // nuit noire des loups
-    if (fume) { const g = wolfV ? 0x8f8f8f : mineV || dark ? 0x1c1c1e : night ? 0x23272f : 0xa9adb3; scene.background.set(g); scene.fog.color.set(g); scene.fog.near = 0.5; scene.fog.far = wolfV ? 4 : 16; }
+    if (fume) { const g = wolfV ? 0x8f8f8f : mineV ? 0x1c1c1e : night ? 0x23272f : 0xa9adb3; scene.background.set(g); scene.fog.color.set(g); scene.fog.near = 0.5; scene.fog.far = wolfV ? 4 : 16; }
   }
 
   // ---------------- SOLEIL, LUNE ET HEURE DU JOUR (calés sur les phases) ----------------
@@ -3916,7 +3916,7 @@ export function mount(container, ctx) {
   const ACT = {
     avancer: ["Avancer", "KeyW", "Z"], reculer: ["Reculer", "KeyS", "S"], gauche: ["Gauche", "KeyA", "Q"], droite: ["Droite", "KeyD", "D"], sprinter: ["Sprinter", "ShiftLeft", "Maj"], sauter: ["Sauter", "Space", "Espace"], accroupir: ["S'accroupir", "KeyC", "C"], crier: ["Crier", "KeyV", "V"], voter: ["Voter", "KeyB", "B"],
     interagir: ["Interagir", "KeyE", "E"], boire: ["Boire", "KeyF", "F"], lacher: ["Lâcher", "KeyG", "G"], annuler: ["Annuler", "KeyX", "X"], role: ["Rôle", "Tab", "Tab"], carte: ["Carte", "KeyN", "N", "n"], vue: ["Vue", "KeyP", "P", "p"],
-    menu: ["Menu", "_menu", "M", "m"], odeurs: ["Odeurs", "_odeurs", "A", "a"], nuit: ["Nuit noire", "KeyR", "R"], hurler: ["Hurler", "KeyH", "H"], transformer: ["Se transformer", "KeyT", "T"], emote: ["Emote", "KeyY", "Y"], ecran: ["Plein écran", "KeyL", "L"],
+    menu: ["Menu", "_menu", "M", "m"], hurler: ["Hurlement", "_hurler", "A", "a"], traque: ["Traque", "KeyR", "R"], transformer: ["Se transformer", "KeyT", "T"], emote: ["Emote", "KeyY", "Y"], ecran: ["Plein écran", "KeyL", "L"],
   };
   const INTERNES = new Set(Object.values(ACT).map((a) => a[1]));
   const codeN = (c) => c.replace(/^(Shift|Control|Alt)Right$/, "$1Left");
@@ -3982,7 +3982,7 @@ export function mount(container, ctx) {
       c = `<div class="m-tete"><h2>Raccourcis</h2><span style="${touchesMsg && !ecoute ? "color:#ff9c8c" : ""}">${ecoute ? "Appuie sur la nouvelle touche, Échap pour annuler" : esc(touchesMsg) || "Clique sur une touche pour la changer"}</span>${bt("Tout remettre par défaut", "touches0")}</div>
         <div class="m-t"><div>${["avancer", "reculer", "gauche", "droite", "sprinter", "sauter", "accroupir", "crier", "emote", "voter"].map(li).join("")}</div>
         <div>${li("interagir")}${fx("Objets", "1 à 4, molette")}${fx("Utiliser", "Clic gauche")}${fx("Fabriquer", "Clic droit")}${["boire", "lacher", "annuler", "role", "carte", "vue"].map(li).join("")}</div>
-        <div>${li("menu")}${li("ecran")}${fx("Prêt (salon)", "Entrée")}${fx("Règles (hôte)", "R")}<div class="h-tit">En loup</div>${fx("Griffe", "Clic gauche")}${fx("Coup chargé", "Clic droit 1 s")}${["transformer", "odeurs", "nuit", "hurler"].map(li).join("")}</div></div>`;
+        <div>${li("menu")}${li("ecran")}${fx("Prêt (salon)", "Entrée")}${fx("Règles (hôte)", "R")}<div class="h-tit">En loup</div>${fx("Griffe", "Clic gauche")}${fx("Coup chargé", "Clic droit 1 s")}${["transformer", "hurler", "traque"].map(li).join("")}</div></div>`;
     } else if (onglet === "audio") {
       const cur = micStream && micStream.getAudioTracks()[0] ? micStream.getAudioTracks()[0].getSettings().deviceId : "";
       c = `<h2>Micro</h2>` + (micTrack ? `<label class="m-l d"><span>Micro utilisé</span><select data-mic>${(micros.length ? micros : [[cur, "Micro actuel"]]).map(([id, n]) => `<option value="${esc(id)}" ${id === cur ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
@@ -5266,58 +5266,61 @@ export function mount(container, ctx) {
   }
   ctx.listenData("wf", (v) => { wfS = v || {}; });
 
-  // ----- hurlement volontaire du loup (H) : tout le monde l'entend et voit d'où il vient pendant 5 s -----
-  let lastHowl = -99;
+  // ----- hurlement du loup (A, une fois par nuit dès la 2e) : tout le monde l'entend et voit d'où il vient pendant 5 s ;
+  // celui qui hurle, et lui seul, voit au même moment où est chaque joueur en vie (loups, cachés et invisibles compris) -----
   const howlMarks = [];
   const howlMat = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, "rgba(255,60,40,1)"); gr.addColorStop(0.35, "rgba(255,40,30,.6)"); gr.addColorStop(1, "rgba(255,40,30,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, depthWrite: false, transparent: true, fog: false }); })();
+  const hurleFait = () => !!(wpS.h && wpS.h[me] === (st.day || 1)) && !st.test;
   function wolfHowl() {
     if (!amWolfForm() || st.phase !== "night") return;
-    const t = tnow(); if (t - lastHowl < 15) { toast("Tu reprends ton souffle…", 1200); return; }
-    lastHowl = t; fxSend({ t: "howl", x: +P.x.toFixed(1), y: +(P.y + 2).toFixed(1), z: +P.z.toFixed(1) });
+    if (!powersOpen()) { toast("Les pouvoirs des loups s'éveillent à partir de la 2e nuit.", 2000); return; }
+    if (hurleFait()) { toast("Tu as déjà hurlé cette nuit.", 2000); return; }
+    ctx.setData(`wp/h/${me}`, st.day || 1);
+    fxSend({ t: "howl", x: +P.x.toFixed(1), y: +(P.y + 2).toFixed(1), z: +P.z.toFixed(1) });
   }
+  function marqueRouge(x, y, z) { const m = new THREE.Sprite(howlMat); m.position.set(x, y, z); m.scale.set(4, 4, 1); m.renderOrder = 10; scene.add(m); howlMarks.push({ s: m, t0: tnow(), t: 0 }); }
   function howlFx(f) {
     snd.hurlementLoup([f.x, f.y, f.z]);
-    const s = new THREE.Sprite(howlMat); s.position.set(f.x, f.y + 1, f.z); s.scale.set(4, 4, 1); s.renderOrder = 10; scene.add(s); howlMarks.push({ s, t: 0 });
-    if (f.by !== me) toast("🐺 Un loup hurle…", 2500);
+    marqueRouge(f.x, f.y + 1, f.z);
+    if (f.by !== me) { toast("🐺 Un loup hurle…", 2500); return; }
+    for (const [id, o] of others) if (o.cur && roster()[id] && !isDead(id)) marqueRouge(o.cur.x, o.cur.y + 3, o.cur.z);
+    toast("Hurlement : tu vois où est chaque joueur en ce moment.", 3000);
   }
   function howlTick(dt) {
-    for (let i = howlMarks.length - 1; i >= 0; i--) { const h = howlMarks[i]; h.t += dt; const d = cam.position.distanceTo(h.s.position), k = Math.max(4, d * 0.04); h.s.scale.set(k, k, 1); h.s.material.opacity = 1; h.s.visible = Math.floor(h.t * 4) % 2 === 0 || h.t < 3; if (h.t > 5) { scene.remove(h.s); howlMarks.splice(i, 1); } }
+    for (let i = howlMarks.length - 1; i >= 0; i--) { const h = howlMarks[i]; h.t = tnow() - h.t0; const d = cam.position.distanceTo(h.s.position), k = Math.max(4, d * 0.04); h.s.scale.set(k, k, 1); h.s.material.opacity = 1; h.s.visible = Math.floor(h.t * 4) % 2 === 0 || h.t < 3; if (h.t > 5) { scene.remove(h.s); howlMarks.splice(i, 1); } }
   }
 
-  // ----- pouvoirs des loups (une fois par partie, à partir de la 2e nuit) : odeurs (A) et nuit noire (R) -----
+  // ----- traque (R, une fois par partie, à partir de la 2e nuit) : les 200 derniers mètres de chaque villageois -----
+  const TRAQUE = { metres: 200, duree: 15 };
   let wpS = {}, scentUntil = 0, scentMeshes = [], scentT = 0;
-  const powersOpen = () => amWolfForm() && st.phase === "night" && (st.day || 1) >= 2;
+  const powersOpen = () => amWolfForm() && st.phase === "night" && ((st.day || 1) >= 2 || !!st.test); // en créatif : dès la 1re nuit et sans limite
+  const traqueFaite = () => !!(wpS.o && wpS.o[me]) && !st.test;
   function powerScent() {
-    if (!amWolfForm()) return false;
-    if (!powersOpen()) { toast("Les pouvoirs des loups s'éveillent à partir de la 2e nuit.", 2000); return true; }
-    if (wpS.o && wpS.o[me]) { toast("Tu as déjà utilisé les odeurs dans cette partie.", 2000); return true; }
-    ctx.setData(`wp/o/${me}`, 1); scentUntil = tnow() + 20; scentT = 0; toast("Odeurs : tu vois le trajet des villageois (20 s).", 3000);
-    return true;
-  }
-  function powerDark() {
     if (!amWolfForm()) return;
     if (!powersOpen()) { toast("Les pouvoirs des loups s'éveillent à partir de la 2e nuit.", 2000); return; }
-    if (wpS.n) { toast("La nuit noire a déjà été lancée dans cette partie.", 2000); return; }
-    ctx.setData("wp/n", { by: me, at: now() }); toast("Nuit noire : les villageois n'y voient plus rien pendant 10 s.", 3000);
+    if (traqueFaite()) { toast("Tu as déjà utilisé la traque dans cette partie.", 2000); return; }
+    ctx.setData(`wp/o/${me}`, 1); scentUntil = tnow() + TRAQUE.duree; scentT = 0; toast(`Traque : tu vois les ${TRAQUE.metres} derniers mètres de chaque villageois (${TRAQUE.duree} s).`, 3000);
   }
-  const darkOn = () => wpS.n && now() - wpS.n.at < 10000 && st && ["night", "transform"].includes(st.phase) && !isWolfCamp() && !amGhost();
   const scentMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
-  function historyTick() { // chaque joueur garde les 30 dernières secondes de trajet des autres
-    const t = tnow();
-    for (const [id, o] of others) { if (!o.cur) continue; o.hist = o.hist || []; const l = o.hist[o.hist.length - 1]; if (!l || t - l[3] > 0.4) o.hist.push([o.cur.x, o.cur.y, o.cur.z, t]); while (o.hist.length && t - o.hist[0][3] > 30) o.hist.shift(); }
+  // chaque joueur garde les 200 derniers mètres parcourus par les autres, un point tous les 50 cm, d'après les positions reçues (et non les images affichées) ; plus de 12 m d'un coup (téléportation) : la trace est coupée et ce trajet ne compte pas
+  function noteTrace(o, x, y, z) {
+    const h = (o.hist = o.hist || []), l = h[h.length - 1], L = l ? Math.hypot(x - l[0], y - l[1], z - l[2]) : 1;
+    if (!(L >= 0.5)) return;
+    const n = !l || L > 12 ? 0 : L; h.push([x, y, z, n]); o.histL = (l ? o.histL || 0 : 0) + n;
+    while (h.length > 1 && o.histL > TRAQUE.metres) { h.shift(); o.histL -= h[0][3]; h[0][3] = 0; }
   }
   function scentTick(dt) {
     const on = tnow() < scentUntil && amWolfForm();
     if (!on && !scentMeshes.length) return;
     if ((scentT -= dt) > 0 && on) return;
-    scentT = 1;
+    scentT = 0.5;
     for (const m of scentMeshes) { scene.remove(m); m.geometry.dispose(); } scentMeshes = [];
     if (!on) return;
     for (const [id, o] of others) {
-      if (!o.hist || o.hist.length < 2 || isDead(id) || !roster()[id] || st.roles[id] === "w") continue;
-      const pos = [];
-      for (let i = 0; i < o.hist.length - 1; i++) {
-        const [x1, y1, z1] = o.hist[i], [x2, y2, z2] = o.hist[i + 1], L = Math.hypot(x2 - x1, z2 - z1); if (L < 0.05 || L > 12) continue;
+      if (!o.hist || !o.hist.length || !o.cur || isDead(id) || !roster()[id] || st.roles[id] === "w") continue;
+      const pos = [], tr = [...o.hist, [o.cur.x, o.cur.y, o.cur.z]]; // jusqu'à ses pieds
+      for (let i = 0; i < tr.length - 1; i++) {
+        const [x1, y1, z1] = tr[i], [x2, y2, z2] = tr[i + 1], L = Math.hypot(x2 - x1, z2 - z1); if (L < 0.05 || L > 12) continue;
         const px = (-(z2 - z1) / L) * 0.18, pz = ((x2 - x1) / L) * 0.18;
         pos.push(x1 + px, y1 + 0.08, z1 + pz, x1 - px, y1 + 0.08, z1 - pz, x2 + px, y2 + 0.08, z2 + pz, x1 - px, y1 + 0.08, z1 - pz, x2 - px, y2 + 0.08, z2 - pz, x2 + px, y2 + 0.08, z2 + pz);
       }
@@ -5400,12 +5403,11 @@ export function mount(container, ctx) {
     if (!(st && ["dawn", "dusk", "vote"].includes(st.phase)) && etatLoup(me) % 2 === 0 && !craft) add(P.frozenUntil, "piege", 1);
     add(Math.max(fxL.trapSlow, fxL.slow, fxL.fallSlow || 0), "souffle", 1); add(fxL.giant, "geant", 1); add(fxL.hallu, "loup", 1); add(fxL.pet, "pet", 1);
     if (fxL.obese) L.push(["geant", "matin", 1]);
-    if (darkOn()) L.push(["lune", Math.ceil((10000 - (now() - wpS.n.at)) / 1000) + " s", 1]);
     H("lg-fx", L.map(([i, d, b]) => `<div class="${b ? "bad" : ""}">${icoS(i, 28, b ? "#FF8A78" : "#7ED68A")}${d}</div>`).join(""));
   }
   function fx2Tick(dt) {
     fxHud();
-    ambTick(dt); cloudTick(dt); burstTick(dt); myTransTick(); howlTick(dt); historyTick(); scentTick(dt); clawTick(dt); gunTick(dt); hangTick(dt);
+    ambTick(dt); cloudTick(dt); burstTick(dt); myTransTick(); howlTick(dt); scentTick(dt); clawTick(dt); gunTick(dt); hangTick(dt);
     if (camShake > 0) { cam.position.x += (Math.random() - 0.5) * camShake; cam.position.y += (Math.random() - 0.5) * camShake; camShake = Math.max(0, camShake - dt * 0.6); }
   }
 
@@ -5479,7 +5481,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
     if ((nomT -= dt) > 0) return; nomT = 0.1;
     let best = null;
     if (vue !== 2 && !mapOpen && !catOpen && !enSalon() && (!amGhost()) && !hangFig && !(st && ["dawn", "dusk"].includes(st.phase) && inGame())) {
-      const e = eyePos(), d = aimDir(), maxD = darkOn() ? 6 : 25;
+      const e = eyePos(), d = aimDir(), maxD = 25;
       for (const [id, o] of others) {
         if (!o.cur || !o.group.visible || (inGame() && isDead(id))) continue;
         const k = o.cur.f & 2 ? 2.1 : 1, wf = wolfForm(id);
@@ -5507,10 +5509,10 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
     const C = (k, i, q, o = {}) => `<div class="h-case ${o.on ? "on" : ""} ${o.r ? "r" : ""}"><span class="i" style="opacity:${o.op ?? 1}">${i ? ico(i, o.t) : ""}</span><span class="k">${k}</span><span class="q ${o.non ? "non" : ""}">${q}</span></div>`;
     let h, main = "";
     if (wolf) {
-      const n2 = (st.day || 1) >= 2, od = wpS.o && wpS.o[me], nn = wpS.n, hw = Math.ceil(15 - (t - lastHowl)), nt = st.phase === "night";
+      const n2 = (st.day || 1) >= 2 || st.test, od = traqueFaite(), hu = hurleFait(), nt = st.phase === "night";
       main = charging > 0 ? "Coup chargé" : "Griffe";
       h = C("Clic", "griffe", "", { t: R, on: !(charging > 0) }) + C("Clic dr.", "charge", "1 s", { t: R, on: charging > 0 }) +
-        C(touche("odeurs"), "odeurs", od ? "utilisé" : n2 ? "×1" : "nuit 2", { t: R, op: od || !n2 ? 0.35 : 1 }) + C(touche("nuit"), "lune", nn ? "utilisé" : n2 ? "×1" : "nuit 2", { t: R, op: nn || !n2 ? 0.35 : 1 }) + C(touche("hurler"), "hurler", hw > 0 ? hw + " s" : "", { t: R, op: hw > 0 || !nt ? 0.35 : 1 });
+        C(touche("hurler"), "hurler", hu ? "utilisé" : n2 ? "×1" : "nuit 2", { t: R, op: hu || !n2 || !nt ? 0.35 : 1 }) + C(touche("traque"), "odeurs", od ? "utilisé" : n2 ? "×1" : "nuit 2", { t: R, op: od || !n2 || !nt ? 0.35 : 1 });
     } else {
       const pt = inv.pots[inv.potI], o = inv.obj, manque = o ? QDEF[o].need - myXp : 0;
       if (inv.sel === 1) main = "Piège"; else if (inv.sel === 2) main = "Fumigène"; else if (inv.sel === 3) { const pn = pt && potName(pt.p, pt.w); main = !pt ? "Aucune potion" : pn === "?" ? "Potion inconnue" : `Potion : ${pn}`; } else if (o) main = QDEF[o].name;
@@ -5534,14 +5536,14 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
       const meute = Object.keys(roster()).filter((id) => id !== me && st.roles[id] === "w").map((id) => esc(nameOf(id))), n2 = (st.day || 1) >= 2;
       const bl = (i, n, c, x) => `<div class="o" style="align-items:flex-start">${icoS(i, 40, c)}<div><div class="h-tit" style="font-size:26px;line-height:30px;color:${c}">${n}</div>${x}</div></div>`;
       const pw = (i, n, k, d, e, ok = true) => `<div class="o">${icoS(i, 42, "#FF8A78", ok ? "" : "opacity:.4")}<div><strong>${n}${keyT(k)}</strong><small>${d}</small><small style="font-weight:600;color:${ok ? "#c4e88f" : "#f2f4f8"}">${e}</small></div></div>`;
-      const od = wpS.o && wpS.o[me], nn = !!wpS.n;
+      const od = traqueFaite(), hu = hurleFait();
       h = tete("loup", "Loup-garou", "#FF8A78", `Objectif : éliminer tous les villageois${st.but > 0 ? ` avant qu'ils réunissent ${st.but} XP à la fontaine` : ""}.`) + `<div class="g" style="grid-template-columns:1fr 1fr"><div style="gap:20px">` +
         bl("soleil", "Le jour, feindre", "#F0C567", "Joue au villageois : ramasse, dépose à la fontaine, porte un objet de rôle. Tes potions de la marmite n'ont aucun effet et la boule reste muette. Tu es seul à le savoir.") +
         bl("loup", "La nuit, se transformer", "#FF8A78", `${touche("transformer")} pour devenir loup, puis pour redevenir humain : un seul aller-retour par nuit, ou pas du tout. Tu es immobile 3 secondes à chaque fois, et ceux qui te voient sauront qui tu es.`) +
         bl("lune", "La nuit, chasser", "#B4C6F0", `Les villageois voient ??? à la place de ton nom et entendent une voix déformée. À moins de 35 m, ils entendent aussi leur cœur battre. ${meute.length ? `Les loups, eux, se reconnaissent : ta meute, c'est ${meute.join(" et ")}.` : "Tu es le seul loup de la partie."} Ton sprint est très rapide mais ne dure que ${SPEED.wSprintDur} secondes.`) +
         `</div><div><h3>Pouvoirs</h3>` + pw("griffe", "Griffe", "Clic gauche", `${ATTACK.quickDmg} dégâts, à courte portée`, "Toujours disponible") + pw("charge", "Coup chargé", "Clic droit 1 s", `${ATTACK.chargedDmg} dégâts, droit devant`, "Toujours disponible") +
-        pw("odeurs", "Odeurs", touche("odeurs"), "Montre le trajet des villageois pendant 20 s", od ? "1 fois par partie, déjà utilisé" : n2 ? "1 fois par partie, disponible" : "1 fois par partie, dès la 2e nuit", !od && n2) +
-        pw("lune", "Nuit noire", touche("nuit"), "Aveugle les villageois pendant 10 s", nn ? "1 fois pour toute la meute, déjà utilisée" : n2 ? "1 fois pour toute la meute, disponible" : "1 fois pour toute la meute, dès la 2e nuit", !nn && n2) + pw("hurler", "Hurler", touche("hurler"), "Tout le monde t'entend et voit d'où ça vient", "Toutes les 15 s") + `</div></div>`;
+        pw("hurler", "Hurlement", touche("hurler"), "Montre où est chaque joueur au moment du cri. Tout le monde t'entend et voit d'où ça vient", hu ? "1 fois par nuit, déjà utilisé" : n2 ? "1 fois par nuit, disponible" : "1 fois par nuit, dès la 2e", !hu && n2) +
+        pw("odeurs", "Traque", touche("traque"), `Montre les ${TRAQUE.metres} derniers mètres de chaque villageois pendant ${TRAQUE.duree} s`, od ? "1 fois par partie, déjà utilisée" : n2 ? "1 fois par partie, disponible" : "1 fois par partie, dès la 2e nuit", !od && n2) + `</div></div>`;
     } else {
       const ob = (q, d) => { if (((st.loot && st.loot.q && st.loot.q[q]) ?? 1) < 1 && inv.obj !== q) return ""; const m = QDEF[q].need - myXp, ok = m <= 0; return `<div class="o">${icoS(q, 44, undefined, ok ? "" : "opacity:.45")}<div><strong><span>${QDEF[q].name}${inv.obj === q ? ", en ta possession" : ""}</span><span style="color:${ok ? "#c4e88f" : "#ff9c8c"}">${QDEF[q].need} XP</span></strong><small>${ok ? "" : `Il te manque ${m} XP. `}${d}</small></div></div>`; };
       const co = POT_IDS.filter((p) => knownS && knownS[p]), inc = POT_IDS.filter((p) => !co.includes(p)), hx = (p) => hexCss(loot.colors[p]);
@@ -5561,7 +5563,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
   $("lg-map").innerHTML = `<div class="f"><div class="z" id="lg-mapZ" style="background-image:url(${CARTE_IMG})">${LIEUX.map(([n, x, z]) => { const [u, v] = carteXY(x, z); return `<span class="lieu" style="left:${u * 100}%;top:${v * 100}%">${n}</span>`; }).join("")}<span id="lg-mapP"></span><span class="moi" id="lg-mapM"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="#D8483A" opacity=".35"/><path d="M24 6 L37 38 L24 31 L11 38Z" fill="#D8483A" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/></svg></span></div></div>
     <div class="d"><div class="h-tit">Plateau de Hautbourg</div><p>La flèche rouge, c'est toi. La pointe montre où tu regardes.</p><p>Les autres joueurs n'apparaissent jamais sur la carte. Tu peux continuer à marcher pendant qu'elle est ouverte.</p><div class="t"><span id="lg-mapT"></span><span id="lg-mapN"></span><span>${keyT("Molette")} Zoomer</span></div></div>`;
   function mapHud() {
-    if (mapOpen && (!inGame() || darkOn() || ["vote", "hang", "transform", "end"].includes(st.phase))) mapOpen = false;
+    if (mapOpen && (!inGame() || ["vote", "hang", "transform", "end"].includes(st.phase))) mapOpen = false;
     show("lg-map", mapOpen); if (!mapOpen) return;
     const [u, v] = carteXY(P.x, P.z), a = (-P.yaw * 180) / Math.PI;
     const tx = clamp(419 - u * 838 * mapZ, 838 * (1 - mapZ), 0), ty = clamp(320 - v * 640 * mapZ, 640 * (1 - mapZ), 0);
@@ -5858,6 +5860,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
   function onPhaseChange(prev, cur) {
     if (!inGame()) return;
     if (nouveau() && running() && (prev === null || prev === "lobby" || prev === "end")) toast("Partie en cours : tu regardes en attendant la prochaine.", 7000);
+    if (cur === "dawn" && (prev === null || prev === "lobby" || prev === "end")) for (const o of others.values()) { o.hist = []; o.histL = 0; } // nouvelle partie : anciennes traces effacées
     if (cur === "dawn") {
       Object.assign(fxL, { speed: 0, slow: 0, trapSlow: 0, fallSlow: 0, invis: 0, giant: 0, hallu: 0, seer: 0, pet: 0, obese: false }); brewOpen = false; videFumees();
       if (prev !== null && prev !== "lobby" && prev !== "end") { hostDawnRespawn(); hostObjetsAilleurs(); }
@@ -5900,8 +5903,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
     if (menuOpen) { if (e.code === "Escape") closeMenu(); return; }
     if (L.includes("crier")) cry = true;
     if (fait("interagir")) eKeyDown();
-    if (fait("odeurs")) powerScent();
-    if (fait("nuit")) powerDark();
+    if (fait("traque")) powerScent();
     if (fait("hurler")) wolfHowl();
     if (fait("transformer")) transformer();
     if (fait("emote")) lanceEmote();
