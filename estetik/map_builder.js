@@ -1,4 +1,5 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
+import { buildStationVisual } from "./map_stations.js";
 
 // --- TEXTURES PROCÉDURALES ENRICHIES ---
 export function makeStoneWallTex(repX = 3, repY = 2) {
@@ -696,109 +697,27 @@ export function createMapBuilder(scene, heightFn) {
     });
   }
 
+  // Distributeurs refondus via estetik/map_stations.js
   function addStation(stInput) {
     const onTerrain = stInput.y === "terrain";
     const sy = onTerrain ? heightFn(stInput.x, stInput.z) : stInput.y;
     const st = { ...stInput, y: Math.round(sy * 100) / 100 };
     stations.push(st);
 
-    const g = new THREE.Group();
+    const built = buildStationVisual(st, { onTerrain, mats, worldMeshes, animatedProps });
+    const g = built.group;
     g.position.set(st.x, st.y, st.z);
-    const colHex = parseInt(st.color.replace("#", ""), 16);
-    const isBox = st.type === "box";
-    const isPap = st.type === "pap";
-    const isAmmo = st.type === "ammo";
-
-    if (onTerrain) {
-      const plinth = new THREE.Mesh(
-        new THREE.BoxGeometry(isBox ? 2.45 : 1.5, 1.3, 1.3),
-        mats.darkMetalMat
-      );
-      plinth.position.y = -0.64;
-      g.add(plinth);
-    } else {
-      const pad = new THREE.Mesh(
-        new THREE.BoxGeometry(isBox ? 2.35 : 1.4, 0.10, 1.2),
-        mats.darkMetalMat
-      );
-      pad.position.y = 0.05;
-      g.add(pad);
-    }
-
-    const accentMat = new THREE.MeshBasicMaterial({ color: colHex });
-    let colH = 2.35;
-
-    if (isBox) {
-      colH = 1.15;
-      const chest = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.88, 1.05), mats.darkWoodMat);
-      chest.position.y = 0.44;
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.16, 1.12), mats.plankMat);
-      lid.position.y = 0.94;
-      const glowSeam = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.07, 1.09), accentMat);
-      glowSeam.position.y = 0.84;
-      [-0.7, 0.7].forEach((cx) => {
-        const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.32, 1.14), accentMat);
-        clasp.position.set(cx, 0.80, 0);
-        g.add(clasp);
-      });
-      g.add(chest, lid, glowSeam);
-      worldMeshes.push(chest);
-    } else if (isPap) {
-      colH = 2.55;
-      const base = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.25, 1.15), mats.darkMetalMat);
-      base.position.y = 1.12;
-      const forge = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.78, 1.22), new THREE.MeshBasicMaterial({ color: 0x3b0764 }));
-      forge.position.y = 1.32;
-      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), accentMat);
-      core.position.set(0, 1.32, 0.45);
-      const crown = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.22, 1.22), accentMat);
-      crown.position.y = 2.32;
-      g.add(base, forge, core, crown);
-      worldMeshes.push(base);
-      animatedProps.push((dt) => { core.rotation.y += dt * 2.5; core.rotation.x += dt * 1.4; });
-    } else if (isAmmo) {
-      colH = 1.25;
-      const crate = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.95, 1.0), new THREE.MeshLambertMaterial({ color: 0x365314 }));
-      crate.position.y = 0.48;
-      const band = new THREE.Mesh(new THREE.BoxGeometry(1.50, 0.18, 1.05), accentMat);
-      band.position.y = 0.88;
-      g.add(crate, band);
-      worldMeshes.push(crate);
-    } else {
-      colH = 2.40;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.22, 2.15, 1.02), mats.darkMetalMat);
-      body.position.y = 1.08;
-      const screen = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.96, 1.08), accentMat);
-      screen.position.y = 1.48;
-      const slot = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.34, 1.06), new THREE.MeshLambertMaterial({ color: 0x0f172a }));
-      slot.position.y = 0.56;
-      const topCap = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.22, 1.12), accentMat);
-      topCap.position.y = 2.22;
-      g.add(body, screen, slot, topCap);
-      worldMeshes.push(body);
-    }
-
-    if (isBox || isPap) {
-      const beam = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.14, 0.42, 26, 10, 1, true),
-        new THREE.MeshBasicMaterial({ color: colHex, transparent: true, opacity: 0.15, side: THREE.DoubleSide, depthWrite: false })
-      );
-      beam.position.y = 13;
-      g.add(beam);
-    }
 
     const sp = makeSignSprite(`${st.icon} ${st.name} (${st.cost})`, st.color);
-    sp.position.y = (isBox || isAmmo) ? 2.05 : 3.05;
+    sp.position.y = built.signY;
     g.add(sp);
     scene.add(g);
 
-    const hw = isBox ? 1.12 : (isPap ? 0.88 : 0.66);
-    const hd = 0.56;
     colliders.push({
-      minX: st.x - hw, maxX: st.x + hw,
+      minX: st.x - built.hw, maxX: st.x + built.hw,
       minY: onTerrain ? st.y - 0.5 : st.y,
-      maxY: st.y + colH,
-      minZ: st.z - hd, maxZ: st.z + hd,
+      maxY: st.y + built.colH,
+      minZ: st.z - built.hd, maxZ: st.z + built.hd,
       active: true
     });
   }
