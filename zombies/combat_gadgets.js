@@ -15,7 +15,6 @@ const TURRET_META = {
   pierce: { icon: "⚡", name: "PERFORANTE", color: "#c084fc" }
 };
 
-// Vitesse de rotation (rad/s) et balayage auto en veille par type de tourelle
 const TURRET_TURN_CFG = {
   mortar: { yaw: 1.05, pitch: 0.85, scanSpeed: 0.55, scanArc: 0.95 },
   pierce: { yaw: 1.85, pitch: 1.50, scanSpeed: 0.85, scanArc: 1.15 },
@@ -193,6 +192,7 @@ export function createCombatGadgets(G) {
       !G.matchEnded &&
       G.myStatus === "alive" &&
       !G.isRepairingNow &&
+      !G.perkAnim?.isPlaying() &&
       d?.isTurret &&
       !s?.deployedGid
     );
@@ -233,7 +233,7 @@ export function createCombatGadgets(G) {
 
   function startReload() {
     const s = G.curSlot(), d = G.curDef();
-    if (d.isTurret) return;
+    if (d.isTurret || G.perkAnim?.isPlaying()) return;
     if (performance.now() < G.reloadUntil || s.ammo >= s.magMax || s.reserve <= 0) return;
     G.reloadDur = (G.perks.speed ? d.rel * 0.5 : d.rel) * 1000;
     G.reloadUntil = performance.now() + G.reloadDur;
@@ -921,7 +921,7 @@ export function createCombatGadgets(G) {
 
   function fireWeapon() {
     const nowPerf = performance.now();
-    if (!G.isLocked || G.matchEnded || G.myStatus === "dead" || nowPerf < G.reloadUntil || G.isRepairingNow) return;
+    if (!G.isLocked || G.matchEnded || G.myStatus === "dead" || nowPerf < G.reloadUntil || G.isRepairingNow || G.perkAnim?.isPlaying()) return;
 
     const isDowned = G.myStatus === "down";
     const s = G.curSlot();
@@ -1182,6 +1182,7 @@ export function createCombatGadgets(G) {
   function performKnife() {
     const nowPerf = performance.now();
     if (!G.isLocked || G.myStatus !== "alive" || G.matchEnded || nowPerf - G.lastKnifeAt < 580) return;
+    G.perkAnim?.cancel();
     G.lastKnifeAt = nowPerf; G.knifeProg = 1.0; G.fx.knife();
     const fwd = new THREE.Vector3(); G.camera.getWorldDirection(fwd);
     const insta = (G.getLatestState()?.instaUntil || 0) > Date.now();
@@ -1238,7 +1239,6 @@ export function createCombatGadgets(G) {
     }
     if (bestDoor) return bestDoor;
 
-    // Boîte Mystère active (prioritaire sur les socles vides)
     const boxNear = G.mysteryBox?.findNearestBoxInteract?.();
     if (boxNear && boxNear.kind === "mystery_box") return boxNear;
 
@@ -1316,9 +1316,18 @@ export function createCombatGadgets(G) {
       G.hud.triggerScreenFlash("power", st.color + "66");
       G.perks[st.perk] = true;
       if (st.perk === "jugg") { G.myMaxHp = 250; G.myHp = 250; }
+      G.reloadUntil = 0;
+      G.perkAnim?.play(st.perk);
       G.hud.updateHpPerksUI();
       G.syncMyPose(true);
-      G.hud.showToast(`${st.icon} ${st.name} bu !`, st.color);
+      const actionMsg = {
+        stamina: "⚡ Gel aux glucides avalé — Endurance D+ active !",
+        jugg: "❤️ Plastron Mastodonte équipé — 250 HP !",
+        revive: "💙 Sérum Quick Revive injecté !",
+        speed: "🔄 Speed Cola avalé — Rechargement x2 !",
+        double: "🔥 Double Tap avalé — Dégâts +40% !"
+      };
+      G.hud.showToast(actionMsg[st.perk] || `${st.icon} ${st.name} activé !`, st.color);
     } else if (st.type === "ammo") {
       if (!G.spendPoints(st.cost)) return;
       G.fx.ammoRefill();
