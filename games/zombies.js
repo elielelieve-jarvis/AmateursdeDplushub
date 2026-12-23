@@ -37,6 +37,15 @@ import { createCombatGadgets, makeWeaponSlot } from "../zombies/combat_gadgets.j
 
 let activeCleanup = null;
 
+function isMeshVisibleInTree(obj) {
+  let cur = obj;
+  while (cur) {
+    if (cur.visible === false) return false;
+    cur = cur.parent;
+  }
+  return true;
+}
+
 export function mount(container, ctx) {
   const serverNow = () => (typeof ctx.now === "function" ? ctx.now() : Date.now());
   let latestState = null;
@@ -254,6 +263,14 @@ export function mount(container, ctx) {
     const startZ = myInit.z ?? fallbackSpawn.z;
     const startY = Math.max(myInit.y ?? fallbackSpawn.y ?? 0, getTerrainY(startX, startZ));
     G.pos.set(startX, startY, startZ);
+
+    // Raycast léger pour le laser tactique 1re personne (converge sur murs & zombies)
+    const fpLaserRay = new THREE.Raycaster();
+    const fpLaserDir = new THREE.Vector3();
+    const fpTmpZ = new THREE.Vector3();
+    const fpTmpClosest = new THREE.Vector3();
+    let fpLaserDist = 28;
+    let fpLaserTimer = 0;
 
     // Helpers partagés
     G.triggerCamShake = (amount = 0.04, durMs = 450) => {
@@ -964,11 +981,44 @@ export function mount(container, ctx) {
         reviveHoldTime = 0; repairHoldTime = 0;
       }
 
+      // Raycast laser 1re personne (uniquement si l'arme équipée possède un laser)
+      if (G.myStatus === "alive" && fpGun.userData.hasActiveLaser()) {
+        fpLaserTimer -= dt;
+        if (fpLaserTimer <= 0) {
+          fpLaserTimer = 0.035;
+          camera.getWorldDirection(fpLaserDir);
+          fpLaserRay.set(camera.position, fpLaserDir);
+          fpLaserRay.far = 75;
+          const hits = fpLaserRay.intersectObjects(G.worldMeshes, false);
+          let bestDist = 75;
+          for (let i = 0; i < hits.length; i++) {
+            if (hits[i].object && isMeshVisibleInTree(hits[i].object)) {
+              bestDist = hits[i].distance;
+              break;
+            }
+          }
+          for (const zm of G.zombieMeshes.values()) {
+            if (!zm.visible) continue;
+            const sc = zm.userData.isBoss ? 1.46 : 1.0;
+            fpTmpZ.set(zm.position.x, zm.position.y + 1.08 * sc, zm.position.z);
+            const proj = fpTmpZ.clone().sub(camera.position).dot(fpLaserDir);
+            if (proj > 0.6 && proj < bestDist) {
+              fpTmpClosest.copy(camera.position).addScaledVector(fpLaserDir, proj);
+              if (fpTmpClosest.distanceTo(fpTmpZ) <= 0.68 * sc) bestDist = proj;
+            }
+          }
+          fpLaserDist = bestDist;
+        }
+      }
+
       if (G.gunRecoil > 0) G.gunRecoil = Math.max(0, G.gunRecoil - dt * 8);
       if (G.knifeProg > 0) G.knifeProg = Math.max(0, G.knifeProg - dt * 4.5);
       const relProg = G.reloadUntil > now ? 1 - (G.reloadUntil - now) / G.reloadDur : 0;
       const walkBob = (G.myStatus === "alive" && G.onGround && mLen > 0 && !aimingNow) ? Math.sin(now * 0.012) * 0.012 : 0;
-      fpGun.userData.update(aimingNow, G.gunRecoil, relProg, G.knifeProg, now < G.flashUntil, walkBob, G.isRepairingNow, dt);
+      fpGun.userData.update(
+        aimingNow, G.gunRecoil, relProg, G.knifeProg, now < G.flashUntil,
+        walkBob, G.isRepairingNow, dt, G.myStatus === "alive" ? fpLaserDist : 0
+      );
 
       hud.updateBuffsHud(nowDate);
 
