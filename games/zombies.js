@@ -1,5 +1,6 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
 import {
+  PAP_TIERS,
   normalizePapLevel,
   getWeaponStats,
   animateZombieMesh,
@@ -19,20 +20,19 @@ import {
   DIFFICULTIES,
   DROP_META,
   computeWaveTotal
-} from "./zombies/config.js";
+} from "../zombies/config.js";
 import {
   createChaosAudioEngine,
   createDoomGoreFX,
   createLabelSprite,
   createRemotePlayerMesh,
   createStyledZombieMesh
-} from "./zombies/fx_chaos.js";
-import { ZOMBIE_STYLES, renderZombieLobby } from "./zombies/ui_lobby.js";
-import { createZombieHud } from "./zombies/ui_hud.js";
-import { createPhysicsNav } from "./zombies/physics_nav.js";
-import { createHostHorde } from "./zombies/host_horde.js";
-import { createCombatGadgets, makeWeaponSlot } from "./zombies/combat_gadgets.js";
-import { PAP_TIERS } from "../estetik/zombies_models.js";
+} from "../zombies/fx_chaos.js";
+import { ZOMBIE_STYLES, renderZombieLobby } from "../zombies/ui_lobby.js";
+import { createZombieHud } from "../zombies/ui_hud.js";
+import { createPhysicsNav } from "../zombies/physics_nav.js";
+import { createHostHorde } from "../zombies/host_horde.js";
+import { createCombatGadgets, makeWeaponSlot } from "../zombies/combat_gadgets.js";
 
 let activeCleanup = null;
 
