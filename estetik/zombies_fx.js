@@ -13,7 +13,7 @@ function getPapColorHex(papLevel) {
 }
 
 // =========================================================
-// 1. MOTEUR AUDIO PROCÉDURAL HAUTE PUISSANCE (43 ARMES + PaP 1-3)
+// 1. MOTEUR AUDIO PROCÉDURAL HAUTE PUISSANCE (45 ARMES + PaP 1-3)
 // =========================================================
 export function createZombieAudioFX() {
   let ac = null;
@@ -111,14 +111,13 @@ export function createZombieAudioFX() {
   }
 
   return {
-    // --- ARMES (43 MODÈLES + HARMONIQUES PaP 1 / 2 / 3) ---
+    // --- ARMES (45 MODÈLES + HARMONIQUES PaP 1 / 2 / 3) ---
     shoot(w, papInput = 0) {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
       const shape = w?.shape || "pistol";
       const papLvl = toPapLevel(papInput);
 
-      // Signature sonore progressive selon le niveau Pack-a-Punch
       if (papLvl === 1) {
         playTone(a, now, { type: "triangle", fStart: 1650, fEnd: 420, dur: 0.14, gain: 0.18 });
       } else if (papLvl === 2) {
@@ -129,7 +128,6 @@ export function createZombieAudioFX() {
         playTone(a, now, { type: "sine", fStart: 165, fEnd: 28, dur: 0.24, gain: 0.42, dist: 25 });
       }
 
-      // --- 10 NOUVELLES ARMES ---
       if (shape === "monkey") {
         playNoise(a, now, { dur: 0.12, filter: "bandpass", fStart: 1800, fEnd: 650, q: 2, gain: 0.28 });
         [784, 988, 1175, 1568].forEach((f, i) => {
@@ -176,10 +174,12 @@ export function createZombieAudioFX() {
         return;
       }
 
-      if (shape === "turret") {
-        playTone(a, now, { type: "square", fStart: 520, fEnd: 780, dur: 0.08, gain: 0.24 });
-        playTone(a, now, { type: "triangle", fStart: 780, fEnd: 1240, dur: 0.10, gain: 0.24, delay: 0.08 });
-        playNoise(a, now, { dur: 0.09, filter: "bandpass", fStart: 2200, fEnd: 1100, q: 3, gain: 0.25, delay: 0.05 });
+      // Déploiement des 3 tourelles TF2 (cliquetis mécanique + verrouillage)
+      if (shape === "turret" || shape === "turret_mortar" || shape === "turret_burst" || shape === "turret_pierce") {
+        playTone(a, now, { type: "square", fStart: 320, fEnd: 520, dur: 0.08, gain: 0.26 });
+        playTone(a, now, { type: "triangle", fStart: 620, fEnd: 1080, dur: 0.11, gain: 0.26, delay: 0.07 });
+        playTone(a, now, { type: "sine", fStart: 1280, fEnd: 1640, dur: 0.10, gain: 0.22, delay: 0.16 });
+        playNoise(a, now, { dur: 0.11, filter: "bandpass", fStart: 2400, fEnd: 950, q: 3, gain: 0.26, delay: 0.04 });
         return;
       }
 
@@ -195,7 +195,6 @@ export function createZombieAudioFX() {
         return;
       }
 
-      // --- 33 ARMES ORIGINALES ---
       if (shape === "raygun" || shape === "raygun2") {
         const mk2 = shape === "raygun2";
         const osc = a.createOscillator();
@@ -352,11 +351,10 @@ export function createZombieAudioFX() {
       playNoise(a, now, { dur: 0.09, filter: "lowpass", fStart: 3400, fEnd: 650, gain: 0.34, dist: 30 });
     },
 
-    // --- NOUVEAUX SONS TACTIQUES ---
+    // --- SONS TACTIQUES & 3 TOURELLES TF2 ---
     monkeyChime() {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
-      // Boîte à musique inquiétante + cymbales façon COD
       const seq = [659, 784, 659, 523, 659, 988];
       seq.forEach((f, i) => {
         playTone(a, now, { type: "triangle", fStart: f, fEnd: f, dur: 0.16, gain: 0.18, delay: i * 0.16 });
@@ -381,11 +379,33 @@ export function createZombieAudioFX() {
       playNoise(a, now, { dur: 1.05, filter: "lowpass", fStart: 2800, fEnd: 95, gain: 0.85, dist: 60, delay: 0.05 });
     },
 
-    turretShot() {
+    turretShot(turretType = "burst", papInput = 0) {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
-      playTone(a, now, { type: "sawtooth", fStart: 640, fEnd: 140, dur: 0.07, gain: 0.18, dist: 20 });
-      playNoise(a, now, { dur: 0.06, filter: "bandpass", fStart: 2600, fEnd: 900, q: 2, gain: 0.16 });
+      const papLvl = toPapLevel(papInput);
+
+      if (turretType === "mortar") {
+        // Coup sourd de mortier + départ d'obus
+        playTone(a, now, { type: "sine", fStart: 145, fEnd: 28, dur: 0.34, gain: 0.56, dist: 35 });
+        playNoise(a, now, { dur: 0.26, filter: "lowpass", fStart: 1200, fEnd: 160, gain: 0.44, dist: 30 });
+        if (papLvl >= 2) playTone(a, now, { type: "triangle", fStart: 920, fEnd: 260, dur: 0.16, gain: 0.16 });
+      } else if (turretType === "pierce") {
+        // Claquement railgun perforant
+        playTone(a, now, { type: "sawtooth", fStart: 1900 + papLvl * 240, fEnd: 95, dur: 0.22, gain: 0.28, dist: 55 });
+        playTone(a, now, { type: "sine", fStart: 185, fEnd: 34, dur: 0.22, gain: 0.42, dist: 20 });
+        playNoise(a, now, { dur: 0.14, filter: "highpass", fStart: 3200, fEnd: 900, gain: 0.24 });
+      } else {
+        // Rafale TF2 nerveuse
+        playTone(a, now, { type: "sawtooth", fStart: 640 + papLvl * 160, fEnd: 140, dur: 0.065, gain: 0.17, dist: 20 });
+        playNoise(a, now, { dur: 0.055, filter: "bandpass", fStart: 2700, fEnd: 900, q: 2, gain: 0.15 });
+      }
+    },
+
+    turretPickup() {
+      const a = ensure(); if (!a) return;
+      const now = a.currentTime;
+      playTone(a, now, { type: "triangle", fStart: 880, fEnd: 520, dur: 0.09, gain: 0.22 });
+      playTone(a, now, { type: "square", fStart: 420, fEnd: 240, dur: 0.08, gain: 0.18, delay: 0.08 });
     },
 
     healPulse() {
@@ -396,7 +416,6 @@ export function createZombieAudioFX() {
       });
     },
 
-    // --- ACHATS & INTERACTIONS ---
     mysteryBox(isWonder = false) {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
@@ -582,7 +601,7 @@ export function createZombieVFX(scene, camera) {
   const rings = [];
   const spheres = [];
   const particles = [];
-  const flyers = []; // Boomerangs & scies circulaires en vol !
+  const flyers = [];
 
   const muzzleLight = new THREE.PointLight(0xff7b00, 0, 14, 1.8);
   muzzleLight.position.set(0.25, -0.1, -1.0);
@@ -695,7 +714,6 @@ export function createZombieVFX(scene, camera) {
     const fireOuter = papCol || 0xff3b00;
     const fireCore = papLvl >= 2 ? 0xffffff : (papLvl === 1 ? 0xfef08a : 0xffb703);
 
-    // --- 10 NOUVELLES ARMES ---
     if (shape === "boomerang") {
       const col = papCol || 0x38bdf8;
       addCylinderBeam(from, to, 0.035 * scaleMult, col, 220, 0.7);
@@ -752,14 +770,24 @@ export function createZombieVFX(scene, camera) {
       return;
     }
 
-    if (shape === "monkey" || shape === "mine" || shape === "turret") {
-      const col = papCol || (shape === "monkey" ? 0xfacc15 : (shape === "mine" ? 0xef4444 : 0x2dd4bf));
-      addCylinderBeam(from, to, 0.026 * scaleMult, col, 160, 0.65);
-      addRing(to.clone().add(new THREE.Vector3(0, 0.12, 0)), new THREE.Vector3(0, 1, 0), 0.15, 1.3, col, 320, 0);
+    if (
+      shape === "monkey" || shape === "mine" || shape === "turret" ||
+      shape === "turret_mortar" || shape === "turret_burst" || shape === "turret_pierce"
+    ) {
+      const colMap = {
+        monkey: 0xfacc15,
+        mine: 0xef4444,
+        turret: 0x2dd4bf,
+        turret_mortar: 0xf97316,
+        turret_burst: 0x2dd4bf,
+        turret_pierce: 0xc084fc
+      };
+      const col = papCol || colMap[shape] || 0x2dd4bf;
+      addCylinderBeam(from, to, 0.028 * scaleMult, col, 180, 0.72);
+      addRing(to.clone().add(new THREE.Vector3(0, 0.12, 0)), new THREE.Vector3(0, 1, 0), 0.2, 1.6, col, 380, 0);
       return;
     }
 
-    // --- 33 ARMES ORIGINALES ---
     if (shape === "raygun" || shape === "raygun2") {
       const col = papCol || (shape === "raygun" ? 0x4ade80 : 0x22d3ee);
       addCylinderBeam(from, to, 0.045 * scaleMult, col, 190, 0.92);
@@ -875,17 +903,51 @@ export function createZombieVFX(scene, camera) {
       spawnShotFX(from, to, w, papInput, 1.0);
     },
 
-    // Tirs alliés 100% visibles avec les vrais effets de chaque arme !
     spawnRemoteShotFX(from, to, w, papInput = 0) {
       if (w) spawnShotFX(from, to, w, papInput, 1.45);
       else addCylinderBeam(from, to, 0.048, getPapColorHex(toPapLevel(papInput)) || 0xff6a00, 190, 0.94);
+    },
+
+    // Effets de tir dédiés pour les 3 tourelles TF2
+    spawnTurretShotFX(from, to, turretType = "burst", papInput = 0) {
+      const papLvl = toPapLevel(papInput);
+      const papCol = getPapColorHex(papLvl);
+      const dir = to.clone().sub(from);
+      const dist = dir.length();
+      if (dist < 0.08) return;
+      const nDir = dir.clone().normalize();
+
+      if (turretType === "mortar") {
+        // Trajectoire en arc lumineux pour l'obus de mortier !
+        const col = papCol || 0xf97316;
+        const mid = from.clone().lerp(to, 0.5);
+        mid.y += Math.min(7.5, Math.max(2.2, dist * 0.28));
+        addCylinderBeam(from, mid, 0.075, col, 260, 0.88);
+        addCylinderBeam(mid, to, 0.075, col, 260, 0.88);
+        addCylinderBeam(from, mid, 0.03, 0xfef08a, 220, 1.0);
+        addCylinderBeam(mid, to, 0.03, 0xfef08a, 220, 1.0);
+        addRing(from, nDir, 0.15, 0.75, col, 240, 2);
+      } else if (turretType === "pierce") {
+        // Rayon railgun perforant épais + anneaux de choc
+        const col = papCol || 0xc084fc;
+        addCylinderBeam(from, to, 0.072, col, 290, 0.94);
+        addCylinderBeam(from, to, 0.026, 0xffffff, 240, 1.0);
+        const steps = Math.min(5, Math.max(2, Math.floor(dist / 5)));
+        for (let i = 1; i <= steps; i++) {
+          addRing(from.clone().lerp(to, i / (steps + 1)), nDir, 0.10, 0.42, col, 280, 0);
+        }
+      } else {
+        // Rafale nerveuse
+        const col = papCol || 0x2dd4bf;
+        addCylinderBeam(from, to, 0.034, col, 140, 0.92);
+        addCylinderBeam(from, to, 0.015, 0xffffff, 110, 1.0);
+      }
     },
 
     spawnChainLightning(p1, p2) {
       spawnLightningArc(p1, p2, 0x38bdf8, 6, 0.5, 260);
     },
 
-    // Pilier orbital du ciel (Désignateur Orbital D+)
     spawnOrbitalBeam(pt, radius = 7.2, papInput = 0) {
       const col = getPapColorHex(toPapLevel(papInput)) || 0x38bdf8;
       const sky = pt.clone().add(new THREE.Vector3(0, 48, 0));
@@ -896,17 +958,18 @@ export function createZombieVFX(scene, camera) {
       spawnParticles(pt, 22, col, 10, 720, 10);
     },
 
-    // Effet visuel flaque de feu / napalm persistante
     spawnFirePoolTick(pt, radius = 3.2, papInput = 0) {
       const col = getPapColorHex(toPapLevel(papInput)) || 0xf97316;
       const jitter = new THREE.Vector3((Math.random() - 0.5) * radius, 0.25, (Math.random() - 0.5) * radius);
       addSphereBurst(pt.clone().add(jitter), 0.18, 0.65, Math.random() < 0.5 ? col : 0xfacc15, 380, 2.2, true);
     },
 
-    // Modèles 3D des gadgets posés sur le terrain (Singe COD, Mine Claymore, Tourelle Sentinelle)
-    createDeployableMesh(kind, papInput = 0) {
+    // Modèles 3D des gadgets posés (Singe COD, Mine Claymore, 3 Tourelles TF2 évolutives PaP 0..3)
+    createDeployableMesh(kind, papInput = 0, turretType = "burst") {
       const g = new THREE.Group();
-      const papCol = getPapColorHex(toPapLevel(papInput));
+      const papLvl = toPapLevel(papInput);
+      const papCol = getPapColorHex(papLvl);
+
       if (kind === "monkey") {
         const body = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.36, 0.24), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
         body.position.y = 0.26;
@@ -918,7 +981,10 @@ export function createZombieVFX(scene, camera) {
         ring.rotation.x = Math.PI / 2; ring.position.y = 0.08;
         g.add(body, head, cym, ring);
         g.userData = { kind, animPart: cym, ring };
-      } else if (kind === "mine") {
+        return g;
+      }
+
+      if (kind === "mine") {
         const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.12), new THREE.MeshLambertMaterial({ color: 0x365314 }));
         box.position.y = 0.15;
         const led = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), new THREE.MeshBasicMaterial({ color: papCol || 0xef4444 }));
@@ -927,19 +993,108 @@ export function createZombieVFX(scene, camera) {
         ring.rotation.x = Math.PI / 2; ring.position.y = 0.05;
         g.add(box, led, ring);
         g.userData = { kind, animPart: led, ring };
-      } else {
-        // Tourelle Sentinelle
-        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 0.45, 8), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
-        base.position.y = 0.24;
-        const head = new THREE.Group();
-        head.position.y = 0.68;
-        const gunBox = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.28, 0.56), new THREE.MeshLambertMaterial({ color: 0x0f766e }));
-        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.62, 6), new THREE.MeshBasicMaterial({ color: papCol || 0x2dd4bf }));
-        bar.rotation.x = Math.PI / 2; bar.position.set(0, 0.02, -0.45);
-        head.add(gunBox, bar);
-        g.add(base, head);
-        g.userData = { kind, animPart: head };
+        return g;
       }
+
+      // --- 3 TOURELLES PERMANENTES TF2 ---
+      const tType = kind === "turret_mortar" ? "mortar" : (kind === "turret_pierce" ? "pierce" : (turretType || "burst"));
+      const accentHex = papCol || (tType === "mortar" ? 0xf97316 : (tType === "pierce" ? 0xc084fc : 0x2dd4bf));
+      const hullHex = papLvl === 3 ? 0x16091f : (papLvl === 2 ? 0x0f172a : (papLvl === 1 ? 0xca8a04 : (
+        tType === "mortar" ? 0xb45309 : (tType === "pierce" ? 0x5b21b6 : 0x0f766e)
+      )));
+
+      const legMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+      const hullMat = new THREE.MeshLambertMaterial({
+        color: hullHex,
+        emissive: papLvl >= 2 ? (papLvl === 2 ? 0x083344 : 0x3b0764) : 0x000000,
+        emissiveIntensity: papLvl >= 2 ? 0.5 : 0
+      });
+      const metalMat = new THREE.MeshLambertMaterial({ color: papLvl > 0 ? accentHex : 0x475569 });
+      const glowMat = new THREE.MeshBasicMaterial({ color: accentHex });
+
+      // Trépied TF2 robuste + anneau lumineux au sol
+      for (let i = 0; i < 3; i++) {
+        const ang = (i / 3) * Math.PI * 2;
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.62, 0.09), legMat);
+        leg.position.set(Math.sin(ang) * 0.30, 0.26, Math.cos(ang) * 0.30);
+        leg.rotation.z = -Math.sin(ang) * 0.42;
+        leg.rotation.x = Math.cos(ang) * 0.42;
+        g.add(leg);
+      }
+      const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 0.56, 8), legMat);
+      pylon.position.y = 0.34;
+      const baseRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.62, 0.032, 6, 18),
+        new THREE.MeshBasicMaterial({ color: accentHex, transparent: true, opacity: 0.72 })
+      );
+      baseRing.rotation.x = Math.PI / 2;
+      baseRing.position.y = 0.06;
+      g.add(pylon, baseRing);
+
+      const head = new THREE.Group();
+      head.position.y = 0.76;
+
+      if (tType === "mortar") {
+        // Tourelle Mortier : caisson massif + tube d'artillerie incliné + tambour d'obus
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.36, 0.56), hullMat);
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.44, 10), legMat);
+        drum.rotation.z = Math.PI / 2; drum.position.set(0, -0.02, 0.14);
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.74, 10), metalMat);
+        tube.rotation.x = Math.PI / 2 - 0.38;
+        tube.position.set(0, 0.24, -0.34);
+        const muzzleRing = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.022, 6, 14), glowMat);
+        muzzleRing.position.set(0, 0.38, -0.66);
+        muzzleRing.rotation.x = -0.38;
+        const eye = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 0.04), glowMat);
+        eye.position.set(0, 0.06, -0.29);
+        head.add(body, drum, tube, muzzleRing, eye);
+      } else if (tType === "pierce") {
+        // Tourelle Perforante : long railgun bipoutre à cœur plasma
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.32, 0.64), hullMat);
+        const railL = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.09, 0.96), metalMat);
+        railL.position.set(-0.09, 0.05, -0.58);
+        const railR = railL.clone(); railR.position.x = 0.09;
+        const core = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.045, 0.90), glowMat);
+        core.position.set(0, 0.05, -0.56);
+        const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.32, 8), legMat);
+        scope.rotation.x = Math.PI / 2; scope.position.set(0, 0.23, -0.14);
+        const lens = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), glowMat);
+        lens.position.set(0, 0.23, -0.30);
+        head.add(body, railL, railR, core, scope, lens);
+      } else {
+        // Tourelle Rafale : style TF2 Sentry avec triple canon + œil laser
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.32, 0.56), hullMat);
+        const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.66, 6), metalMat);
+        b1.rotation.x = Math.PI / 2; b1.position.set(-0.08, 0.02, -0.48);
+        const b2 = b1.clone(); b2.position.set(0.08, 0.02, -0.48);
+        const b3 = b1.clone(); b3.position.set(0, 0.10, -0.48);
+        const clamp = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.018, 6, 12), glowMat);
+        clamp.position.set(0, 0.05, -0.68);
+        const sensor = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), glowMat);
+        sensor.position.set(0, 0.21, -0.16);
+        head.add(body, b1, b2, b3, clamp, sensor);
+      }
+
+      // Évolutions visuelles PaP II (ailerons) et PaP III (halo cosmique rotatif)
+      let papHalo = null;
+      if (papLvl >= 2) {
+        const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.38), glowMat);
+        wingL.position.set(-0.30, 0.06, -0.02);
+        const wingR = wingL.clone(); wingR.position.x = 0.30;
+        head.add(wingL, wingR);
+      }
+      if (papLvl >= 3) {
+        papHalo = new THREE.Group();
+        papHalo.position.set(0, 1.32, 0);
+        const h1 = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.022, 6, 18), glowMat);
+        const h2 = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.016, 6, 18), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+        h2.rotation.x = Math.PI / 3;
+        papHalo.add(h1, h2);
+        g.add(papHalo);
+      }
+
+      g.add(head);
+      g.userData = { kind: "turret", turretType: tType, animPart: head, papHalo, papLevel: papLvl };
       return g;
     },
 
