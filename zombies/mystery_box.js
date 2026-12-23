@@ -11,11 +11,11 @@ import { createLabelSprite } from "./fx_chaos.js";
 export const BOX_COST = 950;
 const BOX_ROLL_MS = 3600;
 const BOX_CLAIM_MS = 10500;
-const BOX_TEDDY_MS = 3400;
+const BOX_TROLL_MS = 4600;
 
-// Probabilité d'apparition du Nounours selon le nombre de tirages effectués sur le même spot
-function getTeddyChance(rollsAtSpot) {
-  if (rollsAtSpot < 3) return 0;      // 3 premiers tirages garantis sans Nounours
+// Probabilité d'apparition du Maxi Pénis selon le nombre de tirages sur le même spot
+function getTrollChance(rollsAtSpot) {
+  if (rollsAtSpot < 3) return 0; // 3 premiers tirages garantis sans déménagement
   if (rollsAtSpot === 3) return 0.18;
   if (rollsAtSpot === 4) return 0.35;
   if (rollsAtSpot === 5) return 0.55;
@@ -43,58 +43,122 @@ function makeQuestionTex(bg = "#4a2c11", fg = "#facc15") {
   return tex;
 }
 
-function createTeddyBearMesh() {
-  const g = new THREE.Group();
-  const furMat = new THREE.MeshLambertMaterial({ color: 0x8b5a2b });
-  const snoutMat = new THREE.MeshLambertMaterial({ color: 0xd4a373 });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff1133 });
-  const bowMat = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
+// =========================================================
+// MODÈLE 3D DU MAXI PÉNIS + MAIN ANIMÉE + JET BLANC DE PROPULSION
+// =========================================================
+function createMaxiPhallusRig() {
+  const group = new THREE.Group();
 
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), furMat);
-  body.scale.set(1.0, 1.15, 0.9);
-  body.position.y = 0.28;
+  const skinMat = new THREE.MeshLambertMaterial({ color: 0xf1b894 });
+  const skinDarkMat = new THREE.MeshLambertMaterial({ color: 0xdf9f78 });
+  const tipMat = new THREE.MeshLambertMaterial({ color: 0xe67e96 });
+  const handMat = new THREE.MeshLambertMaterial({ color: 0xe8b08a });
+  const cuffMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+  const whiteGlowMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff, transparent: true, opacity: 0.94, depthWrite: false
+  });
 
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), snoutMat);
-  belly.position.set(0, 0.27, 0.14);
+  // Base (bourses)
+  const ballGeo = new THREE.SphereGeometry(0.24, 12, 10);
+  const ballL = new THREE.Mesh(ballGeo, skinDarkMat);
+  ballL.position.set(-0.19, 0.16, 0.06);
+  ballL.scale.set(1.0, 1.12, 1.0);
+  const ballR = new THREE.Mesh(ballGeo, skinDarkMat);
+  ballR.position.set(0.19, 0.16, 0.06);
+  ballR.scale.set(1.0, 1.12, 1.0);
+  group.add(ballL, ballR);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.20, 10, 10), furMat);
-  head.position.y = 0.62;
+  // Corps & gland (groupe qui gonfle pendant l'action)
+  const shaftGroup = new THREE.Group();
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.195, 1.08, 14), skinMat);
+  shaft.position.y = 0.68;
 
-  const snout = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), snoutMat);
-  snout.position.set(0, 0.58, 0.17);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), new THREE.MeshBasicMaterial({ color: 0x111827 }));
-  nose.position.set(0, 0.61, 0.24);
+  // Veine stylisée en relief
+  const vein = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.025, 0.88, 6), skinDarkMat);
+  vein.position.set(0.06, 0.66, 0.175);
+  vein.rotation.z = -0.06;
 
-  const earL = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), furMat);
-  earL.position.set(-0.16, 0.78, 0);
-  const earR = earL.clone(); earR.position.x = 0.16;
+  // Couronne + gland
+  const ridge = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.042, 8, 16), tipMat);
+  ridge.rotation.x = Math.PI / 2;
+  ridge.position.y = 1.22;
 
-  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), eyeMat);
-  eyeL.position.set(-0.075, 0.66, 0.17);
-  const eyeR = eyeL.clone(); eyeR.position.x = 0.075;
+  const glans = new THREE.Mesh(new THREE.SphereGeometry(0.215, 14, 12), tipMat);
+  glans.scale.set(1.0, 1.22, 1.0);
+  glans.position.y = 1.36;
 
-  const bow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.05), bowMat);
-  bow.position.set(0, 0.45, 0.19);
+  const slit = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.08, 0.06), new THREE.MeshBasicMaterial({ color: 0x9d174d }));
+  slit.position.set(0, 1.59, 0.02);
 
-  const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.16, 4, 6), furMat);
-  armL.position.set(-0.24, 0.40, 0.06); armL.rotation.z = 0.75; armL.rotation.x = -0.4;
-  const armR = armL.clone(); armR.position.x = 0.24; armR.rotation.z = -0.75;
+  shaftGroup.add(shaft, vein, ridge, glans, slit);
+  group.add(shaftGroup);
 
-  const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.16, 4, 6), furMat);
-  legL.position.set(-0.12, 0.10, 0.12); legL.rotation.x = Math.PI / 2;
-  const legR = legL.clone(); legR.position.x = 0.12;
+  // Main enroulée autour du fût qui coulisse de haut en bas
+  const handPivot = new THREE.Group();
+  handPivot.position.set(0, 0.62, 0);
 
-  g.add(body, belly, head, snout, nose, earL, earR, eyeL, eyeR, bow, armL, armR, legL, legR);
-  g.scale.setScalar(1.25);
-  return g;
+  const gripRing = new THREE.Mesh(new THREE.TorusGeometry(0.215, 0.062, 8, 14), handMat);
+  gripRing.rotation.x = Math.PI / 2;
+
+  for (let i = 0; i < 4; i++) {
+    const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.18, 4, 6), handMat);
+    f.rotation.z = Math.PI / 2;
+    f.position.set(0.02, -0.10 + i * 0.068, 0.215);
+    handPivot.add(f);
+  }
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, 0.24), handMat);
+  palm.position.set(0.24, 0, 0.02);
+  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.14, 4, 6), handMat);
+  thumb.position.set(0.12, 0.14, -0.18);
+  thumb.rotation.set(0.4, 0, 0.7);
+  const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.11, 0.34, 8), cuffMat);
+  wrist.rotation.z = Math.PI / 2;
+  wrist.position.set(0.45, -0.02, 0.02);
+
+  handPivot.add(gripRing, palm, thumb, wrist);
+  group.add(handPivot);
+
+  // Jet blanc propulsif sortant du sommet au climax
+  const jetGroup = new THREE.Group();
+  jetGroup.position.set(0, 1.62, 0);
+  jetGroup.visible = false;
+
+  const jetGeo = new THREE.CylinderGeometry(0.22, 0.065, 1.0, 10, 1, true);
+  jetGeo.translate(0, 0.5, 0);
+  const jetBeam = new THREE.Mesh(jetGeo, whiteGlowMat);
+
+  const jetCoreGeo = new THREE.CylinderGeometry(0.09, 0.035, 1.0, 8, 1, true);
+  jetCoreGeo.translate(0, 0.5, 0);
+  const jetCore = new THREE.Mesh(jetCoreGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+
+  const splashCrown = new THREE.Mesh(
+    new THREE.TorusGeometry(0.32, 0.075, 6, 14),
+    whiteGlowMat
+  );
+  splashCrown.rotation.x = Math.PI / 2;
+  splashCrown.position.y = 0.08;
+
+  jetGroup.add(jetBeam, jetCore, splashCrown);
+  group.add(jetGroup);
+
+  group.scale.setScalar(1.32);
+  return { group, shaftGroup, handPivot, jetGroup, jetBeam, jetCore, splashCrown };
 }
 
-// Micro-synthé local pour les clics de roulette casino & le rire du Nounours
+// Micro-synthé local : roulette casino, va-et-vient accéléré, tir blanc & téléportation
 function createBoxAudio() {
   let ac = null;
+  let noiseBuf = null;
+
   const ensure = () => {
     try {
-      if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+      if (!ac) {
+        ac = new (window.AudioContext || window.webkitAudioContext)();
+        const len = Math.floor(ac.sampleRate * 1.0);
+        noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
+        const ch = noiseBuf.getChannelData(0);
+        for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+      }
       if (ac.state === "suspended") ac.resume();
     } catch {}
     return ac;
@@ -114,24 +178,62 @@ function createBoxAudio() {
     osc.start(now); osc.stop(now + 0.055);
   }
 
-  function teddyLaugh() {
-    const a = ensure(); if (!a) return;
+  function strokeTick(intensity = 0.5) {
+    const a = ensure(); if (!a || !noiseBuf) return;
     const now = a.currentTime;
-    // "Hi-hi-hi-ha-haaa !" sinistre façon boîte COD
-    const notes = [880, 988, 784, 932, 698, 523, 392];
-    notes.forEach((f, i) => {
-      const d = i * 0.13;
-      const osc = a.createOscillator();
-      const g = a.createGain();
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(f, now + d);
-      osc.frequency.exponentialRampToValueAtTime(f * 0.72, now + d + 0.12);
-      g.gain.setValueAtTime(0.001, now + d);
-      g.gain.linearRampToValueAtTime(0.18, now + d + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.001, now + d + 0.14);
-      osc.connect(g); g.connect(a.destination);
-      osc.start(now + d); osc.stop(now + d + 0.16);
-    });
+    const src = a.createBufferSource();
+    src.buffer = noiseBuf;
+    const bp = a.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(420 + intensity * 720, now);
+    bp.frequency.exponentialRampToValueAtTime(190 + intensity * 240, now + 0.065);
+    bp.Q.value = 3.2;
+    const g = a.createGain();
+    g.gain.setValueAtTime(0.18 + intensity * 0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    src.connect(bp); bp.connect(g); g.connect(a.destination);
+    src.start(now, Math.random() * 0.4, 0.08);
+
+    // Petit couinement comique qui monte en fréquence
+    const osc = a.createOscillator();
+    const og = a.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(175 + intensity * 260, now);
+    osc.frequency.exponentialRampToValueAtTime(240 + intensity * 380, now + 0.055);
+    og.gain.setValueAtTime(0.10, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    osc.connect(og); og.connect(a.destination);
+    osc.start(now); osc.stop(now + 0.065);
+  }
+
+  function climaxBlast() {
+    const a = ensure(); if (!a || !noiseBuf) return;
+    const now = a.currentTime;
+
+    // Pression + gros geyser liquide + envolée vers le ciel
+    const src = a.createBufferSource();
+    src.buffer = noiseBuf;
+    const flt = a.createBiquadFilter();
+    flt.type = "bandpass";
+    flt.frequency.setValueAtTime(1600, now);
+    flt.frequency.exponentialRampToValueAtTime(320, now + 0.95);
+    flt.Q.value = 1.6;
+    const ng = a.createGain();
+    ng.gain.setValueAtTime(0.55, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
+    src.connect(flt); flt.connect(ng); ng.connect(a.destination);
+    src.start(now, 0, 1.0);
+
+    const osc = a.createOscillator();
+    const og = a.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(980, now + 0.55);
+    osc.frequency.exponentialRampToValueAtTime(260, now + 1.05);
+    og.gain.setValueAtTime(0.24, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+    osc.connect(og); og.connect(a.destination);
+    osc.start(now); osc.stop(now + 1.12);
   }
 
   function teleportWhoosh() {
@@ -140,12 +242,12 @@ function createBoxAudio() {
     const osc = a.createOscillator();
     const g = a.createGain();
     osc.type = "sine";
-    osc.frequency.setValueAtTime(220, now);
-    osc.frequency.exponentialRampToValueAtTime(1400, now + 0.45);
-    g.gain.setValueAtTime(0.24, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.50);
+    osc.frequency.setValueAtTime(260, now);
+    osc.frequency.exponentialRampToValueAtTime(1350, now + 0.42);
+    g.gain.setValueAtTime(0.22, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
     osc.connect(g); g.connect(a.destination);
-    osc.start(now); osc.stop(now + 0.52);
+    osc.start(now); osc.stop(now + 0.48);
   }
 
   function dispose() {
@@ -153,7 +255,7 @@ function createBoxAudio() {
     ac = null;
   }
 
-  return { tick, teddyLaugh, teleportWhoosh, dispose };
+  return { tick, strokeTick, climaxBlast, teleportWhoosh, dispose };
 }
 
 export function createMysteryBox(G) {
@@ -174,53 +276,54 @@ export function createMysteryBox(G) {
 
   // --- CONSTRUCTION DU COFFRE 3D ARTICULÉ ---
   const chestGroup = new THREE.Group();
+  const chestVisualGroup = new THREE.Group(); // Se soulève dans le jet blanc sans casser les coordonnées du spot
+  chestGroup.add(chestVisualGroup);
+
   const woodMat = new THREE.MeshLambertMaterial({ color: 0x6b3e1b });
   const darkTrimMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
   const goldMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
   const qMat = new THREE.MeshLambertMaterial({ map: makeQuestionTex() });
 
-  // Socle de terrain sous le coffre (pour épouser les pentes sans léviter)
+  // Socle fixe au sol
   const plinthMesh = new THREE.Mesh(new THREE.BoxGeometry(2.45, 1.3, 1.28), darkTrimMat);
   plinthMesh.position.y = -0.64;
   chestGroup.add(plinthMesh);
 
-  // Corps du coffre (ajouté à worldMeshes pour le raycast)
+  // Corps du coffre
   const baseBox = new THREE.Mesh(
     new THREE.BoxGeometry(2.22, 0.86, 1.06),
     [woodMat, woodMat, woodMat, woodMat, qMat, qMat]
   );
   baseBox.position.y = 0.43;
-  chestGroup.add(baseBox);
+  chestVisualGroup.add(baseBox);
   G.worldMeshes.push(baseBox);
 
-  // Coins métalliques & fermoirs dorés
   [-1.08, 1.08].forEach((cx) => {
     [-0.50, 0.50].forEach((cz) => {
       const corner = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.88, 0.10), darkTrimMat);
       corner.position.set(cx, 0.44, cz);
-      chestGroup.add(corner);
+      chestVisualGroup.add(corner);
     });
   });
   [-0.65, 0.65].forEach((cx) => {
     const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.28, 1.12), goldMat);
     clasp.position.set(cx, 0.78, 0);
-    chestGroup.add(clasp);
+    chestVisualGroup.add(clasp);
   });
 
-  // Lueur intérieure dorée quand le coffre s'ouvre
   const innerGlowMat = new THREE.MeshBasicMaterial({
     color: 0xfde047, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending
   });
   const innerGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.02, 0.88), innerGlowMat);
   innerGlow.rotation.x = -Math.PI / 2;
   innerGlow.position.y = 0.865;
-  chestGroup.add(innerGlow);
+  chestVisualGroup.add(innerGlow);
 
-  const boxLight = new THREE.PointLight(0xfacc15, 0, 16, 1.5);
+  const boxLight = new THREE.PointLight(0xfacc15, 0, 18, 1.5);
   boxLight.position.set(0, 1.45, 0);
-  chestGroup.add(boxLight);
+  chestVisualGroup.add(boxLight);
 
-  // Couvercle articulé sur charnière arrière (z = -0.53)
+  // Couvercle articulé sur charnière arrière
   const lidPivot = new THREE.Group();
   lidPivot.position.set(0, 0.86, -0.53);
   const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.18, 1.12), woodMat);
@@ -228,9 +331,9 @@ export function createMysteryBox(G) {
   const lidTrim = new THREE.Mesh(new THREE.BoxGeometry(2.32, 0.06, 1.16), goldMat);
   lidTrim.position.set(0, 0.02, 0.53);
   lidPivot.add(lidMesh, lidTrim);
-  chestGroup.add(lidPivot);
+  chestVisualGroup.add(lidPivot);
 
-  // Pilier lumineux vers le ciel (repère l'emplacement actif sur toute la map)
+  // Pilier lumineux vers le ciel
   const beamMat = new THREE.MeshBasicMaterial({
     color: 0xfacc15, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
   });
@@ -243,23 +346,27 @@ export function createMysteryBox(G) {
   signSprite.position.y = 2.35;
   chestGroup.add(signSprite);
 
-  // Pivot d'affichage de l'arme en roulette ou du Nounours
+  // Pivot d'affichage de l'arme en roulette ou du Maxi Pénis
   const displayPivot = new THREE.Group();
   displayPivot.position.set(0, 0.9, 0);
   displayPivot.visible = false;
-  chestGroup.add(displayPivot);
+  chestVisualGroup.add(displayPivot);
 
-  const teddyMesh = createTeddyBearMesh();
-  teddyMesh.visible = false;
-  displayPivot.add(teddyMesh);
+  const phallusRig = createMaxiPhallusRig();
+  phallusRig.group.visible = false;
+  displayPivot.add(phallusRig.group);
 
   const previewCache = new Map();
   let shownPreviewMesh = null;
   let resultLabelSprite = null;
 
+  // Projectiles blancs qui transportent la boîte en arc de cercle vers le nouveau spot !
+  const dropGeo = new THREE.SphereGeometry(0.24, 8, 8);
+  const dropMatBase = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.96 });
+  const flightDrops = [];
+
   G.scene.add(chestGroup);
 
-  // Collider dynamique unique qui suit la boîte active
   const boxCollider = {
     minX: -1, maxX: 1, minY: 0, maxY: 1.2, minZ: -1, maxZ: 1, active: true
   };
@@ -294,7 +401,7 @@ export function createMysteryBox(G) {
   let state = {
     spotIdx: 0,
     rollsAtSpot: 0,
-    status: "idle", // "idle" | "rolling" | "ready" | "teddy"
+    status: "idle",
     ownerId: "",
     ownerName: "",
     weaponId: "",
@@ -307,17 +414,91 @@ export function createMysteryBox(G) {
   };
 
   let appliedSpotIdx = -1;
+  let hasSyncedOnce = false;
   let lastRollIdPlayed = "";
-  let lastTeddyLaughRollId = "";
+  let lastTrollStartRollId = "";
+  let lastClimaxRollId = "";
   let lastRefundRollId = "";
   let lastFinalLabelRollId = "";
   let rouletteNextSwapAt = 0;
   let rouletteTickCount = 0;
+  let strokePhase = 0;
+  let lastStrokeHalf = 0;
   let lidAngle = 0;
 
   const roulettePool = WEAPONS.filter((w) => w.id !== "m1911");
 
-  function setActiveSpotPosition(idx) {
+  function resetChestVisualTransform() {
+    chestVisualGroup.position.set(0, 0, 0);
+    chestVisualGroup.rotation.set(0, 0, 0);
+    chestVisualGroup.scale.set(1, 1, 1);
+  }
+
+  function spawnWhiteArcStream(fromSpot, toSpot) {
+    const p0 = new THREE.Vector3(fromSpot.x, fromSpot.y + 2.4, fromSpot.z);
+    const p2 = new THREE.Vector3(toSpot.x, toSpot.y + 1.2, toSpot.z);
+    const dist = p0.distanceTo(p2);
+    const p1 = p0.clone().lerp(p2, 0.5);
+    p1.y = Math.max(p0.y, p2.y) + Math.min(22, Math.max(10, dist * 0.42));
+
+    const nowMs = performance.now();
+    // 26 gouttes/comètes blanches qui volent en arc vers la nouvelle destination
+    for (let i = 0; i < 26; i++) {
+      const mat = dropMatBase.clone();
+      const mesh = new THREE.Mesh(dropGeo, mat);
+      const isHead = i === 0;
+      const sc = isHead ? 2.4 : (0.55 + Math.random() * 1.15);
+      mesh.scale.set(sc, sc * 1.35, sc);
+      mesh.position.copy(p0);
+      G.scene.add(mesh);
+
+      const jitter = new THREE.Vector3(
+        (Math.random() - 0.5) * (isHead ? 0 : 1.6),
+        (Math.random() - 0.5) * (isHead ? 0 : 1.4),
+        (Math.random() - 0.5) * (isHead ? 0 : 1.6)
+      );
+      flightDrops.push({
+        mesh,
+        mat,
+        p0: p0.clone(),
+        p1: p1.clone().add(jitter),
+        p2: p2.clone(),
+        bornAt: nowMs + i * 38,
+        dur: 1350 + Math.random() * 250,
+        isHead
+      });
+    }
+  }
+
+  function updateFlightDrops(nowPerf) {
+    for (let i = flightDrops.length - 1; i >= 0; i--) {
+      const d = flightDrops[i];
+      if (nowPerf < d.bornAt) {
+        d.mesh.visible = false;
+        continue;
+      }
+      d.mesh.visible = true;
+      const t = (nowPerf - d.bornAt) / d.dur;
+      if (t >= 1) {
+        if (d.isHead) {
+          G.vfx.spawnSparkleBurst(d.p2, 0xffffff, 26);
+        }
+        G.scene.remove(d.mesh);
+        d.mat.dispose();
+        flightDrops.splice(i, 1);
+        continue;
+      }
+      const u = 1 - t;
+      d.mesh.position.set(
+        u * u * d.p0.x + 2 * u * t * d.p1.x + t * t * d.p2.x,
+        u * u * d.p0.y + 2 * u * t * d.p1.y + t * t * d.p2.y,
+        u * u * d.p0.z + 2 * u * t * d.p1.z + t * t * d.p2.z
+      );
+      d.mat.opacity = t > 0.8 ? (1 - t) * 4.5 : 0.94;
+    }
+  }
+
+  function setActiveSpotPosition(idx, silent = false) {
     const safeIdx = ((idx % spots.length) + spots.length) % spots.length;
     const sp = spots[safeIdx];
     const prevIdx = appliedSpotIdx;
@@ -326,6 +507,7 @@ export function createMysteryBox(G) {
     chestGroup.position.set(sp.x, sp.y, sp.z);
     chestGroup.rotation.y = sp.rotY || 0;
     plinthMesh.visible = Boolean(sp.onTerrain);
+    resetChestVisualTransform();
 
     const rotated = Math.abs(Math.sin(sp.rotY || 0)) > 0.5;
     const hw = rotated ? 0.58 : 1.14;
@@ -340,21 +522,21 @@ export function createMysteryBox(G) {
 
     padGroups.forEach((pg, i) => { pg.visible = i !== safeIdx; });
 
-    if (prevIdx !== -1 && prevIdx !== safeIdx) {
+    if (!silent && prevIdx !== -1 && prevIdx !== safeIdx) {
       boxAudio.teleportWhoosh();
-      G.vfx.spawnSparkleBurst(new THREE.Vector3(sp.x, sp.y + 0.9, sp.z), 0xfacc15, 28);
-      G.hud.showToast(`🎁 La Boîte Mystère s'est téléportée : ${sp.name} !`, "#facc15");
+      G.vfx.spawnSparkleBurst(new THREE.Vector3(sp.x, sp.y + 0.9, sp.z), 0xffffff, 28);
+      G.hud.showToast(`💦 La Boîte Mystère a atterri : ${sp.name} !`, "#facc15");
     }
   }
 
   function showWeaponPreview(wId) {
-    teddyMesh.visible = false;
+    phallusRig.group.visible = false;
+    phallusRig.jetGroup.visible = false;
     if (shownPreviewMesh) shownPreviewMesh.visible = false;
     if (!wId) return;
     if (!previewCache.has(wId)) {
       const m = createThirdPersonWeaponMesh(wId, 0, false);
       m.scale.setScalar(1.25);
-      // Centre approximativement le modèle au-dessus du coffre
       m.position.set(0, 0, 0.22);
       displayPivot.add(m);
       previewCache.set(wId, m);
@@ -374,8 +556,8 @@ export function createMysteryBox(G) {
 
   function setResultLabel(text, borderCol) {
     clearResultLabel();
-    resultLabelSprite = createLabelSprite(text, borderCol, "rgba(12,16,28,0.94)", 3.5);
-    resultLabelSprite.position.set(0, 2.95, 0);
+    resultLabelSprite = createLabelSprite(text, borderCol, "rgba(12,16,28,0.94)", 3.8);
+    resultLabelSprite.position.set(0, 3.1, 0);
     chestGroup.add(resultLabelSprite);
   }
 
@@ -390,19 +572,23 @@ export function createMysteryBox(G) {
 
   function sync(remoteBox) {
     if (!remoteBox || typeof remoteBox.spotIdx !== "number") {
-      if (appliedSpotIdx === -1) setActiveSpotPosition(0);
+      if (appliedSpotIdx === -1) setActiveSpotPosition(0, true);
       return;
     }
+    const isFirstSync = !hasSyncedOnce;
+    hasSyncedOnce = true;
+
     state = { ...state, ...remoteBox };
     if (appliedSpotIdx !== state.spotIdx) {
-      setActiveSpotPosition(state.spotIdx);
+      setActiveSpotPosition(state.spotIdx, isFirstSync);
     }
 
-    // Joue le jingle dès qu'un nouveau tirage démarre (pour tous les joueurs proches)
     if (state.rollId && state.rollId !== lastRollIdPlayed && state.status !== "idle") {
       lastRollIdPlayed = state.rollId;
       rouletteNextSwapAt = 0;
       rouletteTickCount = 0;
+      strokePhase = 0;
+      lastStrokeHalf = 0;
       clearResultLabel();
       const sp = spots[appliedSpotIdx];
       if (sp) {
@@ -415,6 +601,8 @@ export function createMysteryBox(G) {
   }
 
   function update(dt, nowDate) {
+    updateFlightDrops(performance.now());
+
     const phase = getEffectivePhase(nowDate);
     const sp = spots[appliedSpotIdx];
     if (!sp) return;
@@ -424,8 +612,10 @@ export function createMysteryBox(G) {
     lidPivot.rotation.x = lidAngle;
 
     if (phase === "idle") {
+      resetChestVisualTransform();
       displayPivot.visible = false;
-      teddyMesh.visible = false;
+      phallusRig.group.visible = false;
+      phallusRig.jetGroup.visible = false;
       if (shownPreviewMesh) shownPreviewMesh.visible = false;
       clearResultLabel();
       boxLight.intensity = Math.max(0, boxLight.intensity - dt * 30);
@@ -440,6 +630,7 @@ export function createMysteryBox(G) {
     displayPivot.visible = true;
 
     if (phase === "rolling") {
+      resetChestVisualTransform();
       const t = Math.max(0, Math.min(1, (nowDate - state.startedAt) / BOX_ROLL_MS));
       const easeOut = 1 - Math.pow(1 - t, 3);
       displayPivot.position.y = 0.72 + easeOut * 1.18;
@@ -448,8 +639,8 @@ export function createMysteryBox(G) {
       boxLight.color.setHex(0xfacc15);
       innerGlowMat.opacity = 0.65 + Math.sin(nowDate * 0.02) * 0.2;
       beamMat.opacity = 0.28;
+      beamMat.color.setHex(0xfacc15);
 
-      // Roulette qui ralentit progressivement façon machine à sous
       if (nowDate >= rouletteNextSwapAt) {
         const stepMs = 75 + Math.pow(t, 2.2) * 260;
         rouletteNextSwapAt = nowDate + stepMs;
@@ -464,36 +655,105 @@ export function createMysteryBox(G) {
 
     if (phase === "teddy") {
       if (shownPreviewMesh) shownPreviewMesh.visible = false;
-      teddyMesh.visible = true;
-      const t = Math.max(0, Math.min(1, (nowDate - state.readyAt) / BOX_TEDDY_MS));
+      phallusRig.group.visible = true;
+      const t = Math.max(0, Math.min(1, (nowDate - state.readyAt) / BOX_TROLL_MS));
 
-      // Rire + remboursement unique + annonce dès l'apparition du Nounours
-      if (state.rollId !== lastTeddyLaughRollId) {
-        lastTeddyLaughRollId = state.rollId;
-        boxAudio.teddyLaugh();
-        setResultLabel("🧸 NOUNOURS ! LA BOÎTE S'ENVOLE !", "#ef4444");
-        G.vfx.spawnSparkleBurst(new THREE.Vector3(sp.x, sp.y + 1.5, sp.z), 0xef4444, 26);
+      // Début de la séquence Maxi Pénis + remboursement unique
+      if (state.rollId !== lastTrollStartRollId) {
+        lastTrollStartRollId = state.rollId;
+        strokePhase = 0;
+        lastStrokeHalf = 0;
+        setResultLabel("🍆 OH NON ! LE MAXI CHIBRE !", "#f472b6");
+        G.vfx.spawnSparkleBurst(new THREE.Vector3(sp.x, sp.y + 1.4, sp.z), 0xf472b6, 22);
         if (state.ownerId === G.ctx.myId && state.rollId !== lastRefundRollId) {
           lastRefundRollId = state.rollId;
           G.myPoints += BOX_COST;
           G.syncMyStats();
-          G.hud.showToast("🧸 NOUNOURS ! +950 pts remboursés — La Boîte déménage !", "#ef4444");
+          G.hud.showToast("🍆 MAXI CHIBRE ! +950 pts remboursés — Ça va gicler !", "#f472b6");
         } else {
-          G.hud.showToast("🧸 NOUNOURS ! La Boîte Mystère change d'emplacement !", "#ef4444");
+          G.hud.showToast("🍆 MAXI CHIBRE dans la boîte ! Elle va bientôt s'envoler !", "#f472b6");
         }
       }
 
-      // Le Nounours s'envole dans le faisceau rouge vers le ciel
-      displayPivot.position.y = 1.9 + Math.pow(t, 1.8) * 7.5;
-      displayPivot.rotation.y += dt * (4 + t * 14);
-      boxLight.intensity = 34 * (1 - t * 0.6);
-      boxLight.color.setHex(0xef4444);
-      beamMat.color.setHex(0xef4444);
-      beamMat.opacity = 0.42 * (1 - t * 0.5);
+      if (t < 0.62) {
+        // Phase 1 : va-et-vient accéléré + gonflement + vibrations du coffre
+        const p = t / 0.62;
+        displayPivot.position.y = 0.85 + Math.min(1, p * 2.5) * 0.45;
+        displayPivot.rotation.y += dt * (1.2 + p * 1.4);
+
+        const speed = 13 + p * 28;
+        strokePhase += dt * speed;
+        const halfIdx = Math.floor(strokePhase / Math.PI);
+        if (halfIdx !== lastStrokeHalf) {
+          lastStrokeHalf = halfIdx;
+          const dist = Math.hypot(G.pos.x - sp.x, G.pos.z - sp.z);
+          if (dist < 30) boxAudio.strokeTick(p);
+        }
+
+        phallusRig.handPivot.position.y = 0.64 + Math.sin(strokePhase) * 0.30;
+        phallusRig.handPivot.rotation.z = Math.sin(strokePhase) * 0.14;
+        phallusRig.shaftGroup.scale.set(1 + p * 0.16, 1 + p * 0.18, 1 + p * 0.16);
+        phallusRig.group.rotation.z = Math.sin(strokePhase * 0.5) * (0.04 + p * 0.09);
+        phallusRig.jetGroup.visible = false;
+
+        // Le coffre tremble de plus en plus juste avant le climax
+        if (p > 0.65) {
+          const vib = (p - 0.65) * 0.14;
+          chestVisualGroup.position.set(
+            (Math.random() - 0.5) * vib,
+            0,
+            (Math.random() - 0.5) * vib
+          );
+        } else {
+          chestVisualGroup.position.set(0, 0, 0);
+        }
+
+        boxLight.color.setHex(0xf472b6);
+        boxLight.intensity = 20 + p * 22;
+        beamMat.color.setHex(0xf472b6);
+        beamMat.opacity = 0.25 + p * 0.20;
+      } else {
+        // Phase 2 : CLIMAX — Tir blanc propulsif qui emporte la boîte vers le nouveau spot !
+        const c = (t - 0.62) / 0.38;
+        if (state.rollId !== lastClimaxRollId) {
+          lastClimaxRollId = state.rollId;
+          boxAudio.climaxBlast();
+          setResultLabel("💦 PROPULSION LACTÉE ! LA BOÎTE S'ENVOLE !", "#ffffff");
+          G.vfx.spawnSparkleBurst(new THREE.Vector3(sp.x, sp.y + 2.2, sp.z), 0xffffff, 36);
+          const dist = Math.hypot(G.pos.x - sp.x, G.pos.z - sp.z);
+          if (dist < 20) G.triggerCamShake(0.032, 480);
+
+          const nextIdx = typeof state.nextSpotIdx === "number" ? state.nextSpotIdx : ((appliedSpotIdx + 1) % spots.length);
+          const nextSpot = spots[nextIdx] || spots[0];
+          spawnWhiteArcStream(sp, nextSpot);
+        }
+
+        phallusRig.handPivot.position.y = 0.52;
+        phallusRig.jetGroup.visible = true;
+        const jetHeight = 1.5 + Math.min(1, c * 3.5) * 18.0;
+        const pulse = 1 + Math.sin(nowDate * 0.05) * 0.22;
+        phallusRig.jetBeam.scale.set(pulse * (1.2 + c * 0.6), jetHeight, pulse * (1.2 + c * 0.6));
+        phallusRig.jetCore.scale.set(pulse, jetHeight, pulse);
+        phallusRig.splashCrown.scale.setScalar(1 + c * 3.2);
+
+        // Le coffre entier décolle dans le jet blanc vers le ciel
+        const liftY = Math.pow(c, 1.55) * 15.5;
+        chestVisualGroup.position.set(0, liftY, 0);
+        chestVisualGroup.rotation.y = c * Math.PI * 3.5;
+        chestVisualGroup.rotation.z = Math.sin(c * Math.PI) * 0.25;
+        const shrink = c > 0.72 ? Math.max(0.05, 1 - (c - 0.72) / 0.28) : 1.0;
+        chestVisualGroup.scale.setScalar(shrink);
+
+        boxLight.color.setHex(0xffffff);
+        boxLight.intensity = 46 * (1 - c * 0.7);
+        beamMat.color.setHex(0xffffff);
+        beamMat.opacity = 0.58 * (1 - c * 0.65);
+      }
       return;
     }
 
     // phase === "ready" : l'arme gagnée flotte et attend d'être récupérée
+    resetChestVisualTransform();
     const wDef = WEAPON_BY_ID[state.weaponId] || WEAPONS[0];
     showWeaponPreview(wDef.id);
     if (state.rollId !== lastFinalLabelRollId) {
@@ -512,6 +772,7 @@ export function createMysteryBox(G) {
     displayPivot.rotation.y += dt * 1.9;
     boxLight.intensity = 26 * (1 - sinkFrac * 0.7);
     boxLight.color.setHex(new THREE.Color(wDef.tr || "#facc15").getHex());
+    beamMat.color.setHex(0xfacc15);
     beamMat.opacity = 0.26 * (1 - sinkFrac * 0.5);
   }
 
@@ -573,7 +834,6 @@ export function createMysteryBox(G) {
       };
     }
 
-    // Si le joueur s'approche d'un socle vide, on l'informe que la boîte est ailleurs
     for (let i = 0; i < spots.length; i++) {
       if (i === appliedSpotIdx) continue;
       const other = spots[i];
@@ -604,7 +864,7 @@ export function createMysteryBox(G) {
     if (G.recentBoxIds.length > 4) G.recentBoxIds.shift();
 
     const curRolls = state.rollsAtSpot || 0;
-    const isTeddy = spots.length > 1 && Math.random() < getTeddyChance(curRolls);
+    const isTeddy = spots.length > 1 && Math.random() < getTrollChance(curRolls);
 
     let nextSpotIdx = state.spotIdx;
     if (isTeddy && spots.length > 1) {
@@ -614,7 +874,7 @@ export function createMysteryBox(G) {
 
     const nowDate = getNow();
     const readyAt = nowDate + BOX_ROLL_MS;
-    const expiresAt = readyAt + (isTeddy ? BOX_TEDDY_MS : BOX_CLAIM_MS);
+    const expiresAt = readyAt + (isTeddy ? BOX_TROLL_MS : BOX_CLAIM_MS);
 
     const nextPayload = {
       spotIdx: state.spotIdx,
@@ -729,13 +989,20 @@ export function createMysteryBox(G) {
 
   function dispose() {
     clearResultLabel();
+    flightDrops.forEach((d) => {
+      G.scene.remove(d.mesh);
+      d.mat.dispose();
+    });
+    flightDrops.length = 0;
+    dropGeo.dispose();
+    dropMatBase.dispose();
     G.scene.remove(chestGroup);
     padGroups.forEach((pg) => G.scene.remove(pg));
     boxCollider.active = false;
     boxAudio.dispose();
   }
 
-  setActiveSpotPosition(0);
+  setActiveSpotPosition(0, true);
 
   return {
     sync,
