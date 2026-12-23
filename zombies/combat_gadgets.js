@@ -1,11 +1,10 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js";
 import {
-  WEAPONS,
   PAP_TIERS,
   normalizePapLevel,
   getWeaponStats
 } from "../estetik/zombies_models.js";
-import { pickWeightedBoxWeapon, computeWeaponHitDamage } from "./config.js";
+import { computeWeaponHitDamage } from "./config.js";
 import { createLabelSprite } from "./fx_chaos.js";
 
 const TURRET_DEPLOY_MS = 3000;
@@ -489,7 +488,6 @@ export function createCombatGadgets(G) {
     });
   }
 
-  // Permet aux clients non-hôtes d'aligner instantanément une tourelle qui vient de tirer
   function onRemoteTurretShot(t) {
     if (!t?.gid) return;
     const rt = gadgetRuntime.get(t.gid);
@@ -506,7 +504,6 @@ export function createCombatGadgets(G) {
     if (gm.userData?.pitchPivot) gm.userData.pitchPivot.rotation.x = rt.pitch;
   }
 
-  // Rotation réaliste + balayage auto en veille + inclinaison haut/bas (commun Hôte / Client)
   function stepTurretAim(gid, gd, rt, bestTargetPt, bestTargetId, dt) {
     const tType = gd.turretType || "burst";
     const papLvl = normalizePapLevel(gd.pap);
@@ -534,7 +531,6 @@ export function createCombatGadgets(G) {
       rt.lastTargetId = bestTargetId;
       rt.locked = yRes.rem <= 0.11 && pRes.rem <= 0.13;
     } else {
-      // Mode veille : balayage fluide gauche <-> droite
       rt.hasTarget = false;
       rt.locked = false;
       rt.wasLocked = false;
@@ -551,7 +547,6 @@ export function createCombatGadgets(G) {
     if (gm?.userData?.pitchPivot) gm.userData.pitchPivot.rotation.x = rt.pitch;
   }
 
-  // Met à jour le faisceau laser (raycast murs + zombies) et l'animation sur tous les joueurs
   function updateTurretsVisuals(nowDate, dt) {
     const isHost = G.ctx.isHost();
 
@@ -570,7 +565,6 @@ export function createCombatGadgets(G) {
         continue;
       }
 
-      // Pour les clients non-hôtes : suivi local 60 FPS sur les zombies visibles + mode veille
       if (!isHost) {
         const gy = typeof gd.y === "number" ? gd.y : G.getTerrainY(gd.x, gd.z);
         const tOrigin = new THREE.Vector3(gd.x, gy + 0.84, gd.z);
@@ -602,7 +596,6 @@ export function createCombatGadgets(G) {
         stepTurretAim(gid, gd, rt, bestPt, bestId, dt);
       }
 
-      // Mise à jour du laser dynamique (murs + zombies)
       if (u.laserBeam && u.laserDot && u.pitchPivot) {
         u.laserBeam.visible = true;
         u.laserDot.visible = true;
@@ -622,7 +615,6 @@ export function createCombatGadgets(G) {
           const wHits = getVisibleWorldHits(laserRaycaster);
           let beamLen = wHits.length > 0 ? wHits[0].distance : range;
 
-          // Coupe aussi le laser sur le zombie visé pour que le point rouge se pose sur lui
           for (const zm of G.zombieMeshes.values()) {
             if (!zm.visible) continue;
             const sc = zm.userData.isBoss ? 1.46 : 1.0;
@@ -762,7 +754,6 @@ export function createCombatGadgets(G) {
         const rpm = Math.max(15, gd.rpm || 78);
         const tOrigin = new THREE.Vector3(gd.x, gy + 0.84, gd.z);
 
-        // Recherche de cible visible (avec préférence légère pour la cible actuelle afin d'éviter le ping-pong)
         const inRange = [];
         for (const z of G.hostZombies.values()) {
           if (z.phase !== "walk") continue;
@@ -787,7 +778,6 @@ export function createCombatGadgets(G) {
           }
         }
 
-        // Fait tourner la tourelle progressivement (ou balayage auto en veille)
         stepTurretAim(gid, gd, rt, bestPt, bestZ?.id || null, dt);
 
         if (!bestZ) {
@@ -801,7 +791,6 @@ export function createCombatGadgets(G) {
         }
         rt.wasLocked = rt.locked;
 
-        // Ne tire QUE lorsque le canon est bien aligné en face du zombie !
         if (!rt.locked || nowDate < rt.nextTick) continue;
 
         const tTarget = bestPt;
@@ -1249,6 +1238,10 @@ export function createCombatGadgets(G) {
     }
     if (bestDoor) return bestDoor;
 
+    // Boîte Mystère active (prioritaire sur les socles vides)
+    const boxNear = G.mysteryBox?.findNearestBoxInteract?.();
+    if (boxNear && boxNear.kind === "mystery_box") return boxNear;
+
     for (const sta of G.stations) {
       const distXZ = Math.hypot(G.pos.x - sta.x, G.pos.z - sta.z);
       const distY = Math.abs(G.pos.y - (sta.y ?? 0));
@@ -1265,12 +1258,15 @@ export function createCombatGadgets(G) {
       }
     }
 
+    if (boxNear) return boxNear;
     return null;
   }
 
   function handleInteractTap() {
     const target = findNearestInteractable();
     if (!target || target.kind === "revive" || target.kind === "barricade") return;
+
+    if (G.mysteryBox?.handleInteract?.(target)) return;
 
     if (target.kind === "turret_pickup") {
       G.ctx.setData(`gadgets/${target.gid}`, null);
@@ -1309,51 +1305,7 @@ export function createCombatGadgets(G) {
     const st = target.def;
     const stPos = new THREE.Vector3(st.x, (st.y ?? 0) + 0.8, st.z);
 
-    if (st.type === "box") {
-      if (!G.spendPoints(st.cost)) return;
-      const heldIds = new Set(G.weaponSlots.map((w) => w.id));
-      const willAddNewSlot = G.weaponSlots.length < 2;
-      const otherSlotIsTurret = willAddNewSlot
-        ? G.weaponSlots.some((w) => w.isTurret)
-        : G.weaponSlots.some((w, i) => i !== G.activeSlot && w.isTurret);
-
-      const pool = WEAPONS.filter((w) => {
-        if (w.id === "m1911" || heldIds.has(w.id)) return false;
-        if (otherSlotIsTurret && w.isTurret) return false;
-        return true;
-      });
-
-      const picked = pickWeightedBoxWeapon(pool, G.recentBoxIds);
-      G.recentBoxIds.push(picked.id);
-      if (G.recentBoxIds.length > 4) G.recentBoxIds.shift();
-
-      const isWonder = picked.rarity === "miracle" || picked.rarity === "epic" || picked.cat === "Tactique" || picked.cat === "Tourelle";
-      G.fx.mysteryBox(isWonder);
-      G.vfx.spawnSparkleBurst(stPos, picked.tr || "#facc15", isWonder ? 28 : 16);
-      if (isWonder) G.hud.triggerScreenFlash("power", "rgba(250,204,21,0.42)");
-
-      const newSlot = makeWeaponSlot(picked.id, 0);
-      let replacedTurret = false;
-      if (willAddNewSlot) {
-        G.weaponSlots.push(newSlot);
-        G.activeSlot = 1;
-      } else {
-        const oldSlot = G.weaponSlots[G.activeSlot];
-        if (oldSlot?.deployedGid) {
-          G.ctx.setData(`gadgets/${oldSlot.deployedGid}`, null);
-          G.activeGadgets.delete(oldSlot.deployedGid);
-          replacedTurret = true;
-        }
-        G.weaponSlots[G.activeSlot] = newSlot;
-      }
-      G.reloadUntil = 0;
-      G.hud.updateWeaponUI();
-      G.syncMyPose(true);
-      G.hud.showToast(
-        `${isWonder ? "🌟 TIRAGE FUN — " : "🎁 BOÎTE MYSTÈRE : "}${picked.name} (${picked.cat})${replacedTurret ? " • Ancienne tourelle démontée" : ""} !`,
-        picked.tr || "#facc15"
-      );
-    } else if (st.type === "perk") {
+    if (st.type === "perk") {
       if (G.perks[st.perk]) { G.hud.showToast(`✅ Tu as déjà ${st.name} !`, "#94a3b8"); return; }
       if (st.perk === "revive" && Object.keys(G.getLatestState()?.roster || {}).length === 1 && G.soloRevivesUsed >= 3) {
         G.hud.showToast("❌ Limite de 3 Quick Revive en solo atteinte", "#ef4444"); return;
