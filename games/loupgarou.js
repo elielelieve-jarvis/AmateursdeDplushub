@@ -1,5 +1,5 @@
 // =========================================================
-// LOUP-GAROU 3D — version 0.17 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
+// LOUP-GAROU 3D — version 0.19 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
 // Monde ouvert à la première personne, vocal de proximité, cycle jour/nuit, vote.
 // Règles de référence : document « Loup-garou — règles de référence ».
 // =========================================================
@@ -1496,7 +1496,7 @@ let activeCleanup = null;
 // ---------------- RÉGLAGES ----------------
 const SPEED = { // marche à 6 m/s : on traverse le plateau en diagonale en 2 minutes environ
   walk: 6, sprint: 8.7, sprintDur: 10, recWalk: 15, recIdle: 8, crouch: 3, swim: 5.25, ladder: 5.2,
-  wWalk: 7.5, wSprint: 15.75, wSprintDur: 3, wWindDur: 5, wWindSpeed: 4.5, wRec: 8, chargeSpeed: 4.5
+  wWalk: 7.5, wSprint: 14.75, wSprintDur: 3, wWindDur: 5, wWindSpeed: 4.5, wRec: 8, chargeSpeed: 4.5
 };
 const ATTACK = { quickDmg: 25, quickRange: 2.5, quickHalfAngle: Math.PI / 4, quickVert: Math.PI / 6, quickCd: 0.8, chargeTime: 1, chargedDmg: 75, chargedLen: 3, chargedRadius: 0.35 };
 const VOICE = { radius: 35, cryRadius: 100, wolfRatio: Math.pow(2, -5 / 12) };
@@ -2534,10 +2534,15 @@ export function mount(container, ctx) {
   const rO = new THREE.Vector3(), rD = new THREE.Vector3(), rHit = new THREE.Vector3(), rRay = new THREE.Ray();
   function batRayon(o, d, maxD) {
     let best = maxD;
-    const near = batPres(o.x + d.x * maxD / 2, o.z + d.z * maxD / 2, maxD / 2 + 1);
+    let near = batPres(o.x + d.x * maxD / 2, o.z + d.z * maxD / 2, maxD / 2 + 1);
+    if (near.length > 1) { // seulement les bâtiments que le rayon croise, du plus proche au plus loin
+      const h2 = d.x * d.x + d.z * d.z || 1, le = (B) => clamp(((B.x - o.x) * d.x + (B.z - o.z) * d.z) / h2, 0, maxD);
+      near = near.filter((B) => { const t = le(B); return Math.hypot(o.x + d.x * t - B.x, o.z + d.z * t - B.z) < B.rad + 1; }).sort((A, B) => le(A) - le(B));
+    }
     if (!near.length) return best;
     rO.set(o.x, o.y, o.z); rD.set(d.x, d.y, d.z).normalize(); rRay.set(rO, rD);
     for (const B of near) {
+      if (Math.hypot(B.x - o.x, B.z - o.z) - B.rad > best + 1) continue; // déjà arrêté avant
       const { T, grid } = batTris(B), seen = new Set();
       for (let t = 0; t <= best + 0.5; t += 0.5) {
         const px = o.x + rD.x * t, pz = o.z + rD.z * t;
@@ -3053,6 +3058,21 @@ export function mount(container, ctx) {
     for (const a of P.arms) a.rotation.x = a.userData.base - Math.sin(phase) * amp * 0.6 * a.userData.s;
   }
 
+  // la tête suit le viseur (60° vers le bas, 90° vers le haut) ; sur le côté elle tourne seule jusqu'à 90°, puis entraîne le corps
+  const TETE = { bas: -Math.PI / 3, haut: Math.PI / 2, cote: Math.PI / 2, retour: 12 }, tE = new THREE.Euler(0, 0, 0, "YXZ"), tQ = new THREE.Quaternion(), tX = new THREE.Vector3(1, 0, 0);
+  const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  // S : mémoire du corps ; pli : inclinaison du buste du loup (compensée pour que la tête vise juste) ; droit : corps aussitôt face au regard ; bouge : il s'y remet en marchant
+  function poseTete(S, group, vil, wolf, yaw, pitch, pli, droit, bouge, dt) {
+    if (S.corps == null || droit) S.corps = yaw;
+    let d = angle(yaw - S.corps);
+    if (bouge) { S.corps += d * Math.min(1, dt * TETE.retour); d = angle(yaw - S.corps); }
+    if (Math.abs(d) > TETE.cote) { d = Math.sign(d) * TETE.cote; S.corps = yaw - d; }
+    group.rotation.y = S.corps + Math.PI;
+    tE.set(-clamp(pitch, TETE.bas, TETE.haut), d, 0);
+    vil.userData.head.quaternion.setFromEuler(tE);
+    wolf.userData.head.quaternion.setFromAxisAngle(tX, -(0.38 + pli)).multiply(tQ.setFromEuler(tE));
+  }
+
   // ---------------- ÉTAT LOCAL ----------------
   let cache = null; // petite fille : meuble où je suis caché, { i, ret }
   const P = { x: 0, y: 0, z: 6, vy: 0, yaw: 0, pitch: 0, ground: true, apex: 0, hv: new THREE.Vector2(), take: 0, st: 1, wind: 0, hp: 100, crouch: false, climb: false, ech: null, echNon: 0, echGarde: false, echEsp: false, echBouge: false, kb: 0, kbv: new THREE.Vector2(), frozenUntil: 0 };
@@ -3246,17 +3266,18 @@ export function mount(container, ctx) {
     }
     P.ech = ech;
     const moving = ml > 0, wantSprint = (keys.ShiftLeft || keys.ShiftRight) && moving && !P.crouch && !swim && !fxL.obese;
+    const repos = P.ground || P.climb ? dt : 0; // en l'air, l'endurance ne se recharge pas
     let speed;
     if (swim) speed = SPEED.swim;
     else if (P.crouch) speed = SPEED.crouch;
     else if (wolf) {
-      if (P.wind > 0) { P.wind -= dt; speed = P.wind > SPEED.wRec - SPEED.wWindDur ? SPEED.wWindSpeed : SPEED.wWalk; P.st = clamp(P.st + dt / SPEED.wRec); }
+      if (P.wind > 0) { P.wind -= dt; speed = P.wind > SPEED.wRec - SPEED.wWindDur ? SPEED.wWindSpeed : SPEED.wWalk; P.st = clamp(P.st + repos / SPEED.wRec); }
       else if (wantSprint && P.st > 0) { speed = SPEED.wSprint; P.st -= dt / SPEED.wSprintDur; if (P.st <= 0) { P.st = 0; P.wind = SPEED.wRec; } }
-      else { speed = SPEED.wWalk; P.st = clamp(P.st + dt / SPEED.wRec); }
+      else { speed = SPEED.wWalk; P.st = clamp(P.st + repos / SPEED.wRec); }
       if (charging > 0) speed = Math.min(speed, SPEED.chargeSpeed);
     } else {
       if (wantSprint && P.st > 0) { speed = SPEED.sprint; P.st = Math.max(0, P.st - dt / SPEED.sprintDur); }
-      else { speed = SPEED.walk; P.st = clamp(P.st + dt / (moving ? SPEED.recWalk : SPEED.recIdle)); }
+      else { speed = SPEED.walk; P.st = clamp(P.st + repos / (moving ? SPEED.recWalk : SPEED.recIdle)); }
     }
     speed *= speedMul();
     if (testStam) { P.st = 1; P.wind = 0; }
@@ -3599,7 +3620,7 @@ export function mount(container, ctx) {
       const showGhost = dead && iAmDead;
       o.group.visible = (showLiving && !(o.cur && (o.cur.f & 1))) || (showGhost && !(o.cur && (o.cur.f & 8)));
       { const f = (o.cur && o.cur.f) || 0, gs = f & 2 ? 2.1 : 1; o.group.scale.set(gs * (f & 4 ? 1.45 : 1), gs, gs * (f & 4 ? 1.45 : 1)); }
-      o.group.position.set(o.cur.x, o.cur.y, o.cur.z); o.group.rotation.y = o.cur.yaw + Math.PI;
+      o.group.position.set(o.cur.x, o.cur.y, o.cur.z);
       const showVil = transAnim(o, id);
       const wf = (wolfForm(id) && !showVil) || (hallucinating() && !dead && !o.cur.h);
       o.vil.visible = !wf; o.wolf.visible = wf;
@@ -3613,6 +3634,8 @@ export function mount(container, ctx) {
         const kc = o.crawl = (o.crawl || 0) + ((wf && o.cur.c ? 1 : 0) - (o.crawl || 0)) * Math.min(1, dt * 8);
         o.wolf.rotation.x = kc * 1.1; o.wolf.position.z = -kc * 0.55; o.wolf.position.y = -kc * 0.25;
         if (kc > 0.01) { for (const l of o.wolf.userData.legs) l.rotation.x -= kc * 1.1; for (const a of o.wolf.userData.arms) a.rotation.x -= kc * 0.9; }
+        if (o.cur.h) { o.corps = o.cur.yaw; o.vil.userData.head.rotation.set(0, 0, 0); } // caché dans un meuble : tête droite
+        else poseTete(o, o.group, o.vil, o.wolf, o.cur.yaw, o.cur.p, kc * 1.1, o.atkT && performance.now() - o.atkT < 400, sp > 0.6, dt);
       }
       const ghostLook = showGhost;
       for (const m of [...o.vil.userData.mats, ...o.wolf.userData.mats]) {
@@ -3651,7 +3674,7 @@ export function mount(container, ctx) {
     }
     terrainGeo.setAttribute("color", wolfV ? terrainGrey : terrainCol); shellGeo.setAttribute("color", wolfV ? shellGrey : shellCol);
     if (wolfV) {
-      scene.background.set(SKY.wolf); scene.fog.color.set(SKY.wolf); scene.fog.near = 40; scene.fog.far = 160;
+      scene.background.set(SKY.wolf); scene.fog.color.set(SKY.wolf); scene.fog.near = 25; scene.fog.far = 100;
       hemi.color.set(0xffffff); hemi.groundColor.set(0x777777); hemi.intensity = 1.1; sun.intensity = 0.6; sun.color.set(0xffffff);
     } else if (night) {
       scene.background.set(SKY.night); scene.fog.color.set(SKY.night); scene.fog.near = 6; scene.fog.far = 60;
@@ -3803,7 +3826,9 @@ export function mount(container, ctx) {
       if (checkWin()) return;
       go("day", { phaseEnd: st.test ? now() + 1e9 : now() + (st.reste || 5000) });
     } else if (p === "day") go("dusk");
-    else if (p === "dusk") go("night"); // chaque loup choisit ensuite quand se transformer
+    else if (p === "dusk") { // un villageois contre un loup : le villageois recevra un fusil (seulement à la tombée de la nuit, pour ne rien révéler avant)
+      const viv = votants(), vil = viv.filter((id) => st.roles[id] !== "w");
+      go("night", !st.duel && viv.length === 2 && vil.length === 1 ? { duel: vil[0] } : {}); } // chaque loup choisit ensuite quand se transformer
     else if (p === "night") go("dawn", { day: (st.day || 1) + 1, jauge: jaugeReelle() });
   }
   function checkWin(par) {
@@ -4014,9 +4039,10 @@ export function mount(container, ctx) {
   // Les objets de rôle se ramassent librement ; on ne s'en sert qu'avec assez d'XP. Fabriquer coûte de l'XP.
   const RES_CARRY = 4, FOUNTAIN = { x: 0, z: 0, r: 6.5 };
   // un jour court donne plus d'XP par ressource : on gagne autant par journée quelle que soit sa durée (5 XP pour 7 min)
-  const xpPour = (jour) => Math.max(1, Math.round((5 * 420) / jour)), xpRes = () => (st && !st.short && st.dur && st.dur.day ? xpPour(st.dur.day) : 5);
+  const xpPour = (jour) => Math.max(1, Math.round((5 * 420) / jour)), xpRes = () => (st && st.av && st.av.res) || (st && !st.short && st.dur && st.dur.day ? xpPour(st.dur.day) : 5), xpSalon = () => { const r = regles(); return (r.av && r.av.res) || (r.creatif ? 5 : xpPour(r.jour)); };
   // réglages avancés de l'hôte (salon) : [nom, valeur de base, pas, max]
   const AVANCE = {
+    res: ["Une ressource rapporte", 6, 1, 100],
     but: ["Par joueur (0 = jamais)", 350, 25, 1500], pend: ["Perdu par pendaison (%)", 10, 5, 100],
     fusil: ["Fusil", 300, 25, 1000], marmite: ["Marmite", 250, 25, 1000], boule: ["Boule de cristal", 200, 25, 1000], poupee: ["Poupée", 150, 25, 1000],
     balle: ["Une balle", 50, 10, 500], charge: ["Charger la boule", 100, 10, 500],
@@ -4394,7 +4420,6 @@ export function mount(container, ctx) {
     myShotFx();
     fxSend({ t: "shot", x: +e.x.toFixed(2), y: +e.y.toFixed(2), z: +e.z.toFixed(2) });
     if (isWolfCamp()) { toast("Balle à blanc : un loup ne peut pas se servir du fusil. Toi seul le sais.", 3000); return; }
-    const wall = rayFree(e, d, 150);
     let best = null;
     const segHit = (a, b, r) => {
       let bestT = null;
@@ -4408,8 +4433,9 @@ export function mount(container, ctx) {
       const hy = c.y + (wf ? (c.c ? 1.0 : 1.95) : c.c ? 1.15 : 1.62) * k;
       const head = segHit(new THREE.Vector3(c.x, hy, c.z), new THREE.Vector3(c.x, hy, c.z), 0.24 * k);
       const hit = [body, head].filter((v) => v !== null).sort((a, b) => a - b)[0];
-      if (hit != null && hit < wall && (!best || hit < best.d)) best = { id, d: hit };
+      if (hit != null && (!best || hit < best.d)) best = { id, d: hit };
     }
+    if (best && best.d > 0.3 && rayFree(e, d, best.d) < best.d - 0.001) best = null; // portée illimitée, mais un mur ou le relief arrête la balle
     if (!best) { toast("Pan ! Raté.", 1000); return; }
     const id = best.id, c = others.get(id).cur, wolf = st.roles[id] === "w";
     const tr = etatLoup(id);
@@ -4577,15 +4603,19 @@ export function mount(container, ctx) {
   }
   // ================= CACHETTES de la petite fille : armoires, coffres et dessous de lit =================
   const nomCache = { Closet: "dans l'armoire", Chest_Wood: "dans le coffre", Bed_Twin1: "sous le lit" };
-  const peutCacher = () => petiteFille() && !isWolfCamp() && !fxL.obese && geantK < 1.3;
+  const poupeeEnMain = () => inGame() && !amGhost() && !amWolfForm() && inv.obj === "poupee";
+  // ce qui empêche de se cacher (null si rien) ; en mode créatif, un loup peut essayer aussi
+  const refusCache = () => !canUse("poupee") ? `Il faut ${QDEF.poupee.need} XP pour te cacher ici` : isWolfCamp() && !st.test ? "Un loup ne peut pas se cacher (toi seul le sais)" : fxL.obese || geantK >= 1.3 ? "Tu es trop gros pour te cacher ici" : null;
+  const peutCacher = () => poupeeEnMain() && !refusCache();
   const cachesPrises = () => { const s = new Set(cache ? [cache.i] : []); for (const [id, o] of others) if (o.cur && o.cur.h && inGame() && !isDead(id)) s.add(o.cur.h - 1); return s; };
   function cacheVisee() {
-    if (!peutCacher() || craft) return -1;
-    let b = -1, bd = 0.75; const pris = cachesPrises();
-    CACHES.forEach((C, i) => { if (Math.abs(C.x - P.x) > 3 || Math.abs(C.z - P.z) > 3 || Math.abs(C.y - P.y) > 1 || C.non || pris.has(i)) return; const d = vise(C.x, C.y + C.coup, C.z, 2.6); if (d !== null && d < bd) { bd = d; b = i; } });
+    if (!poupeeEnMain() || cache || craft) return -1;
+    let b = -1, bd = 1; const pris = cachesPrises();
+    CACHES.forEach((C, i) => { if (Math.abs(C.x - P.x) > 3 || Math.abs(C.z - P.z) > 3 || Math.abs(C.y - P.y) > 1 || C.non || pris.has(i)) return; let d = null; for (const h of C.type === "Closet" ? [0.5, 1.1, 1.7] : [C.coup]) { const e = vise(C.x, C.y + h, C.z, C.type === "Bed_Twin1" ? 3.4 : 3); if (e !== null && (d === null || e < d)) d = e; } if (d !== null && d < bd) { bd = d; b = i; } });
     return b;
   }
   function entreCache(i) {
+    const non = refusCache(); if (non) { toast(non + ".", 2500); return; }
     const C = CACHES[i]; cache = { i, ret: [P.x, P.z, P.y] }; vue = 0; charging = 0; mapOpen = false;
     P.yaw = Math.atan2(-C.nx, -C.nz); P.pitch = 0; P.x = C.x; P.y = C.y; P.z = C.z; snd.porte(true, [C.x, C.y + 1, C.z]);
     toast("Tu es caché. Parle bas : on t'entend toujours.", 3000);
@@ -4609,6 +4639,7 @@ export function mount(container, ctx) {
     if (kind === "pot" && potCount(p) >= POT_MAX(p)) { toast(`Tu as déjà ${POT_MAX(p)} potion${POT_MAX(p) > 1 ? "s" : ""} de ce type.`, 1800); return; }
     if (kind === "quest") {
       const lk = ocS[o.oid]; if (lk && lk.lock === me && now() < lk.until) { toast(`Tu ne peux pas le reprendre avant ${Math.ceil((lk.until - now()) / 1000)} s.`, 1800); return; }
+      if (enDuel()) { toast("Tu es le dernier villageois : garde ton fusil.", 2000); return; }
       if (inv.obj) dropRoleObject(); // l'objet porté est posé à la place : échange
       inv.obj = o.q; inv.oid = o.oid; inv.sel = 0; ctx.setData(`it/${id}`, { h: me }); snd.ramasser();
       toast(`${QDEF[o.q].name} ramassé(e). ${canUse(o.q) ? "Tu peux t'en servir." : `Il te faut ${QDEF[o.q].need} XP pour t'en servir.`}`, 3000);
@@ -4630,6 +4661,20 @@ export function mount(container, ctx) {
     fxSend({ t: "depot", x: 0, y: +(terrainH(0, 0) + 0.8).toFixed(2), z: 0 });
     toast(myXp >= xpMax() ? `+${myXp - before} XP pour toi, au maximum (${xpMax()}) · +${n * xpRes()} pour le village` : `+${myXp - before} XP (${myXp})`, 2000);
   }
+  // ----- duel final : fusil supplémentaire, ni lâché ni échangé ; les balles déjà fabriquées sont gardées -----
+  const enDuel = () => !!(st && st.duel === me && inGame() && !amGhost());
+  let duelVu = 0;
+  function duelTick() {
+    if (!enDuel()) { duelVu = 0; return; }
+    const t = tnow(); if (!duelVu) duelVu = t || 1; if (t - duelVu < 1) return; // le temps que l'état des objets soit reçu
+    if (inv.obj === "fusil") { const g = gunState(); if (!g.du) { ctx.updateData(`oc/${inv.oid}`, { b: Math.max(1, g.b || 0), du: 1 }); annonceDuel(); } return; }
+    if (cache) sortCache();
+    if (inv.obj) { if (craft) cancelCraft(true); potMenu = false; ctx.setData(`it/q_${inv.oid}`, ailleursRole(null, "q_" + inv.oid)); } // son ancien objet réapparaît ailleurs
+    inv.obj = "fusil"; inv.oid = "fusil_duel"; inv.sel = 0; ctx.setData("it/q_fusil_duel", { h: me });
+    if (!(ocS.fusil_duel && ocS.fusil_duel.du)) { ctx.updateData("oc/fusil_duel", { b: 1, du: 1 }); annonceDuel(); }
+    snd.ramasser();
+  }
+  function annonceDuel() { toast(`<b>Tu es le dernier villageois.</b> Un fusil est entre tes mains${canUse("fusil") ? "." : `, mais il faut ${QDEF.fusil.need} XP pour tirer.`}`, 7000); }
   function dropRoleObject() {
     if (!inv.obj) return;
     const y = groundAt(P.x, P.z, P.y + 0.5);
@@ -4642,6 +4687,7 @@ export function mount(container, ctx) {
     if (inv.sel === 1 && inv.trap > 0) { inv.trap--; dropItem({ k: "trap" }); }
     else if (inv.sel === 2 && inv.fum > 0) { inv.fum--; dropItem({ k: "fum" }); }
     else if (inv.sel === 3 && inv.pots.length) { const pt = takePotion(); dropItem({ k: "pot", p: pt.p, nul: pt.nul ? 1 : 0 }); }
+    else if (inv.sel === 0 && inv.obj && enDuel()) { toast("Tu es le dernier villageois : garde ton fusil.", 2000); return; }
     else if (inv.sel === 0 && inv.obj) { toast(`${QDEF[inv.obj].name} posé(e).`, 1200); dropRoleObject(); }
     else return;
     snd.lacher();
@@ -4708,7 +4754,7 @@ export function mount(container, ctx) {
     if (!t && a && !hold) {
       if (a.t === "door") t = `<b>${touche("interagir")}</b> ${doors[a.i].open ? "Fermer" : "Ouvrir"}`;
       else if (a.t === "depot") t = `<b>${touche("interagir")}</b> Déposer ${inv.res} ressource${inv.res > 1 ? "s" : ""} (+${inv.res * xpRes()} XP)`;
-      else if (a.t === "cache") t = `<b>${touche("interagir")}</b> Te cacher ${nomCache[CACHES[a.i].type]}`;
+      else if (a.t === "cache") t = refusCache() ? `<small>${refusCache()}</small>` : `<b>${touche("interagir")}</b> Te cacher ${nomCache[CACHES[a.i].type]}`;
       else if (a.t === "orgue") t = `<b>${touche("interagir")}</b> S'installer à l'orgue`;
       else if (a.t === "cloche") t = clocheLibre() ? `<b>${touche("interagir")}</b> Sonner la cloche : tout le village vote dans 15 s` : `<small>${st.phase !== "day" ? "La cloche ne sonne que le jour" : (st.day || 1) < 2 ? "Pas de vote le premier jour" : "La cloche a déjà sonné aujourd'hui"}</small>`;
       else if (a.t === "pick") {
@@ -4736,6 +4782,7 @@ export function mount(container, ctx) {
     // le loup lâche son objet de rôle en se transformant, et ne peut plus rien ramasser tant qu'il est en loup
     if (inv.obj && amWolfForm()) dropRoleObject();
     if (inv.obj && !(itS["q_" + inv.oid] && itS["q_" + inv.oid].h === me)) { inv.obj = null; inv.oid = null; }
+    duelTick();
     viewGun.visible = inv.obj === "fusil" && inv.sel === 0 && !amWolfForm() && !amGhost() && inGame() && !vue;
     checkTraps();
     const hold = craftTick();
@@ -4757,7 +4804,7 @@ export function mount(container, ctx) {
     return g;
   }
   function otherHeld(o, id) {
-    let q = null; for (const [k, o2] of itemObj) if (o2.k === "quest" && itS[k] && itS[k].h === id) { q = o2.q; break; }
+    let q = null; for (const k in itS) if (k.startsWith("q_") && itS[k] && itS[k].h === id) { q = k.split("_")[1]; break; }
     if (o.heldQ === q) return;
     if (o.held) { o.vil.remove(o.held); o.held = null; }
     o.heldQ = q; if (q) { o.held = heldModel(q); o.vil.add(o.held); }
@@ -5491,7 +5538,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
         pw("odeurs", "Odeurs", touche("odeurs"), "Montre le trajet des villageois pendant 20 s", od ? "1 fois par partie, déjà utilisé" : n2 ? "1 fois par partie, disponible" : "1 fois par partie, dès la 2e nuit", !od && n2) +
         pw("lune", "Nuit noire", touche("nuit"), "Aveugle les villageois pendant 10 s", nn ? "1 fois pour toute la meute, déjà utilisée" : n2 ? "1 fois pour toute la meute, disponible" : "1 fois pour toute la meute, dès la 2e nuit", !nn && n2) + pw("hurler", "Hurler", touche("hurler"), "Tout le monde t'entend et voit d'où ça vient", "Toutes les 15 s") + `</div></div>`;
     } else {
-      const ob = (q, d) => { if (((st.loot && st.loot.q && st.loot.q[q]) ?? 1) < 1) return ""; const m = QDEF[q].need - myXp, ok = m <= 0; return `<div class="o">${icoS(q, 44, undefined, ok ? "" : "opacity:.45")}<div><strong><span>${QDEF[q].name}${inv.obj === q ? ", en ta possession" : ""}</span><span style="color:${ok ? "#c4e88f" : "#ff9c8c"}">${QDEF[q].need} XP</span></strong><small>${ok ? "" : `Il te manque ${m} XP. `}${d}</small></div></div>`; };
+      const ob = (q, d) => { if (((st.loot && st.loot.q && st.loot.q[q]) ?? 1) < 1 && inv.obj !== q) return ""; const m = QDEF[q].need - myXp, ok = m <= 0; return `<div class="o">${icoS(q, 44, undefined, ok ? "" : "opacity:.45")}<div><strong><span>${QDEF[q].name}${inv.obj === q ? ", en ta possession" : ""}</span><span style="color:${ok ? "#c4e88f" : "#ff9c8c"}">${QDEF[q].need} XP</span></strong><small>${ok ? "" : `Il te manque ${m} XP. `}${d}</small></div></div>`; };
       const co = POT_IDS.filter((p) => knownS && knownS[p]), inc = POT_IDS.filter((p) => !co.includes(p)), hx = (p) => hexCss(loot.colors[p]);
       h = tete("maison", "Villageois", "#F2F4F8", `Objectif : éliminer les loups-garous${st.but > 0 ? `, ou réunir ${st.but} XP à la fontaine` : ""}.`) + `<div class="g" style="grid-template-columns:300px 1fr 290px"><div><h3>Gagner de l'expérience</h3><div class="o">${icoS("ressource", 44)}<div>Ramasse des ressources et dépose-les à la fontaine. ${RES_CARRY} portées au maximum, ${xpRes()} XP chacune.</div></div>` +
         `<div><strong style="display:flex;justify-content:space-between;font-size:18px"><span>Ton expérience</span><span style="color:#c4e88f">${myXp} / ${xpMax()}</span></strong><div style="height:14px;margin-top:5px;background:#0a0e16"><div style="height:14px;width:${(myXp / xpMax()) * 100}%;background:#8fc74a"></div></div></div>` +
@@ -5562,13 +5609,15 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
     else poseCam(e, aimDir(), vue === 1 ? -1 : 1, (amWolfForm() ? 3.6 : 3) * (geantK > 1.3 ? 1.7 : 1), dt);
   }
   // mon propre personnage, affiché seulement en 3e personne
+  const moiCorps = {};
   function moiTick(dt) {
     const vis = vue !== 0 && !spec && !amGhost();
     if (!vis) { if (moi) moi.g.visible = false; return; }
     const col = colorOf(me) + coiffeOf(me);
     if (!moi || moi.col !== col) { if (moi) scene.remove(moi.g); const g = new THREE.Group(), vil = buildVillager(colorOf(me), coiffeOf(me)), wolf = buildWolf(); g.add(vil, wolf); scene.add(g); moi = { g, vil, wolf, col, q: null, held: null }; }
     const wf = corpsLoup(me), sp = P.hv.length(), q = inv.obj && !amWolfForm() ? inv.obj : null;
-    moi.g.visible = camD > 0.75 || panneau === "perso"; moi.g.position.set(P.x, P.y, P.z); moi.g.rotation.y = P.yaw + Math.PI;
+    moi.g.visible = camD > 0.75 || panneau === "perso"; moi.g.position.set(P.x, P.y, P.z);
+    poseTete(moiCorps, moi.g, moi.vil, moi.wolf, P.yaw, panneau === "perso" ? 0 : P.pitch, 0, panneau === "perso" || P.climb || orgueOn || Date.now() - myAtkT < 400, sp > 0.6, dt);
     const l = fxL.obese ? 1.45 : 1; moi.g.scale.set(geantK * l, geantK, geantK * l);
     moi.vil.visible = !wf; moi.wolf.visible = wf; moi.vil.scale.y = P.crouch ? 0.72 : 1;
     if (moi.q !== q) { if (moi.held) moi.vil.remove(moi.held); moi.held = q ? heldModel(q) : null; if (q) moi.vil.add(moi.held); moi.q = q; }
@@ -5671,7 +5720,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
   const nbLoups = () => { const n = Object.keys(players()).length; return Math.max(1, Math.min(regles().loups || defaultWolves(n), Math.max(1, n - 1))); };
   function regleChange(k, s) { if (!ctx.isHost()) return; const [pas, mi, ma] = REG_PAS[k], v = k === "loups" ? nbLoups() : regles()[k], n = clamp(v + s * pas, mi, ma); ctx.setData("regles", { ...regles(), ...(k === "nuit" ? { jour: n * 1.5 } : { [k]: n }) }); }
 
-  function avanceChange(k, s) { if (!ctx.isHost() || !AVANCE[k]) return; const [, , pas, ma] = AVANCE[k]; ctx.setData("regles", { ...regles(), av: { ...(regles().av || {}), [k]: clamp(avN(k) + s * pas, 0, ma) } }); }
+  function avanceChange(k, s) { if (!ctx.isHost() || !AVANCE[k]) return; const [, , pas, ma] = AVANCE[k]; ctx.setData("regles", { ...regles(), av: { ...(regles().av || {}), [k]: k === "res" ? clamp(xpSalon() + s, 1, ma) : clamp(avN(k) + s * pas, 0, ma) } }); }
   const butSalon = () => avN("but") * Object.keys(players()).length;
 
   // ----- couleurs uniques et couvre-chefs -----
@@ -5720,12 +5769,12 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
       h += `<div class="h-pln" style="right:60px;top:90px;width:340px;padding:18px 20px 20px"><h2>Couleur des vêtements</h2><div class="sous">Une seule personne par couleur</div><div class="s-gr">${PALETTE.map(([n, c]) => { const q = ids.find((id) => id !== me && salCoul[id] === c); return `<button class="s-co ${c === c0 ? "on" : ""}" data-a="couleur" data-v="${c}" ${q ? "disabled" : ""}><i style="background:${c}"></i>${q ? "Prise par " + esc(nameOf(q)) : n}</button>`; }).join("")}</div></div>`;
     } else if (panneau === "regles" && hote) {
       const pas = (l, k, t) => `<div class="s-pas"><span>${l}</span><button data-a="regle" data-v="${k}" data-s="-1" aria-label="Diminuer : ${l}">−</button><b>${t}</b><button data-a="regle" data-v="${k}" data-s="1" aria-label="Augmenter : ${l}">+</button></div>`;
-      h += `<div class="h-pln" style="left:14px;top:14px;width:370px;padding:16px 22px 18px"><h2>Règles</h2><div class="sous">Modifiables par l'hôte seulement</div>${pas("Jour", "jour", mmss(r.jour))}${pas("Nuit", "nuit", mmss(r.nuit))}<div class="sous" style="margin:2px 0 4px">Jour et nuit restent en 3:2. Une ressource vaut ${xpPour(r.jour)} XP.</div>${pas("Vote", "vote", mmss(r.vote))}${pas("Loups", "loups", nbLoups())}<div style="font-size:17px;line-height:22px;font-weight:700;color:#f0c567;margin-top:8px">Objets de rôle sur la carte</div>${QIDS.map((q) => pas(QDEF[q].name, q, r[q])).join("")}<label style="display:flex;align-items:center;gap:10px;height:40px;font-size:17px;font-weight:600;cursor:pointer"><input type="checkbox" data-a="creatif" ${r.creatif ? "checked" : ""} style="width:20px;height:20px;accent-color:#f0b545">Mode créatif, sans chrono</label><button data-a="avancees" style="width:100%;height:42px;margin-top:4px">Avancées</button><button data-a="fermer" style="width:100%;height:46px;margin-top:6px">Fermer (R)</button></div>`;
+      h += `<div class="h-pln" style="left:14px;top:14px;width:370px;padding:16px 22px 18px"><h2>Règles</h2><div class="sous">Modifiables par l'hôte seulement</div>${pas("Jour", "jour", mmss(r.jour))}${pas("Nuit", "nuit", mmss(r.nuit))}<div class="sous" style="margin:2px 0 4px">Jour et nuit restent en 3:2. Une ressource vaut ${xpSalon()} XP (à changer dans Avancées).</div>${pas("Vote", "vote", mmss(r.vote))}${pas("Loups", "loups", nbLoups())}<div style="font-size:17px;line-height:22px;font-weight:700;color:#f0c567;margin-top:8px">Objets de rôle sur la carte</div>${QIDS.map((q) => pas(QDEF[q].name, q, r[q])).join("")}<label style="display:flex;align-items:center;gap:10px;height:40px;font-size:17px;font-weight:600;cursor:pointer"><input type="checkbox" data-a="creatif" ${r.creatif ? "checked" : ""} style="width:20px;height:20px;accent-color:#f0b545">Mode créatif, sans chrono</label><button data-a="avancees" style="width:100%;height:42px;margin-top:4px">Avancées</button><button data-a="fermer" style="width:100%;height:46px;margin-top:6px">Fermer (R)</button></div>`;
     } else if (panneau === "avancees" && hote) {
-      const pas = (k) => { const l = AVANCE[k][0]; return `<div class="s-pas"><span>${l}</span><button data-a="avance" data-v="${k}" data-s="-1" aria-label="Diminuer : ${l}">−</button><b>${avN(k)}</b><button data-a="avance" data-v="${k}" data-s="1" aria-label="Augmenter : ${l}">+</button></div>`; };
+      const pas = (k) => { const l = AVANCE[k][0]; return `<div class="s-pas"><span>${l}</span><button data-a="avance" data-v="${k}" data-s="-1" aria-label="Diminuer : ${l}">−</button><b>${k === "res" ? xpSalon() : avN(k)}</b><button data-a="avance" data-v="${k}" data-s="1" aria-label="Augmenter : ${l}">+</button></div>`; };
       const ti = (t) => `<div style="font-size:17px;line-height:22px;font-weight:700;color:#f0c567;margin-top:6px">${t}</div>`;
-      h += `<div class="h-pln" style="left:14px;top:14px;width:850px;box-sizing:border-box;max-height:calc(100% - 28px);overflow:auto;padding:14px 22px 16px"><h2>Règles avancées</h2><div class="sous">Tout est en XP. Une ressource en vaut ${xpPour(r.jour)}, selon la durée du jour.</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:0 34px"><div>${ti("Victoire du village à la fontaine")}${pas("but")}${pas("pend")}<div class="sous">${butSalon() ? `À ${ids.length} joueur${ids.length > 1 ? "s" : ""} : ${butSalon()} XP à réunir` : "Pas de victoire à la fontaine"}</div>${ti("Pour se servir d'un objet de rôle")}${["fusil", "marmite", "boule", "poupee"].map(pas).join("")}</div><div>${ti("Pour fabriquer")}${["balle", "charge", ...POT_IDS.map((p) => "p_" + p)].map(pas).join("")}</div></div><div style="display:flex;gap:10px;margin-top:10px"><button data-a="avdefaut" style="flex:1;height:44px">Valeurs de base</button><button data-a="versregles" style="flex:1;height:44px">Retour aux règles</button></div></div>`;
-    } else h += `<div class="s-res h-pan"><h2>Règles</h2>${[["Jour", r.creatif ? "libre" : mmss(r.jour)], ["Nuit", r.creatif ? "libre" : mmss(r.nuit)], ["Vote", r.creatif ? "libre" : mmss(r.vote)], ["Une ressource", `${r.creatif ? 5 : xpPour(r.jour)} XP`], ["Loups", nbLoups()], ["Fontaine", butSalon() ? `${butSalon()} XP` : "non"], ["Objets de rôle", QIDS.reduce((s, q) => s + r[q], 0)]].map(([a, b]) => `<p><span>${a}</span><span>${b}</span></p>`).join("")}</div>`;
+      h += `<div class="h-pln" style="left:14px;top:14px;width:850px;box-sizing:border-box;max-height:calc(100% - 28px);overflow:auto;padding:14px 22px 16px"><h2>Règles avancées</h2><div class="sous">Tout est en XP.</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:0 34px"><div>${ti("Ressources déposées")}${pas("res")}<div class="sous">${r.av && r.av.res ? "Valeur fixe, quelle que soit la durée du jour" : "Suit la durée du jour tant que tu n'y touches pas"}</div>${ti("Victoire du village à la fontaine")}${pas("but")}${pas("pend")}<div class="sous">${butSalon() ? `À ${ids.length} joueur${ids.length > 1 ? "s" : ""} : ${butSalon()} XP à réunir` : "Pas de victoire à la fontaine"}</div>${ti("Pour se servir d'un objet de rôle")}${["fusil", "marmite", "boule", "poupee"].map(pas).join("")}</div><div>${ti("Pour fabriquer")}${["balle", "charge", ...POT_IDS.map((p) => "p_" + p)].map(pas).join("")}</div></div><div style="display:flex;gap:10px;margin-top:10px"><button data-a="avdefaut" style="flex:1;height:44px">Valeurs de base</button><button data-a="versregles" style="flex:1;height:44px">Retour aux règles</button></div></div>`;
+    } else h += `<div class="s-res h-pan"><h2>Règles</h2>${[["Jour", r.creatif ? "libre" : mmss(r.jour)], ["Nuit", r.creatif ? "libre" : mmss(r.nuit)], ["Vote", r.creatif ? "libre" : mmss(r.vote)], ["Une ressource", `${xpSalon()} XP`], ["Loups", nbLoups()], ["Fontaine", butSalon() ? `${butSalon()} XP` : "non"], ["Objets de rôle", QIDS.reduce((s, q) => s + r[q], 0)]].map(([a, b]) => `<p><span>${a}</span><span>${b}</span></p>`).join("")}</div>`;
     const go = tous && hote, moi2 = estPret(me);
     h += `<div class="s-pret" style="bottom:${panneau ? 24 : 162}px">${!locked && !panneau && !menuOpen ? `<div class="s-aide h-pan">Clique dans le jeu pour regarder autour de toi${micTrack ? "" : " et activer ton micro"}</div>` : ""}<div class="l h-pan"><button data-a="pret" style="background:${go ? "#c8362a" : moi2 ? "#2f6b3c" : "#f0b545"};color:${go || moi2 ? "#fff" : "#1b1404"}">${go ? "Démarrer la partie" : moi2 ? "Prêt, annuler" : "Je suis prêt"} ${keyT("Entrée")}</button><span>${tous && !hote ? "L'hôte va lancer la partie" : `${np}/${ids.length} prêts`}</span></div></div>`;
     H("lg-salon", h);
