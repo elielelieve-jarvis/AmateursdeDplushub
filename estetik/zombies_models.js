@@ -16,6 +16,18 @@ export function normalizePapLevel(pap) {
   return Math.max(0, Math.min(3, Math.floor(n)));
 }
 
+// Armes équipées d'un pointeur laser dès le niveau Base (toutes les autres armes à feu l'obtiennent au PaP III)
+const BASE_LASER_IDS = new Set([
+  "deagle", "p90", "m4a1", "scarh", "kar98k", "barrett",
+  "raygun2", "crossbow", "railgun", "vampire", "medic", "orbital"
+]);
+
+const ENERGY_LASER_IDS = new Set(["raygun2", "railgun", "vampire", "medic", "orbital"]);
+const NO_LASER_SHAPES = new Set([
+  "turret", "turret_mortar", "turret_burst", "turret_pierce", "turret_remote",
+  "monkey", "mine", "boomerang"
+]);
+
 // --- ARSENAL : 45 ARMES (20 CLASSIQUES + 13 MIRACLES/SPÉCIALES + 9 TACTIQUES + 3 TOURELLES TF2/COD) ---
 export const WEAPONS = [
   // 20 CLASSIQUES
@@ -44,7 +56,7 @@ export const WEAPONS = [
     id: "deagle", name: "Desert Eagle", cat: "Pistolet", rarity: "uncommon", shape: "deagle",
     dmg: 125, rpm: 230, mag: 7, res: 77, rel: 1.6, auto: false, spr: 0.012, pel: 1, zoom: 50,
     col: "#e2e8f0", tr: "#facc15", len: 0.44, pierce: 2,
-    desc: "Canon de poing dévastateur à mi-distance.",
+    desc: "Canon de poing dévastateur à mi-distance avec laser tactique.",
     upgrades: {
       2: { name: "Aigle Doré", pierce: 4, auto: true },
       3: { name: "Main de Dieu", pierce: 6, splash: 2.8, auto: true, tr: "#ff2a6d", note: "Automatique + cartouches explosives perforantes !" }
@@ -84,7 +96,7 @@ export const WEAPONS = [
     id: "p90", name: "P90", cat: "PM", rarity: "uncommon", shape: "p90",
     dmg: 36, rpm: 880, mag: 50, res: 350, rel: 1.75, auto: true, spr: 0.024, pel: 1, zoom: 48,
     col: "#334155", tr: "#fef08a", len: 0.50, speedBonus: 1.08,
-    desc: "Ultra-rapide, gros chargeur et vitesse de course boostée.",
+    desc: "Ultra-rapide, laser tactique intégré et vitesse de course boostée.",
     upgrades: {
       2: { name: "P90-Cryo", special: "freeze", tr: "#67e8f9" },
       3: { name: "Blizzard P9000", special: "freeze", pierce: 3, rpmMult: 1.2, tr: "#00f5ff", note: "Gèle instantanément les hordes à 1050 RPM !" }
@@ -114,7 +126,7 @@ export const WEAPONS = [
     id: "m4a1", name: "M4A1", cat: "Assaut", rarity: "common", shape: "rifle",
     dmg: 52, rpm: 740, mag: 32, res: 288, rel: 1.7, auto: true, spr: 0.015, pel: 1, zoom: 42,
     col: "#334155", tr: "#fef08a", len: 0.68,
-    desc: "Précision chirurgicale en visée, polyvalente sur toutes les maps.",
+    desc: "Précision chirurgicale avec laser tactique, polyvalente sur toutes les maps.",
     upgrades: {
       2: { name: "M4A1-Pulse", pierce: 2, rpmMult: 1.12 },
       3: { name: "Laser M4-Omega", pierce: 4, special: "ray", tr: "#22d3ee", note: "Passe en fusil laser chirurgical sans dispersion !" }
@@ -134,7 +146,7 @@ export const WEAPONS = [
     id: "scarh", name: "SCAR-H", cat: "Assaut", rarity: "uncommon", shape: "rifle",
     dmg: 80, rpm: 500, mag: 24, res: 216, rel: 1.95, auto: true, spr: 0.014, pel: 1, zoom: 42,
     col: "#b45309", tr: "#facc15", len: 0.72, pierce: 2,
-    desc: "Fusil d'assaut lourd taillé pour les tirs tête et les Boss.",
+    desc: "Fusil d'assaut lourd à pointeur laser taillé pour les Boss.",
     upgrades: {
       2: { name: "Agarthan Reaper", pierce: 3, rpmMult: 1.12 },
       3: { name: "SCAR-Titans", pierce: 5, splash: 2.2, tr: "#fb7185", note: "Obus perforants anti-Boss à impact explosif !" }
@@ -195,7 +207,7 @@ export const WEAPONS = [
     id: "kar98k", name: "Kar98k", cat: "Sniper", rarity: "uncommon", shape: "sniper",
     dmg: 240, rpm: 92, mag: 5, res: 65, rel: 1.9, auto: false, spr: 0.002, pel: 1, zoom: 26,
     col: "#92400e", tr: "#ffffff", len: 0.90, pierce: 4,
-    desc: "Fusil à verrou ultra-précis, aligne les têtes en file indienne.",
+    desc: "Fusil à verrou ultra-précis avec laser de visée, aligne les têtes en file indienne.",
     upgrades: {
       2: { name: "Armageddon II", pierce: 7, rpmMult: 1.35 },
       3: { name: "Armageddon Rail", pierce: 10, splash: 2.8, special: "ray", tr: "#facc15", note: "Perce 10 zombies + déflagration à l'impact !" }
@@ -205,7 +217,7 @@ export const WEAPONS = [
     id: "barrett", name: "Barrett .50", cat: "Sniper", rarity: "rare", shape: "barrett",
     dmg: 380, rpm: 120, mag: 6, res: 60, rel: 2.5, auto: false, spr: 0.002, pel: 1, zoom: 22,
     col: "#1e293b", tr: "#fef08a", len: 0.98, pierce: 6,
-    desc: "Anti-matériel calibre .50 : pulvérise les Boss à distance.",
+    desc: "Anti-matériel calibre .50 à pointeur laser : pulvérise les Boss à distance.",
     upgrades: {
       2: { name: "Barrett .50 HE", pierce: 8, splash: 3.0 },
       3: { name: "Canon Électromagnétique", pierce: 12, splash: 4.5, auto: true, special: "chain", tr: "#38bdf8", note: "RADICAL : Semi-auto éclair + perforation 12 + splash !" }
@@ -239,7 +251,7 @@ export const WEAPONS = [
     id: "raygun2", name: "Ray Gun Mk II", cat: "Miracle", rarity: "miracle", shape: "raygun2",
     dmg: 165, rpm: 560, mag: 27, res: 189, rel: 1.75, auto: true, spr: 0.005, pel: 1, zoom: 42,
     col: "#111827", tr: "#22d3ee", len: 0.56, pierce: 5, special: "ray",
-    desc: "Laser ultra-précis à haute cadence, tueur de Boss n°1.",
+    desc: "Laser ultra-précis à haute cadence et faisceau guide, tueur de Boss n°1.",
     upgrades: {
       2: { name: "Porter's Mk II-Z", pierce: 7, rpmMult: 1.18 },
       3: { name: "Ray Gun Mk III Prism", pierce: 10, splash: 2.6, rpmMult: 1.3, tr: "#00f5ff", note: "Faisceaux prismatiques perforants + splash laser !" }
@@ -301,7 +313,7 @@ export const WEAPONS = [
     id: "crossbow", name: "Arbalète Explosive D+", cat: "Spécial", rarity: "epic", shape: "crossbow",
     dmg: 290, rpm: 115, mag: 3, res: 36, rel: 1.85, auto: false, spr: 0.004, pel: 1, zoom: 34,
     col: "#fb5607", tr: "#facc15", len: 0.72, splash: 4.8,
-    desc: "Carreaux explosifs ultra-précis à grande portée.",
+    desc: "Carreaux explosifs ultra-précis à grande portée avec viseur laser.",
     upgrades: {
       2: { name: "Awful Lawton II", magAdd: 3, special: "decoy", splash: 5.5, note: "Carreaux leurres qui attirent les zombies avant d'exploser !" },
       3: { name: "Arbalète Singe-Cluster", magAdd: 5, pel: 3, special: "decoy", splash: 6.2, tr: "#fb7185", note: "RADICAL : Triple carreau leurre explosif en éventail !" }
@@ -311,7 +323,7 @@ export const WEAPONS = [
     id: "railgun", name: "Railgun TRON", cat: "Miracle", rarity: "miracle", shape: "railgun",
     dmg: 460, rpm: 82, mag: 4, res: 40, rel: 2.2, auto: false, spr: 0.001, pel: 1, zoom: 28,
     col: "#7c3aed", tr: "#c084fc", len: 0.92, pierce: 10, special: "ray",
-    desc: "Rayon néon surpuissant qui traverse toute une ligne de zombies.",
+    desc: "Rayon néon surpuissant à laser guide qui traverse toute une ligne de zombies.",
     upgrades: {
       2: { name: "Railgun TRON Legacy", pierce: 14, splash: 3.0, rpmMult: 1.2 },
       3: { name: "Canon de la Grille", pierce: 20, splash: 4.8, auto: true, rpmMult: 1.4, tr: "#00f5ff", note: "Rayon continu qui désintègre 20 cibles en ligne + explosion !" }
@@ -418,7 +430,7 @@ export const WEAPONS = [
     id: "vampire", name: "Siphon Vampirique", cat: "Spécial", rarity: "epic", shape: "vampire",
     dmg: 74, rpm: 420, mag: 32, res: 224, rel: 1.75, auto: true, spr: 0.012, pel: 1, zoom: 46,
     col: "#881337", tr: "#f43f5e", len: 0.68, pierce: 2, special: "lifesteal",
-    desc: "Rayon écarlate qui vole la vie des zombies et régénère instantanément ta santé.",
+    desc: "Rayon écarlate à pointeur laser qui vole la vie des zombies et régénère ta santé.",
     upgrades: {
       1: { name: "Croc Pourpre", pierce: 3, rpmMult: 1.15 },
       2: { name: "Dracula Mk II", pierce: 4, splash: 2.2, rpmMult: 1.22 },
@@ -440,7 +452,7 @@ export const WEAPONS = [
     id: "medic", name: "Stim-Médic Bio", cat: "Support", rarity: "rare", shape: "medic",
     dmg: 86, rpm: 360, mag: 24, res: 192, rel: 1.5, auto: true, spr: 0.01, pel: 1, zoom: 46,
     col: "#059669", tr: "#34d399", len: 0.54, pierce: 2, special: "heal", speedBonus: 1.12,
-    desc: "Tire des fléchettes bio : acide mortel sur zombies + soigne les alliés (et te regen en solo) !",
+    desc: "Fléchettes bio guidées par laser : acide sur zombies + soin sur alliés !",
     upgrades: {
       1: { name: "Bio-Injecteur II", pierce: 3, rpmMult: 1.18 },
       2: { name: "Sérum d'Émeraude", pierce: 4, splash: 2.8 },
@@ -451,7 +463,7 @@ export const WEAPONS = [
     id: "orbital", name: "Désignateur Orbital D+", cat: "AD+", rarity: "miracle", shape: "orbital",
     dmg: 540, rpm: 50, mag: 2, res: 16, rel: 2.4, auto: false, spr: 0.002, pel: 1, zoom: 34,
     col: "#1e1b4b", tr: "#38bdf8", len: 0.58, range: 85, splash: 7.2, special: "orbital",
-    desc: "Marque un point au laser : 0,9s plus tard un pilier orbital tombe du ciel et rase la zone.",
+    desc: "Marque un point au laser continu : 0,9s plus tard un pilier orbital tombe du ciel.",
     upgrades: {
       1: { name: "Frappe Satellitaire II", splash: 8.2, magAdd: 1 },
       2: { name: "Canon Ionique AD+", splash: 9.2, magAdd: 2, rpmMult: 1.25 },
@@ -467,7 +479,7 @@ export const WEAPONS = [
     isTurret: true, turretType: "mortar",
     dmg: 145, rpm: 38, mag: 1, res: 0, rel: 1.0, auto: false, spr: 0.01, pel: 1, zoom: 68,
     col: "#b45309", tr: "#f97316", len: 0.60, range: 28, splash: 4.4, pierce: 1, special: "turret",
-    desc: "Tourelle permanente (déploiement 3s, 1 max, occupe son slot). Cadence lente + obus explosifs de zone ! [E] pour déplacer.",
+    desc: "Tourelle permanente (déploiement 3s, 1 max, occupe son slot). Rotation lente + obus explosifs de zone ! [E] pour déplacer.",
     upgrades: {
       1: { name: "Mortier Auto MK2", splash: 5.2, rpmMult: 1.15 },
       2: { name: "Obusier Cyber", splash: 6.0, rpmMult: 1.28 },
@@ -479,7 +491,7 @@ export const WEAPONS = [
     isTurret: true, turretType: "burst", burstCount: 3,
     dmg: 32, rpm: 220, mag: 1, res: 0, rel: 1.0, auto: false, spr: 0.012, pel: 1, zoom: 68,
     col: "#0f766e", tr: "#2dd4bf", len: 0.62, range: 24, splash: 0, pierce: 1, special: "turret",
-    desc: "Tourelle permanente (déploiement 3s, 1 max, occupe son slot). Tire par rafales rapides sans transpercer. [E] pour déplacer.",
+    desc: "Tourelle permanente (déploiement 3s, 1 max, occupe son slot). Rotation vive + rafales rapides sans transpercer. [E] pour déplacer.",
     upgrades: {
       1: { name: "Sentinelle Rafale MK2", burstCount: 4, rpmMult: 1.15 },
       2: { name: "Tourelle Pulsation", burstCount: 4, rpmMult: 1.28 },
@@ -986,8 +998,16 @@ export function animateZombieMesh(mesh, dt) {
 }
 
 // =========================================================
-// 2. MODÈLES 3D DISTINCTS (45 ARMES + 3 TOURELLES COD EN MAIN)
+// 2. MODÈLES 3D DISTINCTS (45 ARMES + LASERS TACTIQUES / PaP III)
 // =========================================================
+const TP_LASER_GEO = new THREE.CylinderGeometry(0.008, 0.008, 7.5, 6, 1, true);
+TP_LASER_GEO.rotateX(Math.PI / 2);
+TP_LASER_GEO.translate(0, 0, -3.75);
+
+const FP_LASER_GEO = new THREE.CylinderGeometry(0.0048, 0.0048, 1.0, 6, 1, true);
+FP_LASER_GEO.rotateX(Math.PI / 2);
+FP_LASER_GEO.translate(0, 0, -0.5);
+
 function buildWeaponModel(baseWeapon, papInput, forceShape = null) {
   const papLevel = normalizePapLevel(papInput);
   const w = getWeaponStats(baseWeapon, papLevel);
@@ -1446,7 +1466,6 @@ function buildWeaponModel(baseWeapon, papInput, forceShape = null) {
       break;
     }
 
-    // --- 3 TOURELLES COMPLÈTES TENUES EN MAIN FAÇON COD (TRÉPIED + TÊTE) ---
     case "turret_mortar":
     case "turret_burst":
     case "turret_pierce":
@@ -1457,7 +1476,6 @@ function buildWeaponModel(baseWeapon, papInput, forceShape = null) {
       carryG.scale.setScalar(0.46);
       carryG.position.set(0, -0.26, -0.26);
 
-      // Trépied déployé + pylône identique au modèle au sol
       for (let i = 0; i < 3; i++) {
         const ang = (i / 3) * Math.PI * 2;
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.62, 0.09), darkMat);
@@ -1539,7 +1557,6 @@ function buildWeaponModel(baseWeapon, papInput, forceShape = null) {
       break;
     }
 
-    // --- TÉLÉCOMMANDE TACTIQUE QUAND LA TOURELLE EST DÉJÀ POSÉE ---
     case "turret_remote": {
       addBox(0.16, 0.22, 0.035, 0, -0.02, -0.22, darkMat, -0.45, 0, 0);
       addBox(0.13, 0.12, 0.01, 0, 0.01, -0.236, glowMat, -0.45, 0, 0);
@@ -1621,6 +1638,39 @@ function buildWeaponModel(baseWeapon, papInput, forceShape = null) {
     }
   }
 
+  // MODULE POINTEUR LASER (armes tactiques/précision dès Base + TOUTES les armes à feu au PaP III)
+  const hasLaser = !NO_LASER_SHAPES.has(activeShape) && (BASE_LASER_IDS.has(w.id) || papLevel >= 3);
+  let laserColor = 0x22c55e;
+  const laserLocalPos = new THREE.Vector3(0.058, 0.018, Math.max(muzzleZ + 0.04, -0.48));
+
+  if (hasLaser) {
+    if (papLevel >= 3) laserColor = 0xff2a6d;
+    else if (papLevel === 2) laserColor = 0x00f5ff;
+    else if (papLevel === 1) laserColor = 0xe879f9;
+    else if (ENERGY_LASER_IDS.has(w.id)) laserColor = new THREE.Color(w.tr || "#00f5ff").getHex();
+    else laserColor = 0x22c55e;
+
+    const laserEmitterMat = new THREE.MeshBasicMaterial({ color: laserColor });
+    if (isAkimbo && rightPistol) {
+      laserLocalPos.set(0.075, 0.005, -0.28);
+      const pod = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.024, 0.09), darkMat);
+      pod.position.set(0.036, 0.005, -0.22);
+      const diode = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), laserEmitterMat);
+      diode.position.set(0.036, 0.005, -0.27);
+      rightPistol.add(pod, diode);
+    } else if (activeShape === "orbital") {
+      laserLocalPos.set(0, 0.06, -0.49);
+    } else {
+      const podX = 0.056;
+      const podZ = Math.min(-0.22, muzzleZ * 0.55);
+      laserLocalPos.set(podX, 0.018, podZ - 0.055);
+      addBox(0.028, 0.028, 0.11, podX, 0.018, podZ, darkMat);
+      const diode = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 6), laserEmitterMat);
+      diode.position.copy(laserLocalPos);
+      g.add(diode);
+    }
+  }
+
   const muzzleScale = papLevel === 3 ? 1.45 : (papLevel === 2 ? 1.25 : 1.0);
   const muzzle = new THREE.Mesh(
     new THREE.SphereGeometry(0.085 * muzzleScale, 6, 6),
@@ -1630,11 +1680,15 @@ function buildWeaponModel(baseWeapon, papInput, forceShape = null) {
   muzzle.visible = false;
   g.add(muzzle);
 
-  return { group: g, muzzle, spinPart, papHalo, isAkimbo, isCarriedTurret, leftPistol, rightPistol, papLevel };
+  return {
+    group: g, muzzle, spinPart, papHalo,
+    isAkimbo, isCarriedTurret, leftPistol, rightPistol,
+    papLevel, hasLaser, laserColor, laserLocalPos
+  };
 }
 
 // =========================================================
-// 3. MODÈLE 3E PERSONNE POUR LES ALLIÉS EN MULTI
+// 3. MODÈLE 3E PERSONNE POUR LES ALLIÉS EN MULTI (+ LASER VISIBLE)
 // =========================================================
 export function createThirdPersonWeaponMesh(wOrId, papInput = 0, isDeployed = false) {
   const base = typeof wOrId === "string" ? (WEAPON_BY_ID[wOrId] || WEAPONS[0]) : (wOrId || WEAPONS[0]);
@@ -1645,6 +1699,24 @@ export function createThirdPersonWeaponMesh(wOrId, papInput = 0, isDeployed = fa
   if (built.isAkimbo && built.leftPistol && built.rightPistol) {
     built.rightPistol.position.set(0, 0, 0);
     built.leftPistol.position.set(-0.76, 0, 0);
+  }
+
+  if (built.hasLaser) {
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: built.laserColor,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const tpBeam = new THREE.Mesh(TP_LASER_GEO, beamMat);
+    if (built.isAkimbo && built.rightPistol) {
+      tpBeam.position.set(0.036, 0.005, -0.27);
+      built.rightPistol.add(tpBeam);
+    } else {
+      tpBeam.position.copy(built.laserLocalPos);
+      built.group.add(tpBeam);
+    }
   }
 
   built.group.scale.setScalar(1.08);
@@ -1661,6 +1733,25 @@ export function createFirstPersonWeaponRig() {
   const modelCache = new Map();
   let activeModel = null;
   let akimboFlip = false;
+
+  // Laser 1re personne convergente vers le point exact du viseur
+  const fpLaserMat = new THREE.MeshBasicMaterial({
+    color: 0x22c55e, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending
+  });
+  const fpLaserBeam = new THREE.Mesh(FP_LASER_GEO, fpLaserMat);
+  fpLaserBeam.visible = false;
+
+  const fpLaserDotMat = new THREE.MeshBasicMaterial({
+    color: 0x22c55e, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending
+  });
+  const fpLaserDot = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 8), fpLaserDotMat);
+  fpLaserDot.visible = false;
+  rootG.add(fpLaserBeam, fpLaserDot);
+
+  const laserStart = new THREE.Vector3();
+  const laserEnd = new THREE.Vector3();
+  const laserDir = new THREE.Vector3();
+  const negZ = new THREE.Vector3(0, 0, -1);
 
   const knifeG = new THREE.Group();
   const blade = new THREE.Mesh(
@@ -1695,16 +1786,25 @@ export function createFirstPersonWeaponRig() {
       }
       activeModel = modelCache.get(key);
       activeModel.group.visible = true;
+      if (activeModel.hasLaser) {
+        fpLaserMat.color.setHex(activeModel.laserColor);
+        fpLaserDotMat.color.setHex(activeModel.laserColor);
+      }
+    },
+    hasActiveLaser() {
+      return Boolean(activeModel?.hasLaser);
     },
     triggerShotFlip() {
       akimboFlip = !akimboFlip;
     },
-    update(aiming, recoil, reloadProg, knifeProg, flashOn, walkBob, repairing = false, dt = 0.016) {
+    update(aiming, recoil, reloadProg, knifeProg, flashOn, walkBob, repairing = false, dt = 0.016, laserDist = 28) {
       knifeG.visible = knifeProg > 0;
       repairG.visible = repairing && knifeProg <= 0;
       weaponAnchor.visible = knifeProg <= 0 && !repairing;
 
       if (knifeProg > 0) {
+        fpLaserBeam.visible = false;
+        fpLaserDot.visible = false;
         const t = 1 - knifeProg;
         knifeG.position.set(0.45 - t * 0.85, -0.2 + Math.sin(t * Math.PI) * 0.14, -0.52);
         knifeG.rotation.set(-0.6, 0.4 - t * 1.4, 0.6 + t * 1.6);
@@ -1712,6 +1812,8 @@ export function createFirstPersonWeaponRig() {
       }
 
       if (repairing) {
+        fpLaserBeam.visible = false;
+        fpLaserDot.visible = false;
         const pulse = Math.sin(performance.now() * 0.018);
         repairG.position.set(0, pulse * 0.05, -Math.abs(pulse) * 0.14);
         repairG.rotation.z = pulse * 0.12;
@@ -1730,7 +1832,6 @@ export function createFirstPersonWeaponRig() {
       }
 
       if (activeModel.isCarriedTurret) {
-        // Tenue à deux mains devant soi façon Call of Duty Sentry Gun
         weaponAnchor.position.set(0.06, -0.18 + walkBob * 1.4, -0.52);
         weaponAnchor.rotation.set(0.06, -0.12, 0);
       } else if (activeModel.isAkimbo) {
@@ -1747,6 +1848,31 @@ export function createFirstPersonWeaponRig() {
         const bz = (aiming ? -0.44 : -0.52) + recoil * 0.11;
         weaponAnchor.position.set(bx, by, bz);
         weaponAnchor.rotation.set(recoil * 0.16 - Math.sin(reloadProg * Math.PI) * 0.55, 0, 0);
+      }
+
+      // Mise à jour du faisceau laser 1re personne (converge exactement sur le point visé)
+      const showLaser = activeModel.hasLaser && reloadProg <= 0.01 && laserDist > 0.85;
+      fpLaserBeam.visible = showLaser;
+      fpLaserDot.visible = showLaser;
+      if (showLaser) {
+        laserStart.copy(activeModel.laserLocalPos).applyEuler(weaponAnchor.rotation).add(weaponAnchor.position);
+        const clampedD = Math.max(1.0, Math.min(75, laserDist));
+        laserEnd.set(0, 0, -clampedD);
+        laserDir.copy(laserEnd).sub(laserStart);
+        const len = laserDir.length();
+        if (len > 0.15) {
+          laserDir.divideScalar(len);
+          fpLaserBeam.position.copy(laserStart);
+          fpLaserBeam.quaternion.setFromUnitVectors(negZ, laserDir);
+          const thick = aiming ? 0.65 : 1.05;
+          fpLaserBeam.scale.set(thick, thick, len);
+          fpLaserMat.opacity = aiming ? 0.22 : 0.46;
+
+          fpLaserDot.position.copy(laserEnd).addScaledVector(laserDir, -0.05);
+          const dotSize = Math.max(0.016, Math.min(0.11, clampedD * 0.0042));
+          fpLaserDot.scale.setScalar(dotSize);
+          fpLaserDotMat.opacity = aiming ? 0.78 : 0.96;
+        }
       }
     }
   };
