@@ -16,6 +16,31 @@ const TURRET_META = {
   pierce: { icon: "⚡", name: "PERFORANTE", color: "#c084fc" }
 };
 
+// Vitesse de rotation (rad/s) et balayage auto en veille par type de tourelle
+const TURRET_TURN_CFG = {
+  mortar: { yaw: 1.05, pitch: 0.85, scanSpeed: 0.55, scanArc: 0.95 },
+  pierce: { yaw: 1.85, pitch: 1.50, scanSpeed: 0.85, scanArc: 1.15 },
+  burst:  { yaw: 2.75, pitch: 2.25, scanSpeed: 1.15, scanArc: 1.25 }
+};
+
+function wrapAngle(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function stepAngle(cur, target, maxStep) {
+  const diff = wrapAngle(target - cur);
+  if (Math.abs(diff) <= maxStep) return { val: wrapAngle(target), rem: 0 };
+  return { val: wrapAngle(cur + Math.sign(diff) * maxStep), rem: Math.abs(diff) - maxStep };
+}
+
+function stepLinear(cur, target, maxStep) {
+  const diff = target - cur;
+  if (Math.abs(diff) <= maxStep) return { val: target, rem: 0 };
+  return { val: cur + Math.sign(diff) * maxStep, rem: Math.abs(diff) - maxStep };
+}
+
 function isObjectActuallyVisible(obj) {
   let cur = obj;
   while (cur) {
@@ -45,7 +70,13 @@ export function createCombatGadgets(G) {
   const raycaster = new THREE.Raycaster();
   const losRaycaster = new THREE.Raycaster();
   const downRaycaster = new THREE.Raycaster();
+  const laserRaycaster = new THREE.Raycaster();
   const gadgetRuntime = new Map();
+
+  const tmpOrigin = new THREE.Vector3();
+  const tmpDir = new THREE.Vector3();
+  const tmpQuat = new THREE.Quaternion();
+  const tmpTarget = new THREE.Vector3();
 
   // --- HOLOGRAMME DE PLACEMENT AU SOL FAÇON COD ---
   const previewGroup = new THREE.Group();
@@ -85,6 +116,27 @@ export function createCombatGadgets(G) {
     losRaycaster.far = dist;
     const hits = getVisibleWorldHits(losRaycaster);
     return hits.length === 0 || hits[0].distance >= dist - 0.35;
+  }
+
+  function getOrCreateRuntime(gid, gd) {
+    let rt = gadgetRuntime.get(gid);
+    if (!rt) {
+      rt = {
+        nextTick: 0,
+        burstLeft: 0,
+        yaw: typeof gd?.yaw === "number" ? gd.yaw : 0,
+        pitch: -0.04,
+        scanPhase: Math.random() * Math.PI * 2,
+        locked: false,
+        wasLocked: false,
+        hasTarget: false,
+        lastTargetId: null,
+        laserTimer: 0,
+        lastBeamLen: 12
+      };
+      gadgetRuntime.set(gid, rt);
+    }
+    return rt;
   }
 
   function computeTurretPlacement() {
@@ -272,7 +324,6 @@ export function createCombatGadgets(G) {
     );
   }
 
-  // --- GESTION DES GADGETS TACTIQUES ANCRÉS AU RELIEF ---
   function deployGadget(kind, pt, def, pap, customId = null, customDurMs = null) {
     const now = Date.now();
     const gid = customId || `g_${kind}_${G.ctx.myId}_${now}_${Math.random().toString(36).slice(2, 5)}`;
@@ -348,11 +399,13 @@ export function createCombatGadgets(G) {
             existingMesh.userData.turretType !== tType;
           if (needRebuild) {
             const oldYaw = existingMesh.userData.animPart?.rotation?.y || 0;
+            const oldPitch = existingMesh.userData.pitchPivot?.rotation?.x || 0;
             G.scene.remove(existingMesh);
             G.gadgetMeshes.delete(gid);
             const rebuilt = G.vfx.createDeployableMesh("turret", papLvl, tType);
             rebuilt.position.set(gd.x, gy, gd.z);
             if (rebuilt.userData.animPart) rebuilt.userData.animPart.rotation.y = oldYaw;
+            if (rebuilt.userData.pitchPivot) rebuilt.userData.pitchPivot.rotation.x = oldPitch;
             const meta = TURRET_META[tType] || TURRET_META.burst;
             const borderCol = papLvl > 0 ? PAP_TIERS[papLvl].accent : meta.color;
             const lbl = createLabelSprite(makeTurretLabelText(gd), borderCol, "rgba(10,14,26,0.9)", 2.15);
@@ -424,6 +477,7 @@ export function createCombatGadgets(G) {
     const tid = `tt_${gd.id}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
     G.ctx.setData(`tracers/${tid}`, {
       id: tid,
+      gid: gd.id,
       fromId: G.ctx.myId,
       turret: tType,
       pap: papLvl,
@@ -435,7 +489,170 @@ export function createCombatGadgets(G) {
     });
   }
 
-  function hostTickGadgets(nowDate) {
+  // Permet aux clients non-hôtes d'aligner instantanément une tourelle qui vient de tirer
+  function onRemoteTurretShot(t) {
+    if (!t?.gid) return;
+    const rt = gadgetRuntime.get(t.gid);
+    const gm = G.gadgetMeshes.get(t.gid);
+    if (!rt || !gm) return;
+    const dx = t.x2 - t.x1;
+    const dy = t.y2 - t.y1;
+    const dz = t.z2 - t.z1;
+    const hDist = Math.hypot(dx, dz) || 0.001;
+    rt.yaw = Math.atan2(-dx, -dz);
+    rt.pitch = Math.max(-0.85, Math.min(0.75, Math.atan2(dy, hDist)));
+    rt.locked = true;
+    if (gm.userData?.animPart) gm.userData.animPart.rotation.y = rt.yaw;
+    if (gm.userData?.pitchPivot) gm.userData.pitchPivot.rotation.x = rt.pitch;
+  }
+
+  // Rotation réaliste + balayage auto en veille + inclinaison haut/bas (commun Hôte / Client)
+  function stepTurretAim(gid, gd, rt, bestTargetPt, bestTargetId, dt) {
+    const tType = gd.turretType || "burst";
+    const papLvl = normalizePapLevel(gd.pap);
+    const cfg = TURRET_TURN_CFG[tType] || TURRET_TURN_CFG.burst;
+    const papMult = 1 + papLvl * 0.30;
+    const yawStep = cfg.yaw * papMult * dt;
+    const pitchStep = cfg.pitch * papMult * dt;
+
+    const gy = typeof gd.y === "number" ? gd.y : G.getTerrainY(gd.x, gd.z);
+    const headY = gy + 0.80;
+
+    if (bestTargetPt) {
+      const dx = bestTargetPt.x - gd.x;
+      const dy = bestTargetPt.y - headY;
+      const dz = bestTargetPt.z - gd.z;
+      const hDist = Math.hypot(dx, dz) || 0.001;
+      const wantYaw = Math.atan2(-dx, -dz);
+      const wantPitch = Math.max(-0.85, Math.min(0.75, Math.atan2(dy, hDist)));
+
+      const yRes = stepAngle(rt.yaw, wantYaw, yawStep);
+      const pRes = stepLinear(rt.pitch, wantPitch, pitchStep);
+      rt.yaw = yRes.val;
+      rt.pitch = pRes.val;
+      rt.hasTarget = true;
+      rt.lastTargetId = bestTargetId;
+      rt.locked = yRes.rem <= 0.11 && pRes.rem <= 0.13;
+    } else {
+      // Mode veille : balayage fluide gauche <-> droite
+      rt.hasTarget = false;
+      rt.locked = false;
+      rt.wasLocked = false;
+      rt.lastTargetId = null;
+      rt.scanPhase += dt * cfg.scanSpeed;
+      const baseYaw = typeof gd.yaw === "number" ? gd.yaw : 0;
+      const scanYaw = wrapAngle(baseYaw + Math.sin(rt.scanPhase) * cfg.scanArc);
+      rt.yaw = stepAngle(rt.yaw, scanYaw, yawStep * 0.65).val;
+      rt.pitch = stepLinear(rt.pitch, -0.04, pitchStep * 0.65).val;
+    }
+
+    const gm = G.gadgetMeshes.get(gid);
+    if (gm?.userData?.animPart) gm.userData.animPart.rotation.y = rt.yaw;
+    if (gm?.userData?.pitchPivot) gm.userData.pitchPivot.rotation.x = rt.pitch;
+  }
+
+  // Met à jour le faisceau laser (raycast murs + zombies) et l'animation sur tous les joueurs
+  function updateTurretsVisuals(nowDate, dt) {
+    const isHost = G.ctx.isHost();
+
+    for (const [gid, gm] of G.gadgetMeshes.entries()) {
+      const gd = G.activeGadgets.get(gid);
+      if (!gd || gd.kind !== "turret") continue;
+
+      const u = gm.userData;
+      const rt = getOrCreateRuntime(gid, gd);
+      const deploying = Boolean(gd.readyAt && gd.readyAt > nowDate);
+
+      if (deploying) {
+        if (u.laserBeam) u.laserBeam.visible = false;
+        if (u.laserDot) u.laserDot.visible = false;
+        if (u.pitchPivot) u.pitchPivot.rotation.x = -0.15;
+        continue;
+      }
+
+      // Pour les clients non-hôtes : suivi local 60 FPS sur les zombies visibles + mode veille
+      if (!isHost) {
+        const gy = typeof gd.y === "number" ? gd.y : G.getTerrainY(gd.x, gd.z);
+        const tOrigin = new THREE.Vector3(gd.x, gy + 0.84, gd.z);
+        const tType = gd.turretType || "burst";
+        const range = gd.range || (tType === "pierce" ? 30 : (tType === "mortar" ? 28 : 24));
+        const inRange = [];
+
+        for (const [zid, zm] of G.zombieMeshes.entries()) {
+          if (!zm.visible) continue;
+          const d = Math.hypot(zm.position.x - gd.x, zm.position.z - gd.z);
+          if (d < range && Math.abs(zm.position.y - gy) < 12) {
+            const score = zid === rt.lastTargetId ? d * 0.85 : d;
+            inRange.push({ zid, zm, score });
+          }
+        }
+        inRange.sort((a, b) => a.score - b.score);
+
+        let bestPt = null, bestId = null;
+        for (let i = 0; i < Math.min(8, inRange.length); i++) {
+          const cand = inRange[i];
+          const sc = cand.zm.userData.isBoss ? 1.46 : 1.0;
+          const pt = new THREE.Vector3(cand.zm.position.x, cand.zm.position.y + 1.05 * sc, cand.zm.position.z);
+          if (hasLineOfSight(tOrigin, pt)) {
+            bestPt = pt;
+            bestId = cand.zid;
+            break;
+          }
+        }
+        stepTurretAim(gid, gd, rt, bestPt, bestId, dt);
+      }
+
+      // Mise à jour du laser dynamique (murs + zombies)
+      if (u.laserBeam && u.laserDot && u.pitchPivot) {
+        u.laserBeam.visible = true;
+        u.laserDot.visible = true;
+
+        rt.laserTimer -= dt;
+        if (rt.laserTimer <= 0) {
+          rt.laserTimer = 0.045;
+          const range = gd.range || 24;
+          gm.updateMatrixWorld(true);
+          tmpOrigin.copy(u.laserOffset);
+          u.pitchPivot.localToWorld(tmpOrigin);
+          u.pitchPivot.getWorldQuaternion(tmpQuat);
+          tmpDir.set(0, 0, -1).applyQuaternion(tmpQuat).normalize();
+
+          laserRaycaster.set(tmpOrigin, tmpDir);
+          laserRaycaster.far = range;
+          const wHits = getVisibleWorldHits(laserRaycaster);
+          let beamLen = wHits.length > 0 ? wHits[0].distance : range;
+
+          // Coupe aussi le laser sur le zombie visé pour que le point rouge se pose sur lui
+          for (const zm of G.zombieMeshes.values()) {
+            if (!zm.visible) continue;
+            const sc = zm.userData.isBoss ? 1.46 : 1.0;
+            tmpTarget.set(zm.position.x, zm.position.y + 1.05 * sc, zm.position.z);
+            const tProj = tmpTarget.clone().sub(tmpOrigin).dot(tmpDir);
+            if (tProj > 0.2 && tProj < beamLen) {
+              const distToRay = tmpOrigin.clone().addScaledVector(tmpDir, tProj).distanceTo(tmpTarget);
+              if (distToRay <= 0.70 * sc) beamLen = tProj;
+            }
+          }
+          rt.lastBeamLen = Math.max(0.25, beamLen);
+        }
+
+        const len = rt.lastBeamLen;
+        const thick = rt.locked ? 1.55 : (rt.hasTarget ? 1.15 : 0.85);
+        u.laserBeam.scale.set(thick, thick, len);
+        u.laserDot.position.set(u.laserOffset.x, u.laserOffset.y, u.laserOffset.z - len);
+        u.laserDot.scale.setScalar(rt.locked ? 1.45 : 0.9);
+
+        const colHex = rt.locked ? 0xff2244 : (u.baseAccentHex || 0x2dd4bf);
+        const op = rt.locked ? 0.82 : (rt.hasTarget ? 0.55 : 0.30);
+        u.laserMat.color.setHex(colHex);
+        u.laserMat.opacity = op;
+        u.laserDotMat.color.setHex(colHex);
+        u.laserDotMat.opacity = rt.locked ? 1.0 : 0.72;
+      }
+    }
+  }
+
+  function hostTickGadgets(nowDate, dt = 0.016) {
     if (!G.ctx.isHost() || G.matchEnded) return;
     const connected = G.ctx.getPlayers() || {};
     const hasConnectedMap = Object.keys(connected).length > 0;
@@ -456,12 +673,7 @@ export function createCombatGadgets(G) {
     for (const [gid, gd] of G.activeGadgets.entries()) {
       const gy = typeof gd.y === "number" ? gd.y : G.getTerrainY(gd.x, gd.z);
       const gPt = new THREE.Vector3(gd.x, gy + 0.5, gd.z);
-
-      let rt = gadgetRuntime.get(gid);
-      if (!rt) {
-        rt = { nextTick: 0, burstLeft: 0 };
-        gadgetRuntime.set(gid, rt);
-      }
+      const rt = getOrCreateRuntime(gid, gd);
 
       if (gd.kind === "monkey" && nowDate >= gd.expAt) {
         G.ctx.setData(`gadgets/${gid}`, null);
@@ -542,43 +754,57 @@ export function createCombatGadgets(G) {
           continue;
         }
         if (latestTurretByOwner.get(gd.ownerId)?.gid !== gid) continue;
-
         if (gd.readyAt && nowDate < gd.readyAt) continue;
-        if (nowDate < rt.nextTick) continue;
 
         const tType = gd.turretType || "burst";
         const papLvl = normalizePapLevel(gd.pap);
         const range = gd.range || (tType === "pierce" ? 30 : (tType === "mortar" ? 28 : 24));
         const rpm = Math.max(15, gd.rpm || 78);
-        const tOrigin = new THREE.Vector3(gd.x, gy + 0.92, gd.z);
+        const tOrigin = new THREE.Vector3(gd.x, gy + 0.84, gd.z);
 
+        // Recherche de cible visible (avec préférence légère pour la cible actuelle afin d'éviter le ping-pong)
         const inRange = [];
         for (const z of G.hostZombies.values()) {
           if (z.phase !== "walk") continue;
           const d = Math.hypot(z.x - gd.x, z.z - gd.z);
-          if (d < range && Math.abs((z.y || 0) - gy) < 12) inRange.push({ z, d });
+          if (d < range && Math.abs((z.y || 0) - gy) < 12) {
+            const score = z.id === rt.lastTargetId ? d * 0.82 : d;
+            inRange.push({ z, score });
+          }
         }
-        if (inRange.length === 0) { rt.burstLeft = 0; continue; }
-        inRange.sort((a, b) => a.d - b.d);
+        inRange.sort((a, b) => a.score - b.score);
 
         let bestZ = null;
+        let bestPt = null;
         for (let i = 0; i < Math.min(12, inRange.length); i++) {
           const cand = inRange[i].z;
-          const candPt = new THREE.Vector3(cand.x, (cand.y || 0) + 1.08, cand.z);
+          const sc = cand.isBoss ? 1.46 : 1.0;
+          const candPt = new THREE.Vector3(cand.x, (cand.y || 0) + 1.05 * sc, cand.z);
           if (hasLineOfSight(tOrigin, candPt)) {
             bestZ = cand;
+            bestPt = candPt;
             break;
           }
         }
-        if (!bestZ) { rt.burstLeft = 0; continue; }
 
-        const tTarget = new THREE.Vector3(bestZ.x, (bestZ.y || 0) + 1.05, bestZ.z);
-        const tMesh = G.gadgetMeshes.get(gid);
-        if (tMesh?.userData?.animPart) {
-          tMesh.userData.animPart.rotation.y = Math.atan2(gd.x - bestZ.x, gd.z - bestZ.z);
+        // Fait tourner la tourelle progressivement (ou balayage auto en veille)
+        stepTurretAim(gid, gd, rt, bestPt, bestZ?.id || null, dt);
+
+        if (!bestZ) {
+          rt.burstLeft = 0;
+          continue;
         }
 
         const sp = G.computeSpatialParams(tOrigin);
+        if (rt.locked && !rt.wasLocked && sp.dist < 30) {
+          G.fx.turretLockBeep();
+        }
+        rt.wasLocked = rt.locked;
+
+        // Ne tire QUE lorsque le canon est bien aligné en face du zombie !
+        if (!rt.locked || nowDate < rt.nextTick) continue;
+
+        const tTarget = bestPt;
         const colHex = papLvl > 0 ? PAP_TIERS[papLvl].accent : (TURRET_META[tType]?.color || "#2dd4bf");
 
         if (tType === "mortar") {
@@ -1219,6 +1445,8 @@ export function createCombatGadgets(G) {
     deployGadget,
     syncGadgetVisuals,
     hostTickGadgets,
+    updateTurretsVisuals,
+    onRemoteTurretShot,
     updateTurretPreview,
     collectZombieHitsOnRay,
     fireWeapon,
