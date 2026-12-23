@@ -1,4 +1,4 @@
-import { WEAPONS } from "../../estetik/zombies_models.js";
+import { WEAPONS } from "../estetik/zombies_models.js";
 
 // --- PARAMÈTRES PHYSIQUES (SAUT, GRAVITÉ & RELIEF ORGANIQUE) ---
 export const PLAYER_RADIUS = 0.48;
