@@ -59,6 +59,76 @@ export function createHostHorde(G) {
     }
   }
 
+  function hydrateHostFromState(latestState, activePlayerCount, nowPerf) {
+    const stWave = Math.max(1, Number(latestState.wave) || 1);
+    G.hostWave = Math.max(G.hostWave || 1, stWave);
+    G.hostWaveTotal = (typeof latestState.waveTotal === "number" && latestState.waveTotal > 0)
+      ? latestState.waveTotal
+      : computeWaveTotal(G.hostWave, Math.max(1, activePlayerCount), G.diffCfg);
+    G.hostWaveKilled = Math.max(0, Math.min(G.hostWaveTotal, Number(latestState.waveKilled) || 0));
+    G.hostNextWaveAt = 0;
+    G.hostNextSpawnAt = nowPerf + 1200;
+
+    // Reconstruit les zombies actifs depuis Firebase si l'hôte change en pleine manche
+    G.hostZombies.clear();
+    const openZones = G.physics.getOpenZones(latestState.unlockedDoors || {});
+    const baseHp = computeZombieBaseHp(G.hostWave, G.diffCfg);
+    const baseSpd = (3.35 + Math.min(3.6, (G.hostWave - 1) * 0.22)) * G.diffCfg.spdMult;
+    const coopBossScale = 1 + Math.max(0, activePlayerCount - 1) * 0.40;
+    const defaultBarId = [...G.barricadeObjects.keys()][0] || "bar_1";
+
+    let restoredBosses = 0;
+    let restoredSprinters = 0;
+    let restoredSlows = 0;
+
+    Object.entries(latestState.zombies || {}).forEach(([zid, z]) => {
+      if (!z) return;
+      const isBoss = Boolean(z.b || z.isBoss);
+      const kind = z.k === "s" ? "sprinter" : (z.k === "l" ? "slow" : "normal");
+      if (isBoss) restoredBosses++;
+      else if (kind === "sprinter") restoredSprinters++;
+      else if (kind === "slow") restoredSlows++;
+
+      const zx = Number(z.x) || 0;
+      const zz = Number(z.z) || 0;
+      const zy = typeof z.y === "number" ? z.y : G.getTerrainY(zx, zz);
+      const maxHp = isBoss
+        ? (z.mhp || Math.round(baseHp * G.diffCfg.bossHpMult * coopBossScale))
+        : (kind === "sprinter" ? Math.round(baseHp * 0.78) : (kind === "slow" ? Math.round(baseHp * 1.40) : baseHp));
+      const hp = isBoss && typeof z.hp === "number" ? Math.max(1, z.hp) : maxHp;
+      const speed = isBoss
+        ? Math.min(7.5, baseSpd * 1.10)
+        : (kind === "sprinter" ? Math.min(9.2, baseSpd * 1.62) : (kind === "slow" ? Math.max(1.1, baseSpd * 0.38) : baseSpd));
+      const nearNode = G.physics.findNearestNavNode(zx, zy, zz, openZones);
+
+      G.hostZombies.set(zid, {
+        id: zid,
+        variant: z.v || 0,
+        kind,
+        barId: defaultBarId,
+        phase: "walk",
+        climbT: 0,
+        ripAccum: 0,
+        fromNodeId: nearNode?.id || null,
+        toNodeId: null,
+        segStartX: zx, segStartY: zy, segStartZ: zz, segLen: 1,
+        x: zx, y: zy, z: zz,
+        yaw: z.yaw || 0,
+        hp, maxHp, speed, isBoss,
+        slowUntil: (z.f || z.frozen) ? Date.now() + 1800 : 0,
+        animState: z.st || "walk",
+        lastCheckAt: nowPerf, lastCheckX: zx, lastCheckZ: zz
+      });
+    });
+
+    G.hostBossesThisWave = Math.max(G.hostBossesThisWave || 0, restoredBosses);
+    G.hostSprintersThisWave = Math.max(G.hostSprintersThisWave || 0, restoredSprinters);
+    G.hostSlowsThisWave = Math.max(G.hostSlowsThisWave || 0, restoredSlows);
+    const minSpawned = G.hostWaveKilled + G.hostZombies.size;
+    G.hostWaveSpawned = Math.min(G.hostWaveTotal, Math.max(Number(latestState.waveSpawned) || 0, minSpawned));
+    G.hostSpawnSeq = Math.max(G.hostSpawnSeq || 0, G.hostWaveSpawned + 20);
+  }
+
   function maybeSpawnDrop(x, y, z, isBoss = false) {
     if (G.hostDropsThisWave >= G.diffCfg.maxDropsPerWave) return;
     const chance = isBoss ? G.diffCfg.bossDropChance : G.diffCfg.dropChance;
@@ -189,13 +259,20 @@ export function createHostHorde(G) {
     const pStates = latestState.playersState || {};
     const connected = G.ctx.getPlayers();
 
+    const activePlayers = Object.entries(latestState.roster || {}).filter(([pid]) => connected[pid]);
+
+    // Migration d'hôte transparente : si on récupère le rôle hôte en cours de partie, on reprend la manche exacte !
+    if (!G.wasHost || (Number(latestState.wave) || 1) > G.hostWave) {
+      hydrateHostFromState(latestState, activePlayers.length, nowPerf);
+      G.wasHost = true;
+    }
+
     const aliveTargets = Object.entries(latestState.roster || {})
       .filter(([pid]) => connected[pid] && (pid === G.ctx.myId ? G.myStatus === "alive" : pStates[pid]?.status === "alive"))
       .map(([pid]) => (pid === G.ctx.myId
         ? { id: pid, x: G.pos.x, y: G.pos.y, z: G.pos.z }
         : { id: pid, x: pStates[pid].x, y: pStates[pid].y ?? G.getTerrainY(pStates[pid].x, pStates[pid].z), z: pStates[pid].z }));
 
-    const activePlayers = Object.entries(latestState.roster || {}).filter(([pid]) => connected[pid]);
     const anyAliveOrSoloReviving = activePlayers.some(([pid]) => {
       const stP = pid === G.ctx.myId ? G.myStatus : pStates[pid]?.status;
       if (stP === "alive") return true;
@@ -213,14 +290,16 @@ export function createHostHorde(G) {
         G.ctx.updateData("", { nextWaveAt: nowDate + 4000 });
         saveCurrentRecord(false);
       } else if (nowPerf >= G.hostNextWaveAt) {
-        G.hostWave++;
+        // Verrou strictement croissant : impossible de retomber sur une manche inférieure
+        G.hostWave = Math.max(G.hostWave, Number(latestState.wave) || 1) + 1;
         G.hostWaveSpawned = 0;
         G.hostWaveKilled = 0;
+        G.hostSpawnSeq = 0;
         G.hostSprintersThisWave = 0;
         G.hostSlowsThisWave = 0;
         G.hostBossesThisWave = 0;
         G.hostDropsThisWave = 0;
-        G.hostWaveTotal = computeWaveTotal(G.hostWave, activePlayers.length, G.diffCfg);
+        G.hostWaveTotal = computeWaveTotal(G.hostWave, Math.max(1, activePlayers.length), G.diffCfg);
         G.hostNextWaveAt = 0;
         G.hostZombies.clear();
         for (const zm of G.zombieMeshes.values()) G.scene.remove(zm);
@@ -286,7 +365,8 @@ export function createHostHorde(G) {
       const spX = barDef.spawnPos.x + (Math.random() - 0.5) * 1.4;
       const spZ = barDef.spawnPos.z + (Math.random() - 0.5) * 1.4;
       const spY = G.getTerrainY(spX, spZ);
-      const zid = `z_${G.hostWave}_${G.hostWaveSpawned}`;
+      G.hostSpawnSeq = (G.hostSpawnSeq || 0) + 1;
+      const zid = `z_${G.hostWave}_${G.hostSpawnSeq}`;
       G.hostZombies.set(zid, {
         id: zid, variant: G.hostWaveSpawned % 2, kind, barId: barDef.id,
         phase: "approach", climbT: 0, ripAccum: 0,
@@ -424,7 +504,6 @@ export function createHostHorde(G) {
             if (isStairEdge) {
               z.x += vx; z.z += vz;
             } else {
-              // Glissement anti-mur strict même sur les segments entre nœuds
               let moved = false;
               const yForX = (curNode?.onTerrain && toN.onTerrain) ? G.getTerrainY(z.x + vx, z.z) : z.y;
               if (!G.physics.pointHitsWallXZ(z.x + vx, z.z, yForX, 0.36)) { z.x += vx; moved = true; }
