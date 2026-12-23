@@ -178,6 +178,8 @@ export function mount(container, ctx) {
     const amInRoster = Boolean(initialState.roster?.[ctx.myId]);
     const fallbackSpawn = getMapSpawns(mapId)[0];
     const myInit = initialState.playersState?.[ctx.myId] || fallbackSpawn;
+    const initWave = Math.max(1, Number(initialState.wave) || 1);
+    const initRosterCount = Math.max(1, Object.keys(initialState.roster || {}).length);
 
     const G = {
       ctx, fx, chaosAudio, mapId, diffId, mapCfg, diffCfg, matchIdVal, amInRoster, fallbackSpawn,
@@ -224,11 +226,14 @@ export function mount(container, ctx) {
       gadgetMeshes: new Map(),
       activeGadgets: new Map(),
 
-      // Simulation hôte
+      // Simulation hôte (initialisée sur l'état réel de la partie)
+      wasHost: ctx.isHost(),
       hostZombies: new Map(),
-      hostWave: 1,
-      hostWaveTotal: initialState.waveTotal || computeWaveTotal(1, 1, diffCfg),
-      hostWaveSpawned: 0, hostWaveKilled: 0,
+      hostWave: initWave,
+      hostWaveTotal: initialState.waveTotal || computeWaveTotal(initWave, initRosterCount, diffCfg),
+      hostWaveSpawned: Number(initialState.waveSpawned) || 0,
+      hostWaveKilled: Number(initialState.waveKilled) || 0,
+      hostSpawnSeq: (Number(initialState.waveSpawned) || 0) + 10,
       hostSprintersThisWave: 0, hostSlowsThisWave: 0, hostBossesThisWave: 0, hostDropsThisWave: 0,
       hostNextSpawnAt: performance.now() + 1800, hostNextWaveAt: 0
     };
@@ -392,7 +397,7 @@ export function mount(container, ctx) {
     let lastNukePulse = initialState.nukePulse || 0;
     let lastInstaUntil = initialState.instaUntil || 0;
     let lastDoubleUntil = initialState.doubleUntil || 0;
-    let lastSeenWave = 1;
+    let lastSeenWave = initWave;
     let nextZombieGroanAt = performance.now() + 2000;
     let reviveHoldTime = 0, reviveTargetId = null;
     let repairHoldTime = 0, repairTargetId = null;
@@ -411,17 +416,30 @@ export function mount(container, ctx) {
       G.rematchDiffId = st.rematchDiffId || diffCfg.id;
       if (!G.rematchAt) hud.resetRematchCountdown();
 
-      const waveChanged = Boolean(st.wave && st.wave !== lastSeenWave);
+      const remoteWave = Math.max(1, Number(st.wave) || 1);
+      if (!ctx.isHost()) {
+        if (G.wasHost) {
+          G.wasHost = false;
+          G.hostZombies.clear();
+        }
+        G.hostWave = Math.max(G.hostWave, remoteWave);
+        if (typeof st.waveTotal === "number" && st.waveTotal > 0) G.hostWaveTotal = st.waveTotal;
+        if (typeof st.waveSpawned === "number") G.hostWaveSpawned = Math.max(0, st.waveSpawned);
+        if (typeof st.waveKilled === "number") G.hostWaveKilled = Math.max(0, st.waveKilled);
+        G.hostNextWaveAt = 0;
+      }
+
+      const waveChanged = Boolean(remoteWave > lastSeenWave);
       if (waveChanged) {
-        lastSeenWave = st.wave;
+        lastSeenWave = remoteWave;
         G.repairPtsThisWave = 0;
         fx.wave();
-        const isBossWave = st.wave % 5 === 0;
-        const nbBoss = isBossWave ? diffCfg.bossCount(st.wave) : 0;
+        const isBossWave = remoteWave % 5 === 0;
+        const nbBoss = isBossWave ? diffCfg.bossCount(remoteWave) : 0;
         hud.showToast(
           isBossWave
-            ? `👹 MANCHE ${st.wave} — ALERTE ${nbBoss > 1 ? nbBoss + " BOSS BLINDÉS" : "BOSS BLINDÉ"} !`
-            : `🧟 MANCHE ${st.wave} • Record sauvegardé`,
+            ? `👹 MANCHE ${remoteWave} — ALERTE ${nbBoss > 1 ? nbBoss + " BOSS BLINDÉS" : "BOSS BLINDÉ"} !`
+            : `🧟 MANCHE ${remoteWave} • Record sauvegardé`,
           isBossWave ? "#ef4444" : "#facc15"
         );
         if (amInRoster && G.myStatus === "dead") {
@@ -798,6 +816,11 @@ export function mount(container, ctx) {
       prevT = now;
       const nowDate = Date.now();
       const srvNow = serverNow();
+
+      if (!ctx.isHost() && G.wasHost) {
+        G.wasHost = false;
+        G.hostZombies.clear();
+      }
 
       G.animatedProps.forEach((fn) => fn(dt));
 
