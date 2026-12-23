@@ -4,9 +4,9 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.m
 // 0. SYSTÈME PACK-A-PUNCH 3 NIVEAUX (DESIGN, VISÉE, MUTATIONS)
 // =========================================================
 export const PAP_TIERS = [
-  { level: 0, label: "Base",    short: "Base",    cost: 0,     dmgMult: 1.0,  magMult: 1.0,  resMult: 1.0,  relMult: 1.0,  sprMult: 1.0,  zoomDelta: 0,  accent: "#94a3b8", glow: null,     reticle: "classic" },
-  { level: 1, label: "PaP I",   short: "★ PaP I", cost: 4000,  dmgMult: 1.75, magMult: 1.35, resMult: 1.40, relMult: 0.88, sprMult: 0.80, zoomDelta: -4, accent: "#facc15", glow: 0xe879f9, reticle: "holo"    },
-  { level: 2, label: "PaP II",  short: "★★ PaP II", cost: 8500, dmgMult: 2.65, magMult: 1.70, resMult: 1.85, relMult: 0.78, sprMult: 0.65, zoomDelta: -7, accent: "#22d3ee", glow: 0x00f5ff, reticle: "prism"   },
+  { level: 0, label: "Base",    short: "Base",      cost: 0,     dmgMult: 1.0,  magMult: 1.0,  resMult: 1.0,  relMult: 1.0,  sprMult: 1.0,  zoomDelta: 0,   accent: "#94a3b8", glow: null,     reticle: "classic" },
+  { level: 1, label: "PaP I",   short: "★ PaP I",   cost: 4000,  dmgMult: 1.75, magMult: 1.35, resMult: 1.40, relMult: 0.88, sprMult: 0.80, zoomDelta: -4,  accent: "#facc15", glow: 0xe879f9, reticle: "holo"    },
+  { level: 2, label: "PaP II",  short: "★★ PaP II", cost: 8500,  dmgMult: 2.65, magMult: 1.70, resMult: 1.85, relMult: 0.78, sprMult: 0.65, zoomDelta: -7,  accent: "#22d3ee", glow: 0x00f5ff, reticle: "prism"   },
   { level: 3, label: "PaP III", short: "✦ PaP III", cost: 15000, dmgMult: 3.90, magMult: 2.15, resMult: 2.35, relMult: 0.68, sprMult: 0.48, zoomDelta: -10, accent: "#fb7185", glow: 0xff2a6d, reticle: "cosmic"  }
 ];
 
@@ -16,7 +16,7 @@ export function normalizePapLevel(pap) {
   return Math.max(0, Math.min(3, Math.floor(n)));
 }
 
-// --- ARSENAL : 43 ARMES (20 CLASSIQUES + 13 SPÉCIALES/MIRACLES + 10 TACTIQUES/STRATÉGIQUES) ---
+// --- ARSENAL : 45 ARMES (20 CLASSIQUES + 13 MIRACLES/SPÉCIALES + 9 TACTIQUES + 3 TOURELLES TF2) ---
 export const WEAPONS = [
   // 20 CLASSIQUES
   {
@@ -223,7 +223,7 @@ export const WEAPONS = [
     }
   },
 
-  // 13 SPÉCIALES & MIRACLES EXISTANTES
+  // 13 SPÉCIALES & MIRACLES
   {
     id: "raygun", name: "Ray Gun", cat: "Miracle", rarity: "miracle", shape: "raygun",
     dmg: 250, rpm: 240, mag: 20, res: 160, rel: 1.85, auto: true, spr: 0.01, pel: 1, zoom: 50,
@@ -358,9 +358,7 @@ export const WEAPONS = [
     }
   },
 
-  // =========================================================
-  // 10 NOUVELLES ARMES ORIGINALES & STRATÉGIQUES
-  // =========================================================
+  // 9 ARMES TACTIQUES & STRATÉGIQUES
   {
     id: "monkey_bomb", name: "Singe à Cymbales", cat: "Tactique", rarity: "miracle", shape: "monkey",
     dmg: 360, rpm: 65, mag: 3, res: 18, rel: 2.1, auto: false, spr: 0.01, pel: 1, zoom: 54,
@@ -439,17 +437,6 @@ export const WEAPONS = [
     }
   },
   {
-    id: "turret", name: "Tourelle Sentinelle", cat: "Tactique", rarity: "miracle", shape: "turret",
-    dmg: 68, rpm: 85, mag: 2, res: 12, rel: 2.3, auto: false, spr: 0.01, pel: 1, zoom: 54,
-    col: "#0f766e", tr: "#2dd4bf", len: 0.62, range: 22, splash: 2.0, special: "turret",
-    desc: "Déploie une tourelle automatique (16s) qui verrouille et arrose la horde à ta place.",
-    upgrades: {
-      1: { name: "Sentinelle MK2", magAdd: 1, dmgBonus: 1.25 },
-      2: { name: "Tourelle Gatling", magAdd: 2, dmgBonus: 1.45 },
-      3: { name: "Sentinelle Double Laser", magAdd: 3, pierce: 3, tr: "#00f5ff", note: "RADICAL : Tourelle laser double-canon à cadence folle et tirs perforants !" }
-    }
-  },
-  {
     id: "medic", name: "Stim-Médic Bio", cat: "Support", rarity: "rare", shape: "medic",
     dmg: 86, rpm: 360, mag: 24, res: 192, rel: 1.5, auto: true, spr: 0.01, pel: 1, zoom: 46,
     col: "#059669", tr: "#34d399", len: 0.54, pierce: 2, special: "heal", speedBonus: 1.12,
@@ -469,6 +456,46 @@ export const WEAPONS = [
       1: { name: "Frappe Satellitaire II", splash: 8.2, magAdd: 1 },
       2: { name: "Canon Ionique AD+", splash: 9.2, magAdd: 2, rpmMult: 1.25 },
       3: { name: "Jugement Dernier", splash: 11.2, magAdd: 3, rpmMult: 1.4, tr: "#ff2a6d", note: "RADICAL : Rayon orbital géant + onde de choc sismique !" }
+    }
+  },
+
+  // =========================================================
+  // 3 TOURELLES PERMANENTES STYLE TF2 (1 MAX / JOUEUR, SANS MUNITIONS)
+  // =========================================================
+  {
+    id: "turret_mortar", name: "Tourelle Mortier", cat: "Tourelle", rarity: "epic", shape: "turret_mortar",
+    isTurret: true, turretType: "mortar",
+    dmg: 145, rpm: 38, mag: 1, res: 0, rel: 1.0, auto: false, spr: 0.01, pel: 1, zoom: 54,
+    col: "#b45309", tr: "#f97316", len: 0.60, range: 28, splash: 4.4, pierce: 1, special: "turret",
+    desc: "Tourelle TF2 permanente (sans munitions, occupe son slot). Cadence lente mais tire des obus explosifs de zone ! [E] pour déplacer.",
+    upgrades: {
+      1: { name: "Mortier Auto MK2", splash: 5.2, rpmMult: 1.15 },
+      2: { name: "Obusier Cyber", splash: 6.0, rpmMult: 1.28 },
+      3: { name: "Artillerie Infernale", splash: 7.0, rpmMult: 1.42, tr: "#ff2a6d", note: "Obus géants (7m) + zone de feu au sol à chaque impact !" }
+    }
+  },
+  {
+    id: "turret_burst", name: "Tourelle Rafale", cat: "Tourelle", rarity: "rare", shape: "turret_burst",
+    isTurret: true, turretType: "burst", burstCount: 3,
+    dmg: 32, rpm: 220, mag: 1, res: 0, rel: 1.0, auto: false, spr: 0.012, pel: 1, zoom: 54,
+    col: "#0f766e", tr: "#2dd4bf", len: 0.62, range: 24, splash: 0, pierce: 1, special: "turret",
+    desc: "Tourelle TF2 permanente (sans munitions, occupe son slot). Tire par rafales nerveuses sans transpercer. [E] pour déplacer.",
+    upgrades: {
+      1: { name: "Sentinelle Rafale MK2", burstCount: 4, rpmMult: 1.15 },
+      2: { name: "Tourelle Pulsation", burstCount: 4, rpmMult: 1.28 },
+      3: { name: "Tempête Vulcan TF2", burstCount: 5, rpmMult: 1.40, tr: "#00f5ff", note: "Salves de 5 balles rapides (zéro perforation, soutien ultra-fiable) !" }
+    }
+  },
+  {
+    id: "turret_pierce", name: "Tourelle Perforante", cat: "Tourelle", rarity: "miracle", shape: "turret_pierce",
+    isTurret: true, turretType: "pierce",
+    dmg: 115, rpm: 78, mag: 1, res: 0, rel: 1.0, auto: false, spr: 0.004, pel: 1, zoom: 54,
+    col: "#5b21b6", tr: "#c084fc", len: 0.68, range: 30, splash: 0, pierce: 4, special: "turret",
+    desc: "Tourelle TF2 permanente (sans munitions, occupe son slot). Cadence moyenne, gros dégâts et transperce la horde en ligne ! [E] pour déplacer.",
+    upgrades: {
+      1: { name: "Rail-Tourelle MK2", pierce: 5, rpmMult: 1.12 },
+      2: { name: "Empaleuse Prismatique", pierce: 6, rpmMult: 1.22 },
+      3: { name: "Canon Railgun TF2", pierce: 8, rpmMult: 1.32, tr: "#ff2a6d", note: "Rayons lourds qui transpercent 8 zombies d'affilée !" }
     }
   }
 ];
@@ -499,7 +526,6 @@ export function getWeaponStats(wOrId, papInput = 0) {
   let dmgBonus = 1.0;
   let magAdd = 0;
 
-  // Applique cumulativement les paliers 1 -> lvl
   if (base.upgrades && lvl > 0) {
     for (let k = 1; k <= lvl; k++) {
       const up = base.upgrades[k];
@@ -513,6 +539,7 @@ export function getWeaponStats(wOrId, papInput = 0) {
       if (typeof up.range === "number") eff.range = up.range;
       if (typeof up.spr === "number") eff.spr = up.spr;
       if (typeof up.speedBonus === "number") eff.speedBonus = up.speedBonus;
+      if (typeof up.burstCount === "number") eff.burstCount = up.burstCount;
       if (up.special) eff.special = up.special;
       if (up.tr) eff.tr = up.tr;
       if (up.rpmMult) rpmMult = Math.max(rpmMult, up.rpmMult);
@@ -524,8 +551,13 @@ export function getWeaponStats(wOrId, papInput = 0) {
 
   eff.dmg = Math.round(base.dmg * tier.dmgMult * dmgBonus);
   eff.rpm = Math.round(base.rpm * rpmMult * (1 + lvl * 0.04));
-  eff.mag = Math.max(1, Math.ceil(base.mag * tier.magMult) + magAdd);
-  eff.res = Math.max(eff.mag * 3, Math.ceil(base.res * tier.resMult) + magAdd * 6);
+  if (eff.isTurret) {
+    eff.mag = 1;
+    eff.res = 0;
+  } else {
+    eff.mag = Math.max(1, Math.ceil(base.mag * tier.magMult) + magAdd);
+    eff.res = Math.max(eff.mag * 3, Math.ceil(base.res * tier.resMult) + magAdd * 6);
+  }
   eff.rel = Math.max(0.55, Math.round(base.rel * tier.relMult * 100) / 100);
   eff.spr = Math.max(0.001, Math.round(eff.spr * tier.sprMult * 10000) / 10000);
   eff.zoom = Math.max(18, Math.round((base.zoom || 48) + tier.zoomDelta));
@@ -533,10 +565,9 @@ export function getWeaponStats(wOrId, papInput = 0) {
   eff.splash = eff.splash || 0;
   eff.pel = eff.pel || 1;
 
-  // Métriques dérivées pour le graphique & le HUD
   eff.burstDmg = Math.round(eff.dmg * eff.pel * (eff.special === "boomerang" ? 1.85 : 1));
   eff.dps = Math.round(eff.burstDmg * (eff.rpm / 60));
-  eff.totalAmmo = eff.mag + eff.res;
+  eff.totalAmmo = eff.isTurret ? 9999 : (eff.mag + eff.res);
   eff.displayName = lvl > 0 && eff.name === base.name ? `${base.name} ${tier.label}` : eff.name;
   return eff;
 }
@@ -552,8 +583,8 @@ export function getWeaponNormalizedStats(wOrId, papLevel = 0) {
       { key: "dmg",    label: "💥 Dégâts / tir", value: `${s.burstDmg}${s.pel > 1 ? ` (${s.pel}×${s.dmg})` : ""}`, pct: clamp((s.burstDmg / (480 * scale)) * 100), color: "#ef4444" },
       { key: "dps",    label: "⚡ DPS théorique", value: `${s.dps}/s`,                                            pct: clamp((s.dps / (1300 * scale)) * 100),     color: "#f97316" },
       { key: "rpm",    label: "🔥 Cadence",       value: `${s.rpm} RPM`,                                          pct: clamp((s.rpm / 1350) * 100),               color: "#facc15" },
-      { key: "ammo",   label: "📦 Munitions",     value: `${s.mag} / ${s.res}`,                                   pct: clamp((s.totalAmmo / 750) * 100),          color: "#38bdf8" },
-      { key: "rel",    label: "🔄 Rechargement",  value: `${s.rel.toFixed(2)}s`,                                  pct: clamp(((3.6 - s.rel) / 3.0) * 100),        color: "#10b981" },
+      { key: "ammo",   label: "📦 Munitions",     value: s.isTurret ? "∞ (TF2)" : `${s.mag} / ${s.res}`,          pct: s.isTurret ? 100 : clamp((s.totalAmmo / 750) * 100), color: "#38bdf8" },
+      { key: "rel",    label: "🔄 Rechargement",  value: s.isTurret ? "Aucun" : `${s.rel.toFixed(2)}s`,           pct: s.isTurret ? 100 : clamp(((3.6 - s.rel) / 3.0) * 100), color: "#10b981" },
       { key: "acc",    label: "🎯 Précision",     value: s.spr <= 0.008 ? "Laser" : (s.spr <= 0.02 ? "Haute" : (s.spr <= 0.04 ? "Moyenne" : "Large")), pct: clamp((1 - Math.min(0.09, s.spr) / 0.095) * 100), color: "#a855f7" },
       { key: "pierce", label: "🗡️ Transperce",    value: `${s.pierce} cible${s.pierce > 1 ? "s" : ""}`,           pct: clamp((s.pierce / 12) * 100),              color: "#22d3ee" },
       { key: "splash", label: "💣 Zone (Splash)", value: s.splash > 0 ? `${s.splash.toFixed(1)} m` : "Aucun",     pct: s.splash > 0 ? clamp((s.splash / 11) * 100) : 0, color: "#fb7185" }
@@ -659,7 +690,7 @@ export function renderArsenalPanel(container, { initialWeaponId = null, initialP
                   </div>
                   <div style="display:flex;justify-content:space-between;font-size:0.69rem;color:#94a3b8;">
                     <span>${w.cat} • ${r.label}</span>
-                    <span>💥 ${w.burstDmg} • 📦 ${w.mag}/${w.res}</span>
+                    <span>💥 ${w.burstDmg} • 📦 ${w.isTurret ? "∞" : `${w.mag}/${w.res}`}</span>
                   </div>
                   <div class="za-mini-bar"><div class="za-mini-fill" style="width:${pct}%;background:${w.tr || r.col};"></div></div>
                 </button>
@@ -671,7 +702,7 @@ export function renderArsenalPanel(container, { initialWeaponId = null, initialP
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
               <div>
                 <div style="font-size:1.1rem;font-weight:900;color:${sel.tierAccent};">${sel.displayName}</div>
-                <div style="font-size:0.76rem;color:#94a3b8;">${sel.cat} • <span style="color:${rar.col};font-weight:800;">${rar.label}</span> • Tir : ${sel.auto ? "Auto" : "Semi-auto"} • Zoom FOV ${sel.zoom}°</div>
+                <div style="font-size:0.76rem;color:#94a3b8;">${sel.cat} • <span style="color:${rar.col};font-weight:800;">${rar.label}</span> • ${sel.isTurret ? "Tourelle TF2 Permanente (1 max)" : `Tir : ${sel.auto ? "Auto" : "Semi-auto"} • Zoom FOV ${sel.zoom}°`}</div>
               </div>
               <span style="padding:3px 9px;border-radius:99px;font-size:0.72rem;font-weight:900;border:1px solid ${sel.tierAccent};color:${sel.tierAccent};">
                 ${sel.tierShort}
@@ -956,14 +987,13 @@ export function animateZombieMesh(mesh, dt) {
 }
 
 // =========================================================
-// 2. MODÈLES 3D DISTINCTS (43 ARMES + 3 NIVEAUX PaP VISUELS)
+// 2. MODÈLES 3D DISTINCTS (45 ARMES + 3 NIVEAUX PaP VISUELS)
 // =========================================================
 function buildWeaponModel(baseWeapon, papInput) {
   const papLevel = normalizePapLevel(papInput);
   const w = getWeaponStats(baseWeapon, papLevel);
   const g = new THREE.Group();
 
-  // Palettes évolutives selon niveau Pack-a-Punch (0 -> 1 Or/Magenta -> 2 Cyber Cyan -> 3 Dark Matter)
   const mainColor = papLevel === 0 ? w.col : (papLevel === 1 ? 0xeab308 : (papLevel === 2 ? 0x0f172a : 0x16091f));
   const metalColor = papLevel === 0 ? 0x475569 : (papLevel === 1 ? 0xfde047 : (papLevel === 2 ? 0x38bdf8 : 0xf43f5e));
   const woodColor = papLevel === 0 ? 0x7c4a21 : (papLevel === 1 ? 0xd97706 : (papLevel === 2 ? 0x1e293b : 0x4c0519));
@@ -1032,7 +1062,6 @@ function buildWeaponModel(baseWeapon, papInput) {
         si.position.set(0, 0.072, -0.26);
         pg.add(s, gr, si);
         if (isGrenadeLauncher) {
-          // Canon lance-grenades sur Mustang & Sally !
           const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.16, 8), metalMat);
           tube.rotation.x = Math.PI / 2; tube.position.set(0, 0.025, -0.34);
           const ring = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.008, 6, 12), glowMat);
@@ -1320,9 +1349,7 @@ function buildWeaponModel(baseWeapon, papInput) {
       break;
     }
 
-    // --- 10 NOUVEAUX MODÈLES 3D ORIGINAUX ---
     case "monkey": {
-      // Singe mécanique COD tenu en main avec cymbales dorées et dynamite dans le dos !
       const furMat = new THREE.MeshLambertMaterial({ color: papLevel > 0 ? mainColor : 0x78350f });
       const vestMat = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
       addBox(0.13, 0.16, 0.11, 0, -0.02, -0.26, vestMat);
@@ -1333,7 +1360,6 @@ function buildWeaponModel(baseWeapon, papInput) {
       const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 6), glowMat);
       eyeL.position.set(-0.028, 0.12, -0.33);
       const eyeR = eyeL.clone(); eyeR.position.x = 0.028;
-      // Cymbales animées
       spinPart = new THREE.Group();
       spinPart.position.set(0, 0.0, -0.36);
       const cymL = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.012, 12), goldMat);
@@ -1346,12 +1372,10 @@ function buildWeaponModel(baseWeapon, papInput) {
     }
 
     case "mine": {
-      // Mine Claymore incurvée + 2 faisceaux laser rouges devant
       addBox(0.24, 0.14, 0.06, 0, 0.0, -0.28, mainMat);
       addBox(0.20, 0.03, 0.068, 0, 0.035, -0.28, darkMat);
       addBox(0.04, 0.03, 0.04, -0.06, 0.085, -0.28, metalMat);
       addBox(0.04, 0.03, 0.04, 0.06, 0.085, -0.28, metalMat);
-      // 2 faisceaux laser d'armement
       addCyl(0.005, 0.005, 0.28, -0.05, 0.02, -0.44, glowMat, Math.PI / 2, 0.15, 0, 5);
       addCyl(0.005, 0.005, 0.28, 0.05, 0.02, -0.44, glowMat, Math.PI / 2, -0.15, 0, 5);
       muzzleZ = -0.42;
@@ -1359,7 +1383,6 @@ function buildWeaponModel(baseWeapon, papInput) {
     }
 
     case "boomerang": {
-      // Boomerang rasoir aérodynamique à bords néon
       spinPart = new THREE.Group();
       spinPart.position.set(0, 0.0, -0.32);
       const wing1 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.022, 0.07), mainMat);
@@ -1375,7 +1398,6 @@ function buildWeaponModel(baseWeapon, papInput) {
     }
 
     case "sawblade": {
-      // Lanceur industriel avec disque de scie rotatif lumineux !
       addBox(0.11, 0.12, 0.52, 0, -0.02, -0.14, darkMat);
       addBox(0.14, 0.03, 0.24, 0, 0.045, -0.42, mainMat);
       spinPart = new THREE.Group();
@@ -1390,7 +1412,6 @@ function buildWeaponModel(baseWeapon, papInput) {
     }
 
     case "repulsor": {
-      // Canon répulseur à double anneau cinétique
       addBox(0.12, 0.13, 0.44, 0, 0.0, -0.14, darkMat);
       addCyl(0.12, 0.065, 0.22, 0, 0.02, -0.44, mainMat, Math.PI / 2, 0, 0, 12);
       const r1 = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.014, 6, 16), glowMat);
@@ -1403,10 +1424,8 @@ function buildWeaponModel(baseWeapon, papInput) {
     }
 
     case "vampire": {
-      // Siphon gothique à réservoir de sang pulsant
       addBox(0.085, 0.10, 0.52, 0, 0.0, -0.16, darkMat);
       addCyl(0.048, 0.048, 0.30, 0, 0.095, -0.18, glowMat, Math.PI / 2, 0, 0, 10);
-      // 2 crocs métalliques à l'avant
       const fangL = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.26, 6), metalMat);
       fangL.rotation.x = -Math.PI / 2; fangL.position.set(-0.045, 0.01, -0.55);
       const fangR = fangL.clone(); fangR.position.x = 0.045;
@@ -1416,7 +1435,6 @@ function buildWeaponModel(baseWeapon, papInput) {
     }
 
     case "napalm": {
-      // Lance-grenades thermite avec tambour orange incandescent
       addBox(0.10, 0.12, 0.44, 0, 0.0, -0.12, darkMat);
       addCyl(0.095, 0.095, 0.14, 0, -0.02, -0.28, mainMat, Math.PI / 2, 0, 0, 10);
       addCyl(0.045, 0.045, 0.34, 0, 0.02, -0.52, metalMat, Math.PI / 2, 0, 0, 10);
@@ -1427,22 +1445,51 @@ function buildWeaponModel(baseWeapon, papInput) {
       break;
     }
 
-    case "turret": {
-      // Console / Déployeur de Tourelle Sentinelle compacte
-      addBox(0.15, 0.12, 0.34, 0, -0.02, -0.22, mainMat);
-      addBox(0.13, 0.06, 0.16, 0, 0.07, -0.20, darkMat);
-      addCyl(0.018, 0.018, 0.28, -0.04, 0.06, -0.42, metalMat);
-      addCyl(0.018, 0.018, 0.28, 0.04, 0.06, -0.42, metalMat);
-      const radar = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), glowMat);
-      radar.position.set(0, 0.14, -0.20);
+    // --- 3 DÉPLOYEURS DE TOURELLES TF2 ---
+    case "turret_mortar": {
+      addBox(0.18, 0.13, 0.34, 0, -0.02, -0.22, mainMat);
+      addBox(0.14, 0.07, 0.18, 0, 0.08, -0.20, darkMat);
+      addCyl(0.055, 0.068, 0.28, 0, 0.11, -0.38, metalMat, Math.PI / 2 - 0.25, 0, 0, 10);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.012, 6, 12), glowMat);
+      ring.position.set(0, 0.15, -0.50);
+      g.add(ring);
+      const radar = new THREE.Mesh(new THREE.OctahedronGeometry(0.04, 0), glowMat);
+      radar.position.set(0.07, 0.15, -0.14);
       spinPart = radar;
       g.add(radar);
-      muzzleZ = -0.56;
+      muzzleZ = -0.54;
+      break;
+    }
+
+    case "turret_burst":
+    case "turret": {
+      addBox(0.15, 0.12, 0.34, 0, -0.02, -0.22, mainMat);
+      addBox(0.13, 0.06, 0.16, 0, 0.07, -0.20, darkMat);
+      addCyl(0.018, 0.018, 0.30, -0.045, 0.06, -0.42, metalMat);
+      addCyl(0.018, 0.018, 0.30, 0.045, 0.06, -0.42, metalMat);
+      addCyl(0.018, 0.018, 0.30, 0.0, 0.095, -0.42, metalMat);
+      const radar = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), glowMat);
+      radar.position.set(0, 0.15, -0.20);
+      spinPart = radar;
+      g.add(radar);
+      muzzleZ = -0.58;
+      break;
+    }
+
+    case "turret_pierce": {
+      addBox(0.15, 0.12, 0.38, 0, -0.02, -0.22, darkMat);
+      addBox(0.028, 0.036, 0.44, -0.04, 0.055, -0.46, mainMat);
+      addBox(0.028, 0.036, 0.44, 0.04, 0.055, -0.46, mainMat);
+      addBox(0.022, 0.018, 0.42, 0, 0.055, -0.46, glowMat);
+      const radar = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), glowMat);
+      radar.position.set(0, 0.14, -0.16);
+      spinPart = radar;
+      g.add(radar);
+      muzzleZ = -0.68;
       break;
     }
 
     case "medic": {
-      // Pistolet-seringue bio lumineux avec croix émeraude
       addBox(0.075, 0.10, 0.40, 0, 0.01, -0.16, new THREE.MeshLambertMaterial({ color: 0xf1f5f9 }));
       addCyl(0.036, 0.036, 0.26, 0, 0.08, -0.18, glowMat, Math.PI / 2, 0, 0, 10);
       addCyl(0.01, 0.014, 0.24, 0, 0.02, -0.46, metalMat);
@@ -1453,7 +1500,6 @@ function buildWeaponModel(baseWeapon, papInput) {
     }
 
     case "orbital": {
-      // Jumelles/Désignateur laser tactique avec lentille bleue/rouge
       addBox(0.14, 0.10, 0.36, 0, 0.01, -0.20, mainMat);
       addCyl(0.048, 0.042, 0.22, -0.045, 0.02, -0.44, darkMat, Math.PI / 2, 0, 0, 10);
       addCyl(0.048, 0.042, 0.22, 0.045, 0.02, -0.44, darkMat, Math.PI / 2, 0, 0, 10);
@@ -1473,23 +1519,18 @@ function buildWeaponModel(baseWeapon, papInput) {
     }
   }
 
-  // =========================================================
   // AJOUTS VISUELS & OPTIQUES DE VISÉE SELON NIVEAU PaP (1 / 2 / 3)
-  // =========================================================
   if (papLevel >= 1 && !isAkimbo) {
-    // Rails énergétiques latéraux (PaP I+)
     addBox(0.125, 0.016, 0.28, 0, 0.045, -0.16, glowMat);
 
-    // Viseur évolutif sur le dessus (sauf snipers qui ont déjà leur lunette)
-    if (w.shape !== "sniper" && w.shape !== "barrett" && w.shape !== "monkey" && w.shape !== "boomerang") {
+    const noOpticShapes = ["sniper", "barrett", "monkey", "boomerang", "turret_mortar", "turret_burst", "turret_pierce"];
+    if (!noOpticShapes.includes(w.shape)) {
       if (papLevel === 1) {
-        // PaP I : Viseur holographique point magenta
         addBox(0.06, 0.012, 0.08, 0, 0.088, -0.10, darkMat);
         addBox(0.008, 0.045, 0.06, -0.028, 0.11, -0.10, metalMat);
         addBox(0.008, 0.045, 0.06, 0.028, 0.11, -0.10, metalMat);
         addBox(0.012, 0.012, 0.012, 0, 0.115, -0.10, glowMat);
       } else if (papLevel === 2) {
-        // PaP II : Prisme Réflexe Cyber Cyan + ailerons stabilisateurs
         addBox(0.07, 0.015, 0.11, 0, 0.09, -0.10, darkMat);
         const prism = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.006, 6, 4), glowMat);
         prism.position.set(0, 0.125, -0.10); prism.rotation.z = Math.PI / 4;
@@ -1497,7 +1538,6 @@ function buildWeaponModel(baseWeapon, papInput) {
         addBox(0.012, 0.012, 0.012, 0, 0.125, -0.10, goldMat);
         addBox(0.16, 0.014, 0.22, 0, 0.01, -0.38, metalMat);
       } else if (papLevel === 3) {
-        // PaP III : Optique Halo Cosmique + double anneau orbital qui tourne autour du canon !
         const optic = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.007, 6, 16), glowMat);
         optic.position.set(0, 0.132, -0.10);
         const dot = new THREE.Mesh(new THREE.OctahedronGeometry(0.012, 0), goldMat);
@@ -1525,6 +1565,26 @@ function buildWeaponModel(baseWeapon, papInput) {
   g.add(muzzle);
 
   return { group: g, muzzle, spinPart, papHalo, isAkimbo, leftPistol, rightPistol, papLevel };
+}
+
+// =========================================================
+// 3. MODÈLE 3E PERSONNE POUR LES ALLIÉS EN MULTI
+// =========================================================
+export function createThirdPersonWeaponMesh(wOrId, papInput = 0) {
+  const base = typeof wOrId === "string" ? (WEAPON_BY_ID[wOrId] || WEAPONS[0]) : (wOrId || WEAPONS[0]);
+  const built = buildWeaponModel(base, papInput);
+  built.muzzle.visible = false;
+
+  if (built.isAkimbo && built.leftPistol && built.rightPistol) {
+    // Aligne les deux pistolets sur la main droite (+0.38) et la main gauche (-0.38) du joueur distant
+    built.rightPistol.position.set(0, 0, 0);
+    built.leftPistol.position.set(-0.76, 0, 0);
+  }
+
+  built.group.scale.setScalar(1.08);
+  built.group.userData.spinPart = built.spinPart;
+  built.group.userData.papHalo = built.papHalo;
+  return built.group;
 }
 
 export function createFirstPersonWeaponRig() {
@@ -1611,7 +1671,6 @@ export function createFirstPersonWeaponRig() {
         }
       } else {
         const bx = aiming ? 0.0 : 0.28;
-        // Ajuste légèrement la hauteur ADS pour aligner les nouveaux viseurs PaP
         const aimY = activeModel.papLevel >= 1 ? -0.175 : -0.16;
         const by = (aiming ? aimY : -0.23) - Math.sin(reloadProg * Math.PI) * 0.24 + walkBob;
         const bz = (aiming ? -0.44 : -0.52) + recoil * 0.11;
