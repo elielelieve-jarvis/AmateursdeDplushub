@@ -9,7 +9,7 @@ import {
 export function buildUrbainMap(B) {
   const {
     scene, heightFn, mats, colliders, worldMeshes, animatedProps,
-    pushNode, linkNodes, addBox, addSlopedFenceZ, addSlopedFenceX,
+    addBoxSpot, pushNode, linkNodes, addBox, addSlopedFenceZ, addSlopedFenceX,
     addStairsWithNav, addLadderWithNav, addNaturalDoor, addBarricade,
     addStation, addLamp, addBus
   } = B;
@@ -233,7 +233,7 @@ export function buildUrbainMap(B) {
     tip.position.set(bx, gy - 2 + bh + 8, bz); scene.add(tip);
   });
 
-  // --- GRAPHE DE NAVIGATION SANS TRAVERSÉE DE MUR (NÉO-GARE) ---
+  // --- GRAPHE DE NAVIGATION (NÉO-GARE) ---
   pushNode("u_s_center", 0.0, "terrain", 22.8, "start");
   pushNode("u_s_plaza", 0.0, "terrain", 17.5, "start", ["u_s_center"]);
   pushNode("u_s_sw", -16.0, "terrain", 23.2, "start");
@@ -297,9 +297,15 @@ export function buildUrbainMap(B) {
   addLamp(-13, 5.5, -24, 0xfef08a, 36, 42, false);
   addLamp(13, 6.8, -24, 0xc084fc, 40, 44, false);
 
+  // 4 Emplacements de Boîte Mystère (Index 0 = zone de spawn, forcé en Difficile / Impossible)
+  addBoxSpot({ id: "urb_box_0", name: "Passerelle Métro (Spawn)", zone: "start",   x: 13.5, y: ovY,       z: 11.9,  rotY: 0 });
+  addBoxSpot({ id: "urb_box_1", name: "Skybridge Grand Hall",     zone: "hall",    x: 0.0,  y: mezY,      z: -3.5,  rotY: 0 });
+  addBoxSpot({ id: "urb_box_2", name: "Colline de l'Héliport",    zone: "rooftop", x: -4.2, y: "terrain", z: -26.5, rotY: -Math.PI / 2 });
+  addBoxSpot({ id: "urb_box_3", name: "Parvis Centrale Tesla",    zone: "reactor", x: 18.5, y: "terrain", z: -15.0, rotY: 0 });
+
+  // 7 Stations fixes (Atouts, Munitions & Pack-a-Punch)
   addStation({ id: "revive",  type: "perk", perk: "revive",  name: "Quick Revive",        cost: 500,  x: -13.5, y: ovY,       z: 11.9,  color: "#38bdf8", icon: "💙" });
   addStation({ id: "double",  type: "perk", perk: "double",  name: "Dégâts x2",           cost: 2000, x: 24.6,  y: "terrain", z: 18.8,  color: "#f97316", icon: "🔥" });
-  addStation({ id: "box",     type: "box",                   name: "Boîte Mystère",       cost: 950,  x: 0.0,   y: mezY,      z: -3.5,  color: "#facc15", icon: "🎁" });
   addStation({ id: "speed",   type: "perk", perk: "speed",   name: "Recharge Rapide",     cost: 2000, x: -24.6, y: "terrain", z: 4.5,   color: "#10b981", icon: "🔄" });
   addStation({ id: "ammo",    type: "ammo",                  name: "Caisse Munitions",    cost: 1250, x: 24.6,  y: mezY,      z: 3.2,   color: "#f59e0b", icon: "📦" });
   addStation({ id: "stamina", type: "perk", perk: "stamina", name: "Endurance D+",        cost: 1500, x: -1.8,  y: "terrain", z: -15.5, color: "#22c55e", icon: "⚡" });
