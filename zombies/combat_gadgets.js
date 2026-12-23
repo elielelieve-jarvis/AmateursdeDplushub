@@ -4,7 +4,7 @@ import {
   PAP_TIERS,
   normalizePapLevel,
   getWeaponStats
-} from "../../estetik/zombies_models.js";
+} from "../estetik/zombies_models.js";
 import { pickWeightedBoxWeapon, computeWeaponHitDamage } from "./config.js";
 
 export function makeWeaponSlot(wId, papInput = 0) {
