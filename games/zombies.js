@@ -763,9 +763,30 @@ export function mount(container, ctx) {
           gm.rotation.y += dt * 2.5;
         } else if (gd.kind === "mine" && gm.userData?.animPart) {
           gm.userData.animPart.visible = Math.sin(now * 0.015) > 0;
-        } else if (gd.kind === "turret" && gm.userData?.papHalo) {
-          gm.userData.papHalo.rotation.z += dt * 2.8;
-          gm.userData.papHalo.rotation.y += dt * 1.9;
+        } else if (gd.kind === "turret") {
+          const readyAt = gd.readyAt || 0;
+          if (readyAt > nowDate) {
+            const p = Math.max(0, Math.min(1, 1 - (readyAt - nowDate) / 3000));
+            gm.scale.set(0.72 + 0.28 * p, 0.22 + 0.78 * p, 0.72 + 0.28 * p);
+            if (gm.userData?.animPart) gm.userData.animPart.rotation.y += dt * 6.5;
+            gm.userData._wasDeploying = true;
+          } else {
+            gm.scale.set(1, 1, 1);
+            if (gm.userData._wasDeploying) {
+              gm.userData._wasDeploying = false;
+              const gy = typeof gd.y === "number" ? gd.y : getTerrainY(gd.x, gd.z);
+              vfx.spawnSparkleBurst(new THREE.Vector3(gd.x, gy + 0.75, gd.z), 0x22c55e, 18);
+              fx.mineBeep();
+              if (gd.ownerId === ctx.myId) {
+                hud.updateWeaponUI();
+                hud.showToast("✅ Tourelle déployée et opérationnelle !", "#22c55e");
+              }
+            }
+          }
+          if (gm.userData?.papHalo) {
+            gm.userData.papHalo.rotation.z += dt * 2.8;
+            gm.userData.papHalo.rotation.y += dt * 1.9;
+          }
         } else if (gd.kind === "firezone" && Math.random() < dt * 7) {
           vfx.spawnFirePoolTick(new THREE.Vector3(gd.x, gd.y ?? getTerrainY(gd.x, gd.z), gd.z), (gd.splash || 4.8) * 0.75, gd.pap || 0);
         }
@@ -852,12 +873,15 @@ export function mount(container, ctx) {
       camera.rotation.y = G.yaw + shakeY;
       camera.rotation.x = Math.min(Math.PI / 2 - 0.04, G.pitch + G.kickPitch + shakeX);
 
-      const aimingNow = G.myStatus === "alive" && G.isAiming && !G.isRepairingNow;
+      const aimingNow = G.myStatus === "alive" && G.isAiming && !G.isRepairingNow && !G.curDef().isTurret;
       hud.els.aimVig.classList.toggle("show", aimingNow);
       hud.els.hudCh.classList.toggle("aiming", aimingNow);
       const tgtFov = aimingNow ? (G.curDef().zoom || 46) : 75;
       camera.fov += (tgtFov - camera.fov) * Math.min(1, dt * 15);
       camera.updateProjectionMatrix();
+
+      combat.updateTurretPreview(nowDate);
+      if (G.curDef().isTurret) hud.updateTurretAmmoText(nowDate);
 
       const near = combat.findNearestInteractable();
       G.isRepairingNow = false;
@@ -901,8 +925,16 @@ export function mount(container, ctx) {
             }
           } else { repairHoldTime = 0; hud.els.hudProgFill.style.width = "0%"; }
         } else if (near.kind === "turret_pickup") {
-          hud.els.hudProgBar.classList.add("hidden");
-          hud.els.hudPromptTxt.textContent = `🔧 [E] Récupérer ${near.label} (déplacer)`;
+          const remMs = (near.gd?.readyAt || 0) - nowDate;
+          if (remMs > 0) {
+            hud.els.hudPromptTxt.textContent = `⏳ Déploiement ${near.label} (${(remMs / 1000).toFixed(1)}s) — [E] Annuler`;
+            hud.els.hudProgBar.classList.remove("hidden");
+            hud.els.hudProgFill.style.background = "#f97316";
+            hud.els.hudProgFill.style.width = `${Math.max(0, Math.min(100, (1 - remMs / 3000) * 100))}%`;
+          } else {
+            hud.els.hudProgBar.classList.add("hidden");
+            hud.els.hudPromptTxt.textContent = `🔧 [E] Reprendre ${near.label} pour la déplacer`;
+          }
         } else if (near.kind === "door") {
           hud.els.hudProgBar.classList.add("hidden");
           hud.els.hudPromptTxt.textContent = `🔓 [E] Débloquer : ${near.def.name} (${near.def.cost} pts)`;
@@ -1077,6 +1109,7 @@ export function mount(container, ctx) {
         window.removeEventListener("keyup", onKeyUp);
         window.removeEventListener("resize", onResize);
         window.removeEventListener("beforeunload", onBeforeUnload);
+        try { combat.dispose(); } catch {}
         try { hud.dispose(); } catch {}
         try { vfx.dispose(); } catch {}
         try { gore.dispose(); } catch {}
