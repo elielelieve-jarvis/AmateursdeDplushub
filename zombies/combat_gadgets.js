@@ -16,6 +16,15 @@ const TURRET_META = {
   pierce: { icon: "⚡", name: "PERFORANTE", color: "#c084fc" }
 };
 
+function isObjectActuallyVisible(obj) {
+  let cur = obj;
+  while (cur) {
+    if (cur.visible === false) return false;
+    cur = cur.parent;
+  }
+  return true;
+}
+
 export function makeWeaponSlot(wId, papInput = 0) {
   const pap = normalizePapLevel(papInput);
   const eff = getWeaponStats(wId, pap);
@@ -55,10 +64,7 @@ export function createCombatGadgets(G) {
     new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
   );
   previewPillar.position.y = 0.44;
-  const previewArrow = new THREE.Mesh(
-    new THREE.ConeGeometry(0.14, 0.32, 4),
-    previewRingMat
-  );
+  const previewArrow = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.32, 4), previewRingMat);
   previewArrow.rotation.x = -Math.PI / 2;
   previewArrow.position.set(0, 0.14, -0.78);
   previewGroup.add(previewRing, previewDisc, previewPillar, previewArrow);
@@ -68,7 +74,7 @@ export function createCombatGadgets(G) {
   const previewState = { valid: false, x: 0, y: 0, z: 0 };
 
   function getVisibleWorldHits(rc) {
-    return rc.intersectObjects(G.worldMeshes, false).filter((h) => h.object && h.object.visible);
+    return rc.intersectObjects(G.worldMeshes, false).filter((h) => h.object && isObjectActuallyVisible(h.object));
   }
 
   function hasLineOfSight(fromPt, toPt) {
@@ -251,7 +257,6 @@ export function createCombatGadgets(G) {
     G.vfx.spawnShotFX(muzzleStart, endPt, def, papLvl);
     G.fx.shoot(def, papLvl);
 
-    // Bascule automatiquement sur l'arme principale façon COD après la pose
     if (G.weaponSlots.length > 1) {
       const gunIdx = G.weaponSlots.findIndex((sl, idx) => idx !== G.activeSlot && !sl.isTurret);
       if (gunIdx >= 0) G.activeSlot = gunIdx;
@@ -321,7 +326,6 @@ export function createCombatGadgets(G) {
     for (const gid of [...G.activeGadgets.keys()]) {
       if (!validIds.has(gid)) {
         const cached = G.activeGadgets.get(gid);
-        // Garde un bref délai de grâce pour la tourelle qu'on vient tout juste de poser
         const isFreshLocalTurret = cached?.kind === "turret" && cached?.ownerId === G.ctx.myId && (nowDate - (cached.bornAt || 0) < 2500);
         if (!isFreshLocalTurret) G.activeGadgets.delete(gid);
       }
@@ -400,7 +404,6 @@ export function createCombatGadgets(G) {
       }
     }
 
-    // Resynchronise le slot local si la tourelle a disparu côté serveur (après le délai de grâce réseau)
     let slotChanged = false;
     G.weaponSlots.forEach((sl) => {
       if (sl.deployedGid && !validIds.has(sl.deployedGid) && (nowDate - (sl.deployedAt || 0) > 2500)) {
@@ -438,7 +441,6 @@ export function createCombatGadgets(G) {
     const hasConnectedMap = Object.keys(connected).length > 0;
     const pStates = G.getLatestState()?.playersState || {};
 
-    // Sécurité anti-doublon : 1 seule tourelle active max par joueur
     const latestTurretByOwner = new Map();
     for (const [gid, gd] of G.activeGadgets.entries()) {
       if (gd.kind !== "turret") continue;
@@ -541,7 +543,6 @@ export function createCombatGadgets(G) {
         }
         if (latestTurretByOwner.get(gd.ownerId)?.gid !== gid) continue;
 
-        // Attend la fin des 3 secondes de déploiement avant de tirer
         if (gd.readyAt && nowDate < gd.readyAt) continue;
         if (nowDate < rt.nextTick) continue;
 
@@ -551,7 +552,6 @@ export function createCombatGadgets(G) {
         const rpm = Math.max(15, gd.rpm || 78);
         const tOrigin = new THREE.Vector3(gd.x, gy + 0.92, gd.z);
 
-        // Trie les cibles à portée et verrouille la plus proche AVEC ligne de vue dégagée (ne tire plus à travers les murs !)
         const inRange = [];
         for (const z of G.hostZombies.values()) {
           if (z.phase !== "walk") continue;
@@ -622,7 +622,6 @@ export function createCombatGadgets(G) {
           const rayVec = tTarget.clone().sub(tOrigin);
           const rayDir3D = rayVec.clone().normalize();
 
-          // Le rayon perforant s'arrête au premier mur visible !
           losRaycaster.set(tOrigin, rayDir3D);
           losRaycaster.far = range + 4;
           const wallHits = getVisibleWorldHits(losRaycaster);
@@ -664,7 +663,6 @@ export function createCombatGadgets(G) {
             G.horde.applyZombieDamageOnHost(z.id, gd.ownerId, dmgVal, false, "turret", null, null, false);
           }
         } else {
-          // Tourelle Rafale : salves nerveuses (zéro perforation)
           const burstCount = Math.max(2, gd.burstCount || 3);
           const intraDelay = 105;
           if (rt.burstLeft <= 0) rt.burstLeft = burstCount;
@@ -706,7 +704,6 @@ export function createCombatGadgets(G) {
     return hits;
   }
 
-  // --- TIR HITSCAN + 10 MÉCANIQUES TACTIQUES + POSE DE TOURELLE COD ---
   function fireWeapon() {
     const nowPerf = performance.now();
     if (!G.isLocked || G.matchEnded || G.myStatus === "dead" || nowPerf < G.reloadUntil || G.isRepairingNow) return;
@@ -716,7 +713,6 @@ export function createCombatGadgets(G) {
     const papLvl = isDowned ? 0 : s.pap;
     const d = isDowned ? getWeaponStats("m1911", 0) : G.curDef();
 
-    // Cas spécial : Tourelles permanentes COD / TF2
     if (!isDowned && d.isTurret) {
       if (nowPerf - G.lastFireAt < 350) return;
       G.lastFireAt = nowPerf;
@@ -991,7 +987,6 @@ export function createCombatGadgets(G) {
     }
   }
 
-  // --- INTERACTIONS [E] ADAPTÉES AU RELIEF + REPLI TOURELLE ---
   function findNearestInteractable() {
     if (G.myStatus !== "alive") return null;
     const st = G.getLatestState();
