@@ -1,5 +1,5 @@
 import { WEAPONS, renderArsenalPanel } from "../estetik/zombies_models.js";
-import { MAPS } from "../../estetik/zombies_maps.js";
+import { MAPS } from "../estetik/zombies_maps.js";
 import { DIFFICULTIES, DIFF_ORDER } from "./config.js";
 
 export const ZOMBIE_STYLES = `
