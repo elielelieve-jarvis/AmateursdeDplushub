@@ -6,15 +6,163 @@ import {
   getWeaponStats
 } from "../estetik/zombies_models.js";
 import { pickWeightedBoxWeapon, computeWeaponHitDamage } from "./config.js";
+import { createLabelSprite } from "./fx_chaos.js";
+
+const TURRET_DEPLOY_MS = 3000;
+
+const TURRET_META = {
+  mortar: { icon: "💣", name: "MORTIER",    color: "#f97316" },
+  burst:  { icon: "🔥", name: "RAFALE",     color: "#2dd4bf" },
+  pierce: { icon: "⚡", name: "PERFORANTE", color: "#c084fc" }
+};
 
 export function makeWeaponSlot(wId, papInput = 0) {
   const pap = normalizePapLevel(papInput);
   const eff = getWeaponStats(wId, pap);
-  return { id: eff.id, pap, ammo: eff.mag, reserve: eff.res, magMax: eff.mag, resMax: eff.res };
+  return {
+    id: eff.id,
+    pap,
+    ammo: eff.mag,
+    reserve: eff.res,
+    magMax: eff.mag,
+    resMax: eff.res,
+    isTurret: Boolean(eff.isTurret),
+    deployedGid: null,
+    deployedAt: 0
+  };
 }
 
 export function createCombatGadgets(G) {
   const raycaster = new THREE.Raycaster();
+  const losRaycaster = new THREE.Raycaster();
+  const downRaycaster = new THREE.Raycaster();
+  const gadgetRuntime = new Map();
+
+  // --- HOLOGRAMME DE PLACEMENT AU SOL FAÇON COD ---
+  const previewGroup = new THREE.Group();
+  const previewRingMat = new THREE.MeshBasicMaterial({
+    color: 0x22c55e, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false
+  });
+  const previewFillMat = new THREE.MeshBasicMaterial({
+    color: 0x22c55e, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false
+  });
+  const previewRing = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.64, 24), previewRingMat);
+  previewRing.rotation.x = -Math.PI / 2;
+  const previewDisc = new THREE.Mesh(new THREE.CircleGeometry(0.46, 20), previewFillMat);
+  previewDisc.rotation.x = -Math.PI / 2;
+  const previewPillar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22, 0.34, 0.85, 10, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
+  );
+  previewPillar.position.y = 0.44;
+  const previewArrow = new THREE.Mesh(
+    new THREE.ConeGeometry(0.14, 0.32, 4),
+    previewRingMat
+  );
+  previewArrow.rotation.x = -Math.PI / 2;
+  previewArrow.position.set(0, 0.14, -0.78);
+  previewGroup.add(previewRing, previewDisc, previewPillar, previewArrow);
+  previewGroup.visible = false;
+  G.scene.add(previewGroup);
+
+  const previewState = { valid: false, x: 0, y: 0, z: 0 };
+
+  function getVisibleWorldHits(rc) {
+    return rc.intersectObjects(G.worldMeshes, false).filter((h) => h.object && h.object.visible);
+  }
+
+  function hasLineOfSight(fromPt, toPt) {
+    const dir = toPt.clone().sub(fromPt);
+    const dist = dir.length();
+    if (dist < 0.4) return true;
+    losRaycaster.set(fromPt, dir.normalize());
+    losRaycaster.far = dist;
+    const hits = getVisibleWorldHits(losRaycaster);
+    return hits.length === 0 || hits[0].distance >= dist - 0.35;
+  }
+
+  function computeTurretPlacement() {
+    const origin = G.camera.position.clone();
+    const baseDir = new THREE.Vector3();
+    G.camera.getWorldDirection(baseDir);
+
+    raycaster.set(origin, baseDir);
+    raycaster.far = 5.5;
+    const wHits = getVisibleWorldHits(raycaster);
+
+    let rawX, rawZ;
+    if (wHits.length > 0) {
+      const safeDist = Math.max(1.35, wHits[0].distance - 0.65);
+      const pt = origin.clone().addScaledVector(baseDir, safeDist);
+      rawX = pt.x;
+      rawZ = pt.z;
+    } else {
+      const horiz = new THREE.Vector3(baseDir.x, 0, baseDir.z);
+      if (horiz.lengthSq() < 0.001) horiz.set(-Math.sin(G.yaw), 0, -Math.cos(G.yaw));
+      horiz.normalize();
+      rawX = G.pos.x + horiz.x * 2.6;
+      rawZ = G.pos.z + horiz.z * 2.6;
+    }
+
+    const x = Math.max(G.mapBounds.minX + 0.85, Math.min(G.mapBounds.maxX - 0.85, rawX));
+    const z = Math.max(G.mapBounds.minZ + 0.85, Math.min(G.mapBounds.maxZ - 0.85, rawZ));
+    const groundY = G.getTerrainY(x, z);
+
+    let y = groundY;
+    downRaycaster.set(
+      new THREE.Vector3(x, Math.max(G.pos.y + 1.4, groundY + 1.4), z),
+      new THREE.Vector3(0, -1, 0)
+    );
+    downRaycaster.far = 14;
+    const floorHits = getVisibleWorldHits(downRaycaster);
+    if (floorHits.length > 0) {
+      const hitY = floorHits[0].point.y;
+      if (hitY <= G.pos.y + 0.9 && hitY >= groundY - 0.25) y = Math.max(groundY, hitY);
+    }
+
+    const blockedByWall = G.physics.pointHitsWallXZ(x, z, y, 0.48);
+    const tooHighOrLow = Math.abs(y - G.pos.y) > 2.2;
+    const tooClose = Math.hypot(x - G.pos.x, z - G.pos.z) < 0.95;
+    const valid = !blockedByWall && !tooHighOrLow && !tooClose;
+
+    return { valid, x, y, z };
+  }
+
+  function updateTurretPreview(nowDate) {
+    const s = G.curSlot();
+    const d = G.curDef();
+    const shouldShow = Boolean(
+      G.isLocked &&
+      !G.matchEnded &&
+      G.myStatus === "alive" &&
+      !G.isRepairingNow &&
+      d?.isTurret &&
+      !s?.deployedGid
+    );
+
+    previewGroup.visible = shouldShow;
+    if (!shouldShow) {
+      previewState.valid = false;
+      return;
+    }
+
+    const place = computeTurretPlacement();
+    previewState.valid = place.valid;
+    previewState.x = place.x;
+    previewState.y = place.y;
+    previewState.z = place.z;
+
+    previewGroup.position.set(place.x, place.y + 0.08, place.z);
+    previewGroup.rotation.y = G.yaw;
+
+    const pulse = 0.94 + Math.sin(nowDate * 0.008) * 0.06;
+    previewRing.scale.setScalar(pulse);
+
+    const colHex = place.valid ? 0x22c55e : 0xef4444;
+    previewRingMat.color.setHex(colHex);
+    previewFillMat.color.setHex(colHex);
+    previewPillar.material.color.setHex(colHex);
+  }
 
   function switchWeapon(idx) {
     if (G.weaponSlots.length < 2) return;
@@ -23,26 +171,113 @@ export function createCombatGadgets(G) {
     G.activeSlot = next;
     G.reloadUntil = 0;
     G.hud.updateWeaponUI();
+    G.syncMyPose(true);
   }
 
   function startReload() {
     const s = G.curSlot(), d = G.curDef();
+    if (d.isTurret) return;
     if (performance.now() < G.reloadUntil || s.ammo >= s.magMax || s.reserve <= 0) return;
     G.reloadDur = (G.perks.speed ? d.rel * 0.5 : d.rel) * 1000;
     G.reloadUntil = performance.now() + G.reloadDur;
     G.hud.updateWeaponUI();
   }
 
-  // --- GESTION DES GADGETS TACTIQUES ANCRÉS AU RELIEF ---
-  function deployGadget(kind, pt, def, pap) {
+  function clearMyDeployedTurret() {
+    let removed = false;
+    G.weaponSlots.forEach((sl) => {
+      if (sl.deployedGid) {
+        G.ctx.setData(`gadgets/${sl.deployedGid}`, null);
+        sl.deployedGid = null;
+        sl.deployedAt = 0;
+        removed = true;
+      }
+    });
+    const fallbackId = `tur_${G.ctx.myId}`;
+    if (G.activeGadgets.has(fallbackId)) {
+      G.ctx.setData(`gadgets/${fallbackId}`, null);
+      removed = true;
+    }
+    return removed;
+  }
+
+  function deployTurret(def, papLvl, slot) {
+    const place = computeTurretPlacement();
+    if (!place.valid) {
+      G.hud.showToast("❌ Impossible de poser la tourelle ici (obstacle ou pente) !", "#ef4444");
+      return;
+    }
+
+    const gid = `tur_${G.ctx.myId}`;
     const now = Date.now();
-    const gid = `g_${kind}_${G.ctx.myId}_${now}_${Math.random().toString(36).slice(2, 5)}`;
+    const readyAt = now + TURRET_DEPLOY_MS;
+    const tType = def.turretType || "burst";
+
+    const payload = {
+      id: gid,
+      kind: "turret",
+      turretType: tType,
+      wId: def.id,
+      ownerId: G.ctx.myId,
+      ownerName: G.ctx.myPseudo || "Allié",
+      x: Math.round(place.x * 10) / 10,
+      y: Math.round(place.y * 10) / 10,
+      z: Math.round(place.z * 10) / 10,
+      yaw: Math.round(G.yaw * 100) / 100,
+      dmg: Math.round(def.dmg || 32),
+      rpm: def.rpm || 78,
+      pierce: def.pierce || 1,
+      splash: def.splash || 0,
+      range: def.range || 24,
+      burstCount: def.burstCount || 1,
+      pap: normalizePapLevel(papLvl),
+      permanent: true,
+      bornAt: now,
+      readyAt,
+      expAt: 0
+    };
+
+    slot.deployedGid = gid;
+    slot.deployedAt = now;
+    gadgetRuntime.delete(gid);
+    G.activeGadgets.set(gid, payload);
+    G.ctx.setData(`gadgets/${gid}`, payload);
+
+    const endPt = new THREE.Vector3(place.x, place.y + 0.5, place.z);
+    const origin = G.camera.position.clone();
+    const baseDir = new THREE.Vector3();
+    G.camera.getWorldDirection(baseDir);
+    const muzzleStart = origin.clone().addScaledVector(baseDir, 0.72);
+    G.vfx.spawnShotFX(muzzleStart, endPt, def, papLvl);
+    G.fx.shoot(def, papLvl);
+
+    // Bascule automatiquement sur l'arme principale façon COD après la pose
+    if (G.weaponSlots.length > 1) {
+      const gunIdx = G.weaponSlots.findIndex((sl, idx) => idx !== G.activeSlot && !sl.isTurret);
+      if (gunIdx >= 0) G.activeSlot = gunIdx;
+    }
+
+    G.hud.updateWeaponUI();
+    G.syncMyPose(true);
+
+    const meta = TURRET_META[tType] || TURRET_META.burst;
+    G.hud.showToast(
+      `⏳ ${meta.icon} ${def.displayName} : déploiement (3s)... [E] dessus pour la déplacer !`,
+      papLvl > 0 ? PAP_TIERS[papLvl].accent : meta.color
+    );
+  }
+
+  // --- GESTION DES GADGETS TACTIQUES ANCRÉS AU RELIEF ---
+  function deployGadget(kind, pt, def, pap, customId = null, customDurMs = null) {
+    const now = Date.now();
+    const gid = customId || `g_${kind}_${G.ctx.myId}_${now}_${Math.random().toString(36).slice(2, 5)}`;
     const clampedX = Math.max(G.mapBounds.minX + 0.6, Math.min(G.mapBounds.maxX - 0.6, pt.x));
     const clampedZ = Math.max(G.mapBounds.minZ + 0.6, Math.min(G.mapBounds.maxZ - 0.6, pt.z));
     const groundY = G.getTerrainY(clampedX, clampedZ);
     const gy = Math.max(groundY, Math.min(groundY + 12, pt.y));
 
-    const durMap = { monkey: 4200, mine: 45000, turret: 16000, firezone: 5500, orbital: 950 };
+    const durMap = { monkey: 4200, mine: 45000, firezone: 5500, orbital: 950 };
+    const dur = customDurMs ?? durMap[kind] ?? 5000;
     const payload = {
       id: gid,
       kind,
@@ -54,7 +289,7 @@ export function createCombatGadgets(G) {
       splash: def.splash || 5.0,
       pap: normalizePapLevel(pap),
       bornAt: now,
-      expAt: now + (durMap[kind] || 5000)
+      expAt: now + dur
     };
 
     G.ctx.setData(`gadgets/${gid}`, payload);
@@ -62,34 +297,98 @@ export function createCombatGadgets(G) {
     else if (kind === "mine") G.fx.mineBeep();
   }
 
+  function makeTurretLabelText(gd) {
+    const tType = gd.turretType || "burst";
+    const meta = TURRET_META[tType] || TURRET_META.burst;
+    const papLvl = normalizePapLevel(gd.pap);
+    const stars = papLvl > 0 ? ` ${"★".repeat(papLvl)}` : "";
+    const mine = gd.ownerId === G.ctx.myId ? " (TOI)" : (gd.ownerName ? ` (${gd.ownerName.slice(0, 8)})` : "");
+    return `${meta.icon} ${meta.name}${stars}${mine}`;
+  }
+
   function syncGadgetVisuals(gadgetsObj) {
     const gMap = gadgetsObj || {};
     const validIds = new Set(Object.keys(gMap));
+    const nowDate = Date.now();
 
     for (const [gid, gm] of G.gadgetMeshes.entries()) {
       if (!validIds.has(gid)) {
         G.scene.remove(gm);
         G.gadgetMeshes.delete(gid);
-        G.activeGadgets.delete(gid);
+        gadgetRuntime.delete(gid);
+      }
+    }
+    for (const gid of [...G.activeGadgets.keys()]) {
+      if (!validIds.has(gid)) {
+        const cached = G.activeGadgets.get(gid);
+        // Garde un bref délai de grâce pour la tourelle qu'on vient tout juste de poser
+        const isFreshLocalTurret = cached?.kind === "turret" && cached?.ownerId === G.ctx.myId && (nowDate - (cached.bornAt || 0) < 2500);
+        if (!isFreshLocalTurret) G.activeGadgets.delete(gid);
       }
     }
 
     for (const [gid, gd] of Object.entries(gMap)) {
       if (!gd) continue;
+      const prevGd = G.activeGadgets.get(gid);
       G.activeGadgets.set(gid, gd);
-      if (G.gadgetMeshes.has(gid)) continue;
 
+      const papLvl = normalizePapLevel(gd.pap);
+      const tType = gd.turretType || "burst";
+      const existingMesh = G.gadgetMeshes.get(gid);
       const gy = typeof gd.y === "number" ? gd.y : G.getTerrainY(gd.x, gd.z);
-      if (gd.kind === "monkey" || gd.kind === "mine" || gd.kind === "turret") {
-        const mesh = G.vfx.createDeployableMesh(gd.kind, gd.pap || 0);
+
+      if (existingMesh) {
+        if (gd.kind === "turret") {
+          const needRebuild =
+            existingMesh.userData.papLevel !== papLvl ||
+            existingMesh.userData.turretType !== tType;
+          if (needRebuild) {
+            const oldYaw = existingMesh.userData.animPart?.rotation?.y || 0;
+            G.scene.remove(existingMesh);
+            G.gadgetMeshes.delete(gid);
+            const rebuilt = G.vfx.createDeployableMesh("turret", papLvl, tType);
+            rebuilt.position.set(gd.x, gy, gd.z);
+            if (rebuilt.userData.animPart) rebuilt.userData.animPart.rotation.y = oldYaw;
+            const meta = TURRET_META[tType] || TURRET_META.burst;
+            const borderCol = papLvl > 0 ? PAP_TIERS[papLvl].accent : meta.color;
+            const lbl = createLabelSprite(makeTurretLabelText(gd), borderCol, "rgba(10,14,26,0.9)", 2.15);
+            lbl.position.y = 1.92;
+            rebuilt.add(lbl);
+            G.scene.add(rebuilt);
+            G.gadgetMeshes.set(gid, rebuilt);
+            if (prevGd && prevGd.pap !== gd.pap) {
+              G.vfx.spawnSparkleBurst(new THREE.Vector3(gd.x, gy + 0.8, gd.z), borderCol, 22);
+            }
+          } else {
+            existingMesh.position.set(gd.x, gy, gd.z);
+          }
+        }
+        continue;
+      }
+
+      if (gd.kind === "monkey" || gd.kind === "mine") {
+        const mesh = G.vfx.createDeployableMesh(gd.kind, papLvl);
         mesh.position.set(gd.x, gy, gd.z);
         G.scene.add(mesh);
         G.gadgetMeshes.set(gid, mesh);
         if (gd.ownerId !== G.ctx.myId && gd.kind === "monkey") G.fx.monkeyChime();
+      } else if (gd.kind === "turret") {
+        const mesh = G.vfx.createDeployableMesh("turret", papLvl, tType);
+        mesh.position.set(gd.x, gy, gd.z);
+        if (mesh.userData.animPart && typeof gd.yaw === "number") {
+          mesh.userData.animPart.rotation.y = gd.yaw;
+        }
+        const meta = TURRET_META[tType] || TURRET_META.burst;
+        const borderCol = papLvl > 0 ? PAP_TIERS[papLvl].accent : meta.color;
+        const lbl = createLabelSprite(makeTurretLabelText(gd), borderCol, "rgba(10,14,26,0.9)", 2.15);
+        lbl.position.y = 1.92;
+        mesh.add(lbl);
+        G.scene.add(mesh);
+        G.gadgetMeshes.set(gid, mesh);
       } else if (gd.kind === "firezone" || gd.kind === "orbital") {
         const ringCol = gd.kind === "orbital"
-          ? (gd.pap >= 3 ? 0xff2a6d : 0x38bdf8)
-          : (gd.pap >= 3 ? 0xfacc15 : 0xf97316);
+          ? (papLvl >= 3 ? 0xff2a6d : 0x38bdf8)
+          : (papLvl >= 3 ? 0xfacc15 : 0xf97316);
         const m = new THREE.Mesh(
           new THREE.RingGeometry(Math.max(0.3, (gd.splash || 4) * 0.25), Math.max(0.9, (gd.splash || 4) * 0.65), 18),
           new THREE.MeshBasicMaterial({ color: ringCol, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
@@ -100,13 +399,67 @@ export function createCombatGadgets(G) {
         G.gadgetMeshes.set(gid, m);
       }
     }
+
+    // Resynchronise le slot local si la tourelle a disparu côté serveur (après le délai de grâce réseau)
+    let slotChanged = false;
+    G.weaponSlots.forEach((sl) => {
+      if (sl.deployedGid && !validIds.has(sl.deployedGid) && (nowDate - (sl.deployedAt || 0) > 2500)) {
+        sl.deployedGid = null;
+        sl.deployedAt = 0;
+        slotChanged = true;
+      }
+    });
+    if (slotChanged) {
+      G.hud.updateWeaponUI();
+      G.syncMyPose(true);
+    }
+  }
+
+  function emitTurretTracer(gd, tOrigin, tTarget, tType, papLvl, colHex) {
+    const nbOnline = Object.keys(G.ctx.getPlayers()).length;
+    if (nbOnline <= 1) return;
+    const tid = `tt_${gd.id}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+    G.ctx.setData(`tracers/${tid}`, {
+      id: tid,
+      fromId: G.ctx.myId,
+      turret: tType,
+      pap: papLvl,
+      sp: tType === "mortar" ? (gd.splash || 4.4) : 0,
+      x1: Math.round(tOrigin.x * 10) / 10, y1: Math.round(tOrigin.y * 10) / 10, z1: Math.round(tOrigin.z * 10) / 10,
+      x2: Math.round(tTarget.x * 10) / 10, y2: Math.round(tTarget.y * 10) / 10, z2: Math.round(tTarget.z * 10) / 10,
+      col: colHex,
+      ts: Date.now()
+    });
   }
 
   function hostTickGadgets(nowDate) {
     if (!G.ctx.isHost() || G.matchEnded) return;
+    const connected = G.ctx.getPlayers() || {};
+    const hasConnectedMap = Object.keys(connected).length > 0;
+    const pStates = G.getLatestState()?.playersState || {};
+
+    // Sécurité anti-doublon : 1 seule tourelle active max par joueur
+    const latestTurretByOwner = new Map();
+    for (const [gid, gd] of G.activeGadgets.entries()) {
+      if (gd.kind !== "turret") continue;
+      const prev = latestTurretByOwner.get(gd.ownerId);
+      if (!prev || (gd.bornAt || 0) >= (prev.bornAt || 0)) {
+        if (prev) G.ctx.setData(`gadgets/${prev.gid}`, null);
+        latestTurretByOwner.set(gd.ownerId, { gid, bornAt: gd.bornAt || 0 });
+      } else {
+        G.ctx.setData(`gadgets/${gid}`, null);
+      }
+    }
+
     for (const [gid, gd] of G.activeGadgets.entries()) {
       const gy = typeof gd.y === "number" ? gd.y : G.getTerrainY(gd.x, gd.z);
       const gPt = new THREE.Vector3(gd.x, gy + 0.5, gd.z);
+
+      let rt = gadgetRuntime.get(gid);
+      if (!rt) {
+        rt = { nextTick: 0, burstLeft: 0 };
+        gadgetRuntime.set(gid, rt);
+      }
 
       if (gd.kind === "monkey" && nowDate >= gd.expAt) {
         G.ctx.setData(`gadgets/${gid}`, null);
@@ -157,7 +510,7 @@ export function createCombatGadgets(G) {
             }
           }
           if ((gd.pap || 0) >= 3) {
-            deployGadget("firezone", gPt, { dmg: Math.round(dmgVal * 0.4), splash: 4.5 }, 3);
+            deployGadget("firezone", gPt, { dmg: Math.round(dmgVal * 0.4), splash: 4.5 }, 3, `mfz_mine_${gd.ownerId}`, 4500);
           }
         }
         continue;
@@ -165,8 +518,8 @@ export function createCombatGadgets(G) {
 
       if (gd.kind === "firezone") {
         if (nowDate >= gd.expAt) { G.ctx.setData(`gadgets/${gid}`, null); continue; }
-        if (!gd._nextTick || nowDate >= gd._nextTick) {
-          gd._nextTick = nowDate + 450;
+        if (nowDate >= rt.nextTick) {
+          rt.nextTick = nowDate + 450;
           const rad = Math.max(2.6, (gd.splash || 4.8) * 0.72);
           const tickDmg = Math.max(25, Math.round((gd.dmg || 160) * 0.34));
           for (const [zid, z] of [...G.hostZombies.entries()]) {
@@ -180,27 +533,155 @@ export function createCombatGadgets(G) {
       }
 
       if (gd.kind === "turret") {
-        if (nowDate >= gd.expAt) { G.ctx.setData(`gadgets/${gid}`, null); continue; }
-        const fireCd = (gd.pap || 0) >= 3 ? 165 : ((gd.pap || 0) >= 2 ? 210 : 270);
-        if (!gd._nextTick || nowDate >= gd._nextTick) {
-          gd._nextTick = nowDate + fireCd;
-          let bestZ = null, bestD = 24;
+        const ownerDead = gd.ownerId === G.ctx.myId ? G.myStatus === "dead" : pStates[gd.ownerId]?.status === "dead";
+        const ownerDisconnected = hasConnectedMap && !connected[gd.ownerId];
+        if (ownerDisconnected || ownerDead) {
+          G.ctx.setData(`gadgets/${gid}`, null);
+          continue;
+        }
+        if (latestTurretByOwner.get(gd.ownerId)?.gid !== gid) continue;
+
+        // Attend la fin des 3 secondes de déploiement avant de tirer
+        if (gd.readyAt && nowDate < gd.readyAt) continue;
+        if (nowDate < rt.nextTick) continue;
+
+        const tType = gd.turretType || "burst";
+        const papLvl = normalizePapLevel(gd.pap);
+        const range = gd.range || (tType === "pierce" ? 30 : (tType === "mortar" ? 28 : 24));
+        const rpm = Math.max(15, gd.rpm || 78);
+        const tOrigin = new THREE.Vector3(gd.x, gy + 0.92, gd.z);
+
+        // Trie les cibles à portée et verrouille la plus proche AVEC ligne de vue dégagée (ne tire plus à travers les murs !)
+        const inRange = [];
+        for (const z of G.hostZombies.values()) {
+          if (z.phase !== "walk") continue;
+          const d = Math.hypot(z.x - gd.x, z.z - gd.z);
+          if (d < range && Math.abs((z.y || 0) - gy) < 12) inRange.push({ z, d });
+        }
+        if (inRange.length === 0) { rt.burstLeft = 0; continue; }
+        inRange.sort((a, b) => a.d - b.d);
+
+        let bestZ = null;
+        for (let i = 0; i < Math.min(12, inRange.length); i++) {
+          const cand = inRange[i].z;
+          const candPt = new THREE.Vector3(cand.x, (cand.y || 0) + 1.08, cand.z);
+          if (hasLineOfSight(tOrigin, candPt)) {
+            bestZ = cand;
+            break;
+          }
+        }
+        if (!bestZ) { rt.burstLeft = 0; continue; }
+
+        const tTarget = new THREE.Vector3(bestZ.x, (bestZ.y || 0) + 1.05, bestZ.z);
+        const tMesh = G.gadgetMeshes.get(gid);
+        if (tMesh?.userData?.animPart) {
+          tMesh.userData.animPart.rotation.y = Math.atan2(gd.x - bestZ.x, gd.z - bestZ.z);
+        }
+
+        const sp = G.computeSpatialParams(tOrigin);
+        const colHex = papLvl > 0 ? PAP_TIERS[papLvl].accent : (TURRET_META[tType]?.color || "#2dd4bf");
+
+        if (tType === "mortar") {
+          rt.nextTick = nowDate + Math.round(60000 / rpm);
+          const splashR = gd.splash || 4.4;
+          G.vfx.spawnTurretShotFX(tOrigin, tTarget, "mortar", papLvl);
+          G.vfx.spawnExplosion(tTarget, splashR * 0.68, colHex, "fire");
+          if (sp.dist < 38) G.fx.turretShot("mortar", papLvl);
+          const expSp = G.computeSpatialParams(tTarget);
+          G.chaosAudio.playRemoteExplosion(expSp.dist, expSp.pan, false);
+          emitTurretTracer(gd, tOrigin, tTarget, "mortar", papLvl, colHex);
+
+          for (const [zid, z] of [...G.hostZombies.entries()]) {
+            const dist = Math.hypot(z.x - tTarget.x, z.z - tTarget.z);
+            if (dist <= splashR && Math.abs((z.y || 0) - tTarget.y) < 3.6) {
+              const factor = Math.max(0.45, 1 - dist / (splashR + 1.4));
+              const dmgVal = Math.round((gd.dmg || 145) * factor * (z.isBoss ? 0.85 : 1.0));
+              G.horde.applyZombieDamageOnHost(zid, gd.ownerId, dmgVal, false, "fire", null, null, false);
+            }
+          }
+
+          if (papLvl >= 3) {
+            const fzId = `mfz_${gd.ownerId}`;
+            const fzGy = G.getTerrainY(bestZ.x, bestZ.z);
+            G.ctx.setData(`gadgets/${fzId}`, {
+              id: fzId,
+              kind: "firezone",
+              ownerId: gd.ownerId,
+              x: Math.round(bestZ.x * 10) / 10,
+              y: Math.round(fzGy * 10) / 10,
+              z: Math.round(bestZ.z * 10) / 10,
+              dmg: Math.round((gd.dmg || 566) * 0.35),
+              splash: 4.5,
+              pap: 3,
+              bornAt: nowDate,
+              expAt: nowDate + 2800
+            });
+          }
+        } else if (tType === "pierce") {
+          rt.nextTick = nowDate + Math.round(60000 / rpm);
+          const rayVec = tTarget.clone().sub(tOrigin);
+          const rayDir3D = rayVec.clone().normalize();
+
+          // Le rayon perforant s'arrête au premier mur visible !
+          losRaycaster.set(tOrigin, rayDir3D);
+          losRaycaster.far = range + 4;
+          const wallHits = getVisibleWorldHits(losRaycaster);
+          const maxRay = wallHits.length > 0 ? wallHits[0].distance : (range + 4);
+
+          const tdx = bestZ.x - gd.x;
+          const tdz = bestZ.z - gd.z;
+          const tLen = Math.hypot(tdx, tdz) || 1;
+          const dirX = tdx / tLen;
+          const dirZ = tdz / tLen;
+
+          const candidates = [];
           for (const z of G.hostZombies.values()) {
             if (z.phase !== "walk") continue;
-            const d = Math.hypot(z.x - gd.x, z.z - gd.z);
-            if (d < bestD) { bestD = d; bestZ = z; }
-          }
-          if (bestZ) {
-            const tOrigin = new THREE.Vector3(gd.x, gy + 0.85, gd.z);
-            const tTarget = new THREE.Vector3(bestZ.x, (bestZ.y || 0) + 1.1, bestZ.z);
-            const tMesh = G.gadgetMeshes.get(gid);
-            if (tMesh?.userData?.animPart) {
-              tMesh.userData.animPart.rotation.y = Math.atan2(gd.x - bestZ.x, gd.z - bestZ.z);
+            const rx = z.x - gd.x;
+            const rz = z.z - gd.z;
+            const proj = rx * dirX + rz * dirZ;
+            if (proj < -0.2 || proj > maxRay) continue;
+            const perp = Math.abs(rx * (-dirZ) + rz * dirX);
+            const hitRad = z.isBoss ? 1.15 : 0.82;
+            if (perp <= hitRad && Math.abs((z.y || 0) - gy) < 10) {
+              candidates.push({ z, proj });
             }
-            G.vfx.spawnRemoteTracer(tOrigin, tTarget, gd.pap >= 3 ? 0x00f5ff : 0x2dd4bf, gd.pap >= 3 ? 0.045 : 0.032);
-            G.fx.turretShot();
-            G.horde.applyZombieDamageOnHost(bestZ.id, gd.ownerId, gd.dmg || 70, false, "turret", null, null, false);
           }
+          candidates.sort((a, b) => a.proj - b.proj);
+          const hitList = candidates.slice(0, Math.max(1, gd.pierce || 4));
+          const farEntry = hitList[hitList.length - 1];
+          const beamEnd = farEntry
+            ? new THREE.Vector3(farEntry.z.x, (farEntry.z.y || 0) + 1.0, farEntry.z.z)
+            : tTarget;
+
+          G.vfx.spawnTurretShotFX(tOrigin, beamEnd, "pierce", papLvl);
+          if (sp.dist < 38) G.fx.turretShot("pierce", papLvl);
+          emitTurretTracer(gd, tOrigin, beamEnd, "pierce", papLvl, colHex);
+
+          for (const entry of hitList) {
+            const z = entry.z;
+            const dmgVal = Math.round((gd.dmg || 115) * (z.isBoss ? 0.85 : 1.0));
+            G.horde.applyZombieDamageOnHost(z.id, gd.ownerId, dmgVal, false, "turret", null, null, false);
+          }
+        } else {
+          // Tourelle Rafale : salves nerveuses (zéro perforation)
+          const burstCount = Math.max(2, gd.burstCount || 3);
+          const intraDelay = 105;
+          if (rt.burstLeft <= 0) rt.burstLeft = burstCount;
+          rt.burstLeft--;
+          if (rt.burstLeft > 0) {
+            rt.nextTick = nowDate + intraDelay;
+          } else {
+            const fullCycle = (burstCount * 60000) / rpm;
+            rt.nextTick = nowDate + Math.max(180, Math.round(fullCycle - (burstCount - 1) * intraDelay));
+          }
+
+          G.vfx.spawnTurretShotFX(tOrigin, tTarget, "burst", papLvl);
+          if (sp.dist < 36) G.fx.turretShot("burst", papLvl);
+          emitTurretTracer(gd, tOrigin, tTarget, "burst", papLvl, colHex);
+
+          const dmgVal = Math.round((gd.dmg || 32) * (bestZ.isBoss ? 0.85 : 1.0));
+          G.horde.applyZombieDamageOnHost(bestZ.id, gd.ownerId, dmgVal, false, "turret", null, null, false);
         }
       }
     }
@@ -225,7 +706,7 @@ export function createCombatGadgets(G) {
     return hits;
   }
 
-  // --- TIR HITSCAN + 10 MÉCANIQUES TACTIQUES + SYNCHRO MULTI ---
+  // --- TIR HITSCAN + 10 MÉCANIQUES TACTIQUES + POSE DE TOURELLE COD ---
   function fireWeapon() {
     const nowPerf = performance.now();
     if (!G.isLocked || G.matchEnded || G.myStatus === "dead" || nowPerf < G.reloadUntil || G.isRepairingNow) return;
@@ -234,6 +715,21 @@ export function createCombatGadgets(G) {
     const s = G.curSlot();
     const papLvl = isDowned ? 0 : s.pap;
     const d = isDowned ? getWeaponStats("m1911", 0) : G.curDef();
+
+    // Cas spécial : Tourelles permanentes COD / TF2
+    if (!isDowned && d.isTurret) {
+      if (nowPerf - G.lastFireAt < 350) return;
+      G.lastFireAt = nowPerf;
+      if (s.deployedGid && G.activeGadgets.has(s.deployedGid)) {
+        G.hud.showToast("⚠️ Tourelle déjà posée ! Approche-toi et fais [E] dessus pour la déplacer.", "#facc15");
+        return;
+      }
+      s.deployedGid = null;
+      s.deployedAt = 0;
+      deployTurret(d, papLvl, s);
+      return;
+    }
+
     const rpm = d.rpm * (G.perks.double ? 1.15 : 1.0);
     if (nowPerf - G.lastFireAt < (60000 / rpm)) return;
 
@@ -303,12 +799,12 @@ export function createCombatGadgets(G) {
 
       raycaster.set(origin, dir);
       raycaster.far = maxRange;
-      const wHits = raycaster.intersectObjects(G.worldMeshes, false);
+      const wHits = getVisibleWorldHits(raycaster);
       const wallDist = wHits.length > 0 ? wHits[0].distance : maxRange;
       const endPt = origin.clone().addScaledVector(dir, wallDist);
       if (!firstEnd) firstEnd = endPt;
 
-      if (d.special === "decoy" || d.special === "mine" || d.special === "turret" || d.special === "orbital") {
+      if (d.special === "decoy" || d.special === "mine" || d.special === "orbital") {
         const dropPt = endPt.clone();
         if (wHits.length === 0) dropPt.y = G.getTerrainY(dropPt.x, dropPt.z);
         const kind = d.special === "decoy" ? "monkey" : d.special;
@@ -318,7 +814,6 @@ export function createCombatGadgets(G) {
           const labelMap = {
             monkey: "🐒 Singe à Cymbales lancé ! La horde accourt !",
             mine: "🔴 Mine Claymore laser posée !",
-            turret: "🤖 Tourelle Sentinelle déployée (16s) !",
             orbital: "🛰️ Frappe Orbitale verrouillée — IMPACT IMMINENT !"
           };
           G.hud.showToast(labelMap[kind], d.tr || "#facc15");
@@ -400,7 +895,7 @@ export function createCombatGadgets(G) {
           curOrig.addScaledVector(curDir, 0.15);
           raycaster.set(curOrig, curDir);
           raycaster.far = 28;
-          const bwHits = raycaster.intersectObjects(G.worldMeshes, false);
+          const bwHits = getVisibleWorldHits(raycaster);
           const bDist = bwHits.length > 0 ? bwHits[0].distance : 28;
           const bEnd = curOrig.clone().addScaledVector(curDir, bDist);
           G.vfx.spawnShotFX(curOrig, bEnd, d, papLvl);
@@ -496,7 +991,7 @@ export function createCombatGadgets(G) {
     }
   }
 
-  // --- INTERACTIONS [E] ADAPTÉES AU RELIEF ---
+  // --- INTERACTIONS [E] ADAPTÉES AU RELIEF + REPLI TOURELLE ---
   function findNearestInteractable() {
     if (G.myStatus !== "alive") return null;
     const st = G.getLatestState();
@@ -538,12 +1033,45 @@ export function createCombatGadgets(G) {
       const distY = Math.abs(G.pos.y - (sta.y ?? 0));
       if (distXZ < 3.3 && distY < 2.0) return { kind: "station", def: sta };
     }
+
+    for (const [gid, gd] of G.activeGadgets.entries()) {
+      if (gd.kind !== "turret" || gd.ownerId !== G.ctx.myId) continue;
+      const distXZ = Math.hypot(G.pos.x - gd.x, G.pos.z - gd.z);
+      const ty = typeof gd.y === "number" ? gd.y : G.getTerrainY(gd.x, gd.z);
+      if (distXZ <= 3.4 && Math.abs(G.pos.y - ty) < 2.4) {
+        const meta = TURRET_META[gd.turretType || "burst"] || TURRET_META.burst;
+        return { kind: "turret_pickup", gid, gd, label: `${meta.icon} Tourelle ${meta.name}` };
+      }
+    }
+
     return null;
   }
 
   function handleInteractTap() {
     const target = findNearestInteractable();
     if (!target || target.kind === "revive" || target.kind === "barricade") return;
+
+    if (target.kind === "turret_pickup") {
+      G.ctx.setData(`gadgets/${target.gid}`, null);
+      G.activeGadgets.delete(target.gid);
+      let turretSlotIdx = -1;
+      G.weaponSlots.forEach((sl, idx) => {
+        if (sl.deployedGid === target.gid || sl.isTurret) {
+          sl.deployedGid = null;
+          sl.deployedAt = 0;
+          turretSlotIdx = idx;
+        }
+      });
+      if (turretSlotIdx >= 0) {
+        G.activeSlot = turretSlotIdx;
+        G.reloadUntil = 0;
+      }
+      G.fx.turretPickup();
+      G.hud.updateWeaponUI();
+      G.syncMyPose(true);
+      G.hud.showToast(`🔧 ${target.label} en main — Clic gauche pour la reposer (3s) !`, "#2dd4bf");
+      return;
+    }
 
     if (target.kind === "door") {
       const d = target.def;
@@ -563,23 +1091,45 @@ export function createCombatGadgets(G) {
     if (st.type === "box") {
       if (!G.spendPoints(st.cost)) return;
       const heldIds = new Set(G.weaponSlots.map((w) => w.id));
-      const pool = WEAPONS.filter((w) => w.id !== "m1911" && !heldIds.has(w.id));
+      const willAddNewSlot = G.weaponSlots.length < 2;
+      const otherSlotIsTurret = willAddNewSlot
+        ? G.weaponSlots.some((w) => w.isTurret)
+        : G.weaponSlots.some((w, i) => i !== G.activeSlot && w.isTurret);
+
+      const pool = WEAPONS.filter((w) => {
+        if (w.id === "m1911" || heldIds.has(w.id)) return false;
+        if (otherSlotIsTurret && w.isTurret) return false;
+        return true;
+      });
+
       const picked = pickWeightedBoxWeapon(pool, G.recentBoxIds);
       G.recentBoxIds.push(picked.id);
       if (G.recentBoxIds.length > 4) G.recentBoxIds.shift();
 
-      const isWonder = picked.rarity === "miracle" || picked.rarity === "epic" || picked.cat === "Tactique";
+      const isWonder = picked.rarity === "miracle" || picked.rarity === "epic" || picked.cat === "Tactique" || picked.cat === "Tourelle";
       G.fx.mysteryBox(isWonder);
       G.vfx.spawnSparkleBurst(stPos, picked.tr || "#facc15", isWonder ? 28 : 16);
       if (isWonder) G.hud.triggerScreenFlash("power", "rgba(250,204,21,0.42)");
 
       const newSlot = makeWeaponSlot(picked.id, 0);
-      if (G.weaponSlots.length < 2) { G.weaponSlots.push(newSlot); G.activeSlot = 1; }
-      else { G.weaponSlots[G.activeSlot] = newSlot; }
+      let replacedTurret = false;
+      if (willAddNewSlot) {
+        G.weaponSlots.push(newSlot);
+        G.activeSlot = 1;
+      } else {
+        const oldSlot = G.weaponSlots[G.activeSlot];
+        if (oldSlot?.deployedGid) {
+          G.ctx.setData(`gadgets/${oldSlot.deployedGid}`, null);
+          G.activeGadgets.delete(oldSlot.deployedGid);
+          replacedTurret = true;
+        }
+        G.weaponSlots[G.activeSlot] = newSlot;
+      }
       G.reloadUntil = 0;
       G.hud.updateWeaponUI();
+      G.syncMyPose(true);
       G.hud.showToast(
-        `${isWonder ? "🌟 TIRAGE FUN — " : "🎁 BOÎTE MYSTÈRE : "}${picked.name} (${picked.cat}) !`,
+        `${isWonder ? "🌟 TIRAGE FUN — " : "🎁 BOÎTE MYSTÈRE : "}${picked.name} (${picked.cat})${replacedTurret ? " • Ancienne tourelle démontée" : ""} !`,
         picked.tr || "#facc15"
       );
     } else if (st.type === "perk") {
@@ -600,7 +1150,9 @@ export function createCombatGadgets(G) {
       if (!G.spendPoints(st.cost)) return;
       G.fx.ammoRefill();
       G.vfx.spawnSparkleBurst(stPos, "#f59e0b", 18);
-      G.weaponSlots.forEach((sl) => { sl.ammo = sl.magMax; sl.reserve = sl.resMax; });
+      G.weaponSlots.forEach((sl) => {
+        if (!sl.isTurret) { sl.ammo = sl.magMax; sl.reserve = sl.resMax; }
+      });
       G.hud.updateWeaponUI();
       G.hud.showToast("📦 Munitions rechargées au maximum !", "#facc15");
     } else if (st.type === "pap") {
@@ -619,25 +1171,65 @@ export function createCombatGadgets(G) {
       G.hud.triggerScreenFlash("power", `${nextTier.accent}77`);
       G.triggerCamShake(0.02 + nextLvl * 0.008, 350);
 
-      G.weaponSlots[G.activeSlot] = makeWeaponSlot(s.id, nextLvl);
+      const prevDeployedGid = s.deployedGid || null;
+      const prevDeployedAt = s.deployedAt || 0;
+      const upgradedSlot = makeWeaponSlot(s.id, nextLvl);
+      const nextStats = getWeaponStats(s.id, nextLvl);
+
+      if (prevDeployedGid && G.activeGadgets.has(prevDeployedGid)) {
+        upgradedSlot.deployedGid = prevDeployedGid;
+        upgradedSlot.deployedAt = prevDeployedAt;
+        G.ctx.updateData(`gadgets/${prevDeployedGid}`, {
+          wId: nextStats.id,
+          turretType: nextStats.turretType || "burst",
+          dmg: Math.round(nextStats.dmg || 32),
+          rpm: nextStats.rpm || 78,
+          pierce: nextStats.pierce || 1,
+          splash: nextStats.splash || 0,
+          range: nextStats.range || 24,
+          burstCount: nextStats.burstCount || 1,
+          pap: nextLvl
+        });
+      }
+
+      G.weaponSlots[G.activeSlot] = upgradedSlot;
       G.reloadUntil = 0;
       G.hud.updateWeaponUI();
-      const nextStats = G.curDef();
-      const extra = nextStats.transformNote ? ` — ${nextStats.transformNote}` : ` (💥 ${nextStats.burstDmg} dmg)`;
-      G.hud.showToast(`${nextTier.short} ${nextStats.displayName}${extra}`, nextTier.accent);
+      G.syncMyPose(true);
+      const extra = nextStats.transformNote
+        ? ` — ${nextStats.transformNote}`
+        : ` (💥 ${nextStats.burstDmg} dmg)`;
+      G.hud.showToast(
+        `${nextTier.short} ${nextStats.displayName}${upgradedSlot.deployedGid ? " (améliorée sur le terrain !)" : ""}${extra}`,
+        nextTier.accent
+      );
     }
+  }
+
+  function dispose() {
+    G.scene.remove(previewGroup);
+    previewRing.geometry.dispose();
+    previewDisc.geometry.dispose();
+    previewPillar.geometry.dispose();
+    previewArrow.geometry.dispose();
+    previewRingMat.dispose();
+    previewFillMat.dispose();
+    previewPillar.material.dispose();
   }
 
   return {
     switchWeapon,
     startReload,
+    clearMyDeployedTurret,
     deployGadget,
     syncGadgetVisuals,
     hostTickGadgets,
+    updateTurretPreview,
     collectZombieHitsOnRay,
     fireWeapon,
     performKnife,
     findNearestInteractable,
-    handleInteractTap
+    handleInteractTap,
+    dispose
   };
 }
