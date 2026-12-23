@@ -36,6 +36,7 @@ import { createPhysicsNav } from "../zombies/physics_nav.js";
 import { createHostHorde } from "../zombies/host_horde.js";
 import { createCombatGadgets, makeWeaponSlot } from "../zombies/combat_gadgets.js";
 import { createMysteryBox, pickInitialBoxSpotIdx, BOX_COST } from "../zombies/mystery_box.js";
+import { createPowerupDropMesh, animatePowerupDropMesh } from "../zombies/powerups_3d.js";
 
 let activeCleanup = null;
 
@@ -612,13 +613,13 @@ export function mount(container, ctx) {
         if (!G.dropMeshes.has(did)) {
           const meta = DROP_META[d.type] || DROP_META.maxammo;
           const dy = typeof d.y === "number" ? d.y : getTerrainY(d.x, d.z);
-          const g = new THREE.Group();
-          g.position.set(d.x, dy + 0.85, d.z);
-          const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: meta.hex }));
+          const g = createPowerupDropMesh(d.type, meta);
           const sp = createLabelSprite(meta.label, meta.color);
-          sp.position.y = 1.0;
-          g.add(orb, sp);
-          g.userData = { drop: d, orb };
+          sp.position.y = 1.22;
+          g.add(sp);
+          g.position.set(d.x, dy + 0.85, d.z);
+          g.userData.drop = d;
+          g.userData.baseY = dy + 0.85;
           scene.add(g); G.dropMeshes.set(did, g);
         }
       }
@@ -985,7 +986,7 @@ export function mount(container, ctx) {
               : `⏳ ${wName} réservé à ${bx.ownerName} (${near.remSec}s)`;
           } else {
             hud.els.hudProgBar.classList.add("hidden");
-            hud.els.hudPromptTxt.textContent = "🧸 La Boîte Mystère déménage !";
+            hud.els.hudPromptTxt.textContent = "🍆 La Boîte Mystère s'envole !";
           }
         } else if (near.kind === "mystery_box_empty") {
           hud.els.hudProgBar.classList.add("hidden");
@@ -1071,8 +1072,9 @@ export function mount(container, ctx) {
       hud.updateBuffsHud(nowDate);
 
       for (const [did, dm] of G.dropMeshes.entries()) {
-        dm.userData.orb.rotation.y += dt * 2.5;
-        if (G.myStatus === "alive" && Math.hypot(G.pos.x - dm.position.x, G.pos.z - dm.position.z) <= 1.75 && Math.abs(G.pos.y - (dm.position.y - 0.85)) < 2.0) {
+        animatePowerupDropMesh(dm, dt, nowDate);
+        const dropFloorY = (dm.userData.baseY ?? dm.position.y) - 0.85;
+        if (G.myStatus === "alive" && Math.hypot(G.pos.x - dm.position.x, G.pos.z - dm.position.z) <= 1.75 && Math.abs(G.pos.y - dropFloorY) < 2.0) {
           const d = dm.userData.drop;
           const dropPt = dm.position.clone();
           scene.remove(dm); G.dropMeshes.delete(did);
