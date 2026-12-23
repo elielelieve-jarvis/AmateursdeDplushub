@@ -111,7 +111,6 @@ export function createZombieAudioFX() {
   }
 
   return {
-    // --- ARMES (45 MODÈLES + HARMONIQUES PaP 1 / 2 / 3) ---
     shoot(w, papInput = 0) {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
@@ -174,7 +173,6 @@ export function createZombieAudioFX() {
         return;
       }
 
-      // Déploiement des 3 tourelles TF2 (cliquetis mécanique + verrouillage)
       if (shape === "turret" || shape === "turret_mortar" || shape === "turret_burst" || shape === "turret_pierce") {
         playTone(a, now, { type: "square", fStart: 320, fEnd: 520, dur: 0.08, gain: 0.26 });
         playTone(a, now, { type: "triangle", fStart: 620, fEnd: 1080, dur: 0.11, gain: 0.26, delay: 0.07 });
@@ -351,7 +349,6 @@ export function createZombieAudioFX() {
       playNoise(a, now, { dur: 0.09, filter: "lowpass", fStart: 3400, fEnd: 650, gain: 0.34, dist: 30 });
     },
 
-    // --- SONS TACTIQUES & 3 TOURELLES TF2 ---
     monkeyChime() {
       const a = ensure(); if (!a) return;
       const now = a.currentTime;
@@ -385,20 +382,23 @@ export function createZombieAudioFX() {
       const papLvl = toPapLevel(papInput);
 
       if (turretType === "mortar") {
-        // Coup sourd de mortier + départ d'obus
         playTone(a, now, { type: "sine", fStart: 145, fEnd: 28, dur: 0.34, gain: 0.56, dist: 35 });
         playNoise(a, now, { dur: 0.26, filter: "lowpass", fStart: 1200, fEnd: 160, gain: 0.44, dist: 30 });
         if (papLvl >= 2) playTone(a, now, { type: "triangle", fStart: 920, fEnd: 260, dur: 0.16, gain: 0.16 });
       } else if (turretType === "pierce") {
-        // Claquement railgun perforant
         playTone(a, now, { type: "sawtooth", fStart: 1900 + papLvl * 240, fEnd: 95, dur: 0.22, gain: 0.28, dist: 55 });
         playTone(a, now, { type: "sine", fStart: 185, fEnd: 34, dur: 0.22, gain: 0.42, dist: 20 });
         playNoise(a, now, { dur: 0.14, filter: "highpass", fStart: 3200, fEnd: 900, gain: 0.24 });
       } else {
-        // Rafale TF2 nerveuse
         playTone(a, now, { type: "sawtooth", fStart: 640 + papLvl * 160, fEnd: 140, dur: 0.065, gain: 0.17, dist: 20 });
         playNoise(a, now, { dur: 0.055, filter: "bandpass", fStart: 2700, fEnd: 900, q: 2, gain: 0.15 });
       }
+    },
+
+    turretLockBeep() {
+      const a = ensure(); if (!a) return;
+      const now = a.currentTime;
+      playTone(a, now, { type: "sine", fStart: 1760, fEnd: 2340, dur: 0.055, gain: 0.14 });
     },
 
     turretPickup() {
@@ -596,6 +596,12 @@ export function createZombieVFX(scene, camera) {
   const unitSphereGeo = new THREE.SphereGeometry(1, 10, 8);
   const particleGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
   const discGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.05, 12);
+
+  // Géométrie de laser unitaire partant de z=0 vers z=-1 (scale.z = longueur en mètres)
+  const turretLaserGeo = new THREE.CylinderGeometry(0.012, 0.012, 1, 6, 1, true);
+  turretLaserGeo.rotateX(Math.PI / 2);
+  turretLaserGeo.translate(0, 0, -0.5);
+  const turretDotGeo = new THREE.SphereGeometry(0.065, 6, 6);
 
   const beams = [];
   const rings = [];
@@ -908,7 +914,6 @@ export function createZombieVFX(scene, camera) {
       else addCylinderBeam(from, to, 0.048, getPapColorHex(toPapLevel(papInput)) || 0xff6a00, 190, 0.94);
     },
 
-    // Effets de tir dédiés pour les 3 tourelles TF2
     spawnTurretShotFX(from, to, turretType = "burst", papInput = 0) {
       const papLvl = toPapLevel(papInput);
       const papCol = getPapColorHex(papLvl);
@@ -918,7 +923,6 @@ export function createZombieVFX(scene, camera) {
       const nDir = dir.clone().normalize();
 
       if (turretType === "mortar") {
-        // Trajectoire en arc lumineux pour l'obus de mortier !
         const col = papCol || 0xf97316;
         const mid = from.clone().lerp(to, 0.5);
         mid.y += Math.min(7.5, Math.max(2.2, dist * 0.28));
@@ -928,7 +932,6 @@ export function createZombieVFX(scene, camera) {
         addCylinderBeam(mid, to, 0.03, 0xfef08a, 220, 1.0);
         addRing(from, nDir, 0.15, 0.75, col, 240, 2);
       } else if (turretType === "pierce") {
-        // Rayon railgun perforant épais + anneaux de choc
         const col = papCol || 0xc084fc;
         addCylinderBeam(from, to, 0.072, col, 290, 0.94);
         addCylinderBeam(from, to, 0.026, 0xffffff, 240, 1.0);
@@ -937,7 +940,6 @@ export function createZombieVFX(scene, camera) {
           addRing(from.clone().lerp(to, i / (steps + 1)), nDir, 0.10, 0.42, col, 280, 0);
         }
       } else {
-        // Rafale nerveuse
         const col = papCol || 0x2dd4bf;
         addCylinderBeam(from, to, 0.034, col, 140, 0.92);
         addCylinderBeam(from, to, 0.015, 0xffffff, 110, 1.0);
@@ -964,7 +966,7 @@ export function createZombieVFX(scene, camera) {
       addSphereBurst(pt.clone().add(jitter), 0.18, 0.65, Math.random() < 0.5 ? col : 0xfacc15, 380, 2.2, true);
     },
 
-    // Modèles 3D des gadgets posés (Singe COD, Mine Claymore, 3 Tourelles TF2 évolutives PaP 0..3)
+    // Modèles 3D des gadgets posés (Singe COD, Mine Claymore, 3 Tourelles v2 avec Yaw + Pitch + Laser)
     createDeployableMesh(kind, papInput = 0, turretType = "burst") {
       const g = new THREE.Group();
       const papLvl = toPapLevel(papInput);
@@ -996,7 +998,7 @@ export function createZombieVFX(scene, camera) {
         return g;
       }
 
-      // --- 3 TOURELLES PERMANENTES TF2 ---
+      // --- 3 TOURELLES TF2/COD V2 (DOUBLE PIVOT YAW + PITCH + LASER DE VISÉE) ---
       const tType = kind === "turret_mortar" ? "mortar" : (kind === "turret_pierce" ? "pierce" : (turretType || "burst"));
       const accentHex = papCol || (tType === "mortar" ? 0xf97316 : (tType === "pierce" ? 0xc084fc : 0x2dd4bf));
       const hullHex = papLvl === 3 ? 0x16091f : (papLvl === 2 ? 0x0f172a : (papLvl === 1 ? 0xca8a04 : (
@@ -1012,7 +1014,7 @@ export function createZombieVFX(scene, camera) {
       const metalMat = new THREE.MeshLambertMaterial({ color: papLvl > 0 ? accentHex : 0x475569 });
       const glowMat = new THREE.MeshBasicMaterial({ color: accentHex });
 
-      // Trépied TF2 robuste + anneau lumineux au sol
+      // Trépied robuste + anneau au sol
       for (let i = 0; i < 3; i++) {
         const ang = (i / 3) * Math.PI * 2;
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.62, 0.09), legMat);
@@ -1031,25 +1033,35 @@ export function createZombieVFX(scene, camera) {
       baseRing.position.y = 0.06;
       g.add(pylon, baseRing);
 
-      const head = new THREE.Group();
-      head.position.y = 0.76;
+      // Pivot 1 : Yaw (rotation horizontale 360°)
+      const yawPivot = new THREE.Group();
+      yawPivot.position.y = 0.76;
+      const yoke = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.14, 10), legMat);
+      yoke.position.y = -0.10;
+      yawPivot.add(yoke);
+
+      // Pivot 2 : Pitch (inclinaison haut / bas du bloc arme + laser)
+      const pitchPivot = new THREE.Group();
+      pitchPivot.position.y = 0.04;
+      yawPivot.add(pitchPivot);
+
+      let laserOffset = new THREE.Vector3(0, 0.06, -0.32);
 
       if (tType === "mortar") {
-        // Tourelle Mortier : caisson massif + tube d'artillerie incliné + tambour d'obus
         const body = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.36, 0.56), hullMat);
         const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.44, 10), legMat);
         drum.rotation.z = Math.PI / 2; drum.position.set(0, -0.02, 0.14);
         const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.74, 10), metalMat);
-        tube.rotation.x = Math.PI / 2 - 0.38;
-        tube.position.set(0, 0.24, -0.34);
+        tube.rotation.x = Math.PI / 2 - 0.24;
+        tube.position.set(0, 0.20, -0.34);
         const muzzleRing = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.022, 6, 14), glowMat);
-        muzzleRing.position.set(0, 0.38, -0.66);
-        muzzleRing.rotation.x = -0.38;
+        muzzleRing.position.set(0, 0.29, -0.68);
+        muzzleRing.rotation.x = -0.24;
         const eye = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 0.04), glowMat);
         eye.position.set(0, 0.06, -0.29);
-        head.add(body, drum, tube, muzzleRing, eye);
+        pitchPivot.add(body, drum, tube, muzzleRing, eye);
+        laserOffset.set(0, 0.06, -0.31);
       } else if (tType === "pierce") {
-        // Tourelle Perforante : long railgun bipoutre à cœur plasma
         const body = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.32, 0.64), hullMat);
         const railL = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.09, 0.96), metalMat);
         railL.position.set(-0.09, 0.05, -0.58);
@@ -1060,9 +1072,9 @@ export function createZombieVFX(scene, camera) {
         scope.rotation.x = Math.PI / 2; scope.position.set(0, 0.23, -0.14);
         const lens = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), glowMat);
         lens.position.set(0, 0.23, -0.30);
-        head.add(body, railL, railR, core, scope, lens);
+        pitchPivot.add(body, railL, railR, core, scope, lens);
+        laserOffset.set(0, 0.23, -0.32);
       } else {
-        // Tourelle Rafale : style TF2 Sentry avec triple canon + œil laser
         const body = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.32, 0.56), hullMat);
         const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.66, 6), metalMat);
         b1.rotation.x = Math.PI / 2; b1.position.set(-0.08, 0.02, -0.48);
@@ -1072,16 +1084,40 @@ export function createZombieVFX(scene, camera) {
         clamp.position.set(0, 0.05, -0.68);
         const sensor = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), glowMat);
         sensor.position.set(0, 0.21, -0.16);
-        head.add(body, b1, b2, b3, clamp, sensor);
+        pitchPivot.add(body, b1, b2, b3, clamp, sensor);
+        laserOffset.set(0, 0.21, -0.22);
       }
 
-      // Évolutions visuelles PaP II (ailerons) et PaP III (halo cosmique rotatif)
+      // Faisceau laser de visée + pointeur lumineux au bout
+      const laserMat = new THREE.MeshBasicMaterial({
+        color: accentHex,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+      const laserBeam = new THREE.Mesh(turretLaserGeo, laserMat);
+      laserBeam.position.copy(laserOffset);
+      laserBeam.scale.set(1, 1, 12);
+
+      const laserDotMat = new THREE.MeshBasicMaterial({
+        color: accentHex,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+      const laserDot = new THREE.Mesh(turretDotGeo, laserDotMat);
+      laserDot.position.set(laserOffset.x, laserOffset.y, laserOffset.z - 12);
+
+      pitchPivot.add(laserBeam, laserDot);
+
       let papHalo = null;
       if (papLvl >= 2) {
         const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.38), glowMat);
         wingL.position.set(-0.30, 0.06, -0.02);
         const wingR = wingL.clone(); wingR.position.x = 0.30;
-        head.add(wingL, wingR);
+        pitchPivot.add(wingL, wingR);
       }
       if (papLvl >= 3) {
         papHalo = new THREE.Group();
@@ -1093,8 +1129,21 @@ export function createZombieVFX(scene, camera) {
         g.add(papHalo);
       }
 
-      g.add(head);
-      g.userData = { kind: "turret", turretType: tType, animPart: head, papHalo, papLevel: papLvl };
+      g.add(yawPivot);
+      g.userData = {
+        kind: "turret",
+        turretType: tType,
+        animPart: yawPivot,
+        pitchPivot,
+        laserBeam,
+        laserDot,
+        laserMat,
+        laserDotMat,
+        laserOffset,
+        baseAccentHex: accentHex,
+        papHalo,
+        papLevel: papLvl
+      };
       return g;
     },
 
@@ -1205,7 +1254,9 @@ export function createZombieVFX(scene, camera) {
       spheres.forEach((s) => { scene.remove(s.mesh); s.mesh.material.dispose(); });
       particles.forEach((p) => { scene.remove(p.mesh); p.mesh.material.dispose(); });
       flyers.forEach((f) => { scene.remove(f.mesh); f.mesh.material.dispose(); });
-      unitCylGeo.dispose(); unitRingGeo.dispose(); unitSphereGeo.dispose(); particleGeo.dispose(); discGeo.dispose();
+      unitCylGeo.dispose(); unitRingGeo.dispose(); unitSphereGeo.dispose();
+      particleGeo.dispose(); discGeo.dispose();
+      turretLaserGeo.dispose(); turretDotGeo.dispose();
     }
   };
 }
