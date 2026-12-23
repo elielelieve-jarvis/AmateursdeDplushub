@@ -393,6 +393,7 @@ export function createHostHorde(G) {
         const toN = G.navNodeById.get(z.toNodeId);
         if (!toN) { z.toNodeId = null; continue; }
         const isLadderEdge = Boolean(curNode?.edgeClimb?.[toN.id]);
+        const isStairEdge = Boolean(curNode?.isStair || toN.isStair);
 
         if (isLadderEdge) {
           const hDist = Math.hypot(toN.x - z.x, toN.z - z.z);
@@ -416,8 +417,28 @@ export function createHostHorde(G) {
             z.fromNodeId = toN.id; z.toNodeId = null; z.animState = "walk";
           } else {
             const step = Math.min(distXZ, spd * dt);
-            z.x += (dx / distXZ) * step; z.z += (dz / distXZ) * step;
+            const vx = (dx / distXZ) * step;
+            const vz = (dz / distXZ) * step;
             z.yaw = Math.atan2(-dx, -dz); z.animState = "walk";
+
+            if (isStairEdge) {
+              z.x += vx; z.z += vz;
+            } else {
+              // Glissement anti-mur strict même sur les segments entre nœuds
+              let moved = false;
+              const yForX = (curNode?.onTerrain && toN.onTerrain) ? G.getTerrainY(z.x + vx, z.z) : z.y;
+              if (!G.physics.pointHitsWallXZ(z.x + vx, z.z, yForX, 0.36)) { z.x += vx; moved = true; }
+              const yForZ = (curNode?.onTerrain && toN.onTerrain) ? G.getTerrainY(z.x, z.z + vz) : z.y;
+              if (!G.physics.pointHitsWallXZ(z.x, z.z + vz, yForZ, 0.36)) { z.z += vz; moved = true; }
+              if (!moved) {
+                const side = (z.variant % 2 === 0 ? 1 : -1);
+                const tx = (-vz) * side, tz = (vx) * side;
+                if (!G.physics.pointHitsWallXZ(z.x + tx, z.z + tz, z.y, 0.36)) { z.x += tx; z.z += tz; }
+                else if (!G.physics.pointHitsWallXZ(z.x - tx, z.z - tz, z.y, 0.36)) { z.x -= tx; z.z -= tz; }
+                else { z.toNodeId = null; }
+              }
+            }
+
             if (curNode?.onTerrain && toN.onTerrain) {
               z.y = G.getTerrainY(z.x, z.z);
             } else {
@@ -435,7 +456,7 @@ export function createHostHorde(G) {
       const sameZoneDirect = curNode && tgtNode && curNode.zone === tgtNode.zone &&
         ((bothOnTerrain && Math.hypot(bestT.x - z.x, bestT.z - z.z) < 12.0) ||
          (!bothOnTerrain && Math.abs(bestT.y - z.y) < 0.85 && (curNode.id === tgtNode.id || (Math.hypot(bestT.x - z.x, bestT.z - z.z) < 8.5 && Math.abs(curNode.y - tgtNode.y) < 0.35)))) &&
-        !G.physics.segmentHitsWallXZ(z.x, z.z, bestT.x, bestT.z, z.y);
+        !G.physics.segmentHitsWallXZ(z.x, z.z, bestT.x, bestT.z, z.y, 0.32, bestT.y);
 
       if (sameZoneDirect || onSameSlope) {
         const dx = bestT.x - z.x, dz = bestT.z - z.z;
@@ -445,13 +466,15 @@ export function createHostHorde(G) {
         const step = Math.min(distXZ, spd * dt);
         const vx = (dx / distXZ) * step, vz = (dz / distXZ) * step;
         let movedDirect = false;
-        if (!G.physics.pointHitsWallXZ(z.x + vx, z.z, z.y)) { z.x += vx; movedDirect = true; }
-        if (!G.physics.pointHitsWallXZ(z.x, z.z + vz, z.y)) { z.z += vz; movedDirect = true; }
+        const yTestX = bothOnTerrain ? G.getTerrainY(z.x + vx, z.z) : z.y;
+        if (!G.physics.pointHitsWallXZ(z.x + vx, z.z, yTestX, 0.38)) { z.x += vx; movedDirect = true; }
+        const yTestZ = bothOnTerrain ? G.getTerrainY(z.x, z.z + vz) : z.y;
+        if (!G.physics.pointHitsWallXZ(z.x, z.z + vz, yTestZ, 0.38)) { z.z += vz; movedDirect = true; }
         if (!movedDirect) {
           const side = (z.variant % 2 === 0 ? 1 : -1);
           const tx = (-vz) * side, tz = (vx) * side;
-          if (!G.physics.pointHitsWallXZ(z.x + tx, z.z + tz, z.y)) { z.x += tx; z.z += tz; }
-          else if (!G.physics.pointHitsWallXZ(z.x - tx, z.z - tz, z.y)) { z.x -= tx; z.z -= tz; }
+          if (!G.physics.pointHitsWallXZ(z.x + tx, z.z + tz, z.y, 0.38)) { z.x += tx; z.z += tz; }
+          else if (!G.physics.pointHitsWallXZ(z.x - tx, z.z - tz, z.y, 0.38)) { z.x -= tx; z.z -= tz; }
         }
         z.x = Math.max(G.mapBounds.minX, Math.min(G.mapBounds.maxX, z.x));
         z.z = Math.max(G.mapBounds.minZ, Math.min(G.mapBounds.maxZ, z.z));
@@ -471,7 +494,7 @@ export function createHostHorde(G) {
         const nextN = G.physics.getNextPathNode(curNode.id, tgtNode.id, unlockedDoors);
         if (nextN && nextN.id !== curNode.id) {
           const distToCur = Math.hypot(curNode.x - z.x, curNode.z - z.z);
-          const needsAlign = (Boolean(curNode.edgeClimb?.[nextN.id]) || (!curNode.onTerrain && Math.abs(nextN.y - curNode.y) > 0.25) || G.physics.segmentHitsWallXZ(z.x, z.z, nextN.x, nextN.z, z.y)) && distToCur > 0.7;
+          const needsAlign = (Boolean(curNode.edgeClimb?.[nextN.id]) || (!curNode.onTerrain && Math.abs(nextN.y - curNode.y) > 0.25) || G.physics.segmentHitsWallXZ(z.x, z.z, nextN.x, nextN.z, z.y, 0.30, nextN.y)) && distToCur > 0.7;
           const chosen = needsAlign ? curNode : nextN;
           z.toNodeId = chosen.id; z.segStartX = z.x; z.segStartY = z.y; z.segStartZ = z.z;
           z.segLen = Math.max(0.2, Math.hypot(chosen.x - z.x, chosen.z - z.z));
@@ -484,8 +507,8 @@ export function createHostHorde(G) {
             const side = (z.variant % 2 === 0 ? 1 : -1);
             const vx = ((dx / d) * 0.45 - (dz / d) * side * 0.85) * spd * dt;
             const vz = ((dz / d) * 0.45 + (dx / d) * side * 0.85) * spd * dt;
-            if (!G.physics.pointHitsWallXZ(z.x + vx, z.z, z.y)) z.x += vx;
-            if (!G.physics.pointHitsWallXZ(z.x, z.z + vz, z.y)) z.z += vz;
+            if (!G.physics.pointHitsWallXZ(z.x + vx, z.z, z.y, 0.38)) z.x += vx;
+            if (!G.physics.pointHitsWallXZ(z.x, z.z + vz, z.y, 0.38)) z.z += vz;
             if (curNode.onTerrain) z.y = G.getTerrainY(z.x, z.z);
             z.yaw = Math.atan2(-vx, -vz);
           }
