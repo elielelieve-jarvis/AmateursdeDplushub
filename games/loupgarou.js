@@ -1,5 +1,5 @@
 // =========================================================
-// LOUP-GAROU 3D — version 0.23.1 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
+// LOUP-GAROU 3D — version 0.24.1 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
 // Monde ouvert à la première personne, vocal de proximité, cycle jour/nuit, vote.
 // Règles de référence : document « Loup-garou — règles de référence ».
 // =========================================================
@@ -3540,12 +3540,6 @@ export function mount(container, ctx) {
     }
     return false;
   }
-  // voyante : cône de 90° dans la direction du regard, sans tenir compte de la hauteur
-  function dansCone(c) {
-    if (!seerOn()) return false;
-    const dx = c.x - P.x, dz = c.z - P.z, h = Math.hypot(dx, dz);
-    return h < 0.5 || (dx * -Math.sin(P.yaw) + dz * -Math.cos(P.yaw)) / h >= Math.SQRT1_2;
-  }
   function updateVoices() {
     if (!actx) return;
     const L = actx.listener, e = eyePos(), d = aimDir(), tt = actx.currentTime;
@@ -3568,7 +3562,6 @@ export function mount(container, ctx) {
         if (gain > 0 && wallBetween(P.x, P.z, c.x, c.z)) { gain *= 0.5; lp = 800; }
         if (gain > 0 && inMineAt(P.x, P.z, P.y) !== inMineAt(c.x, c.z, c.y)) { gain *= 0.12; lp = 400; } // la roche étouffe les voix
       }
-      if (c && !theyDead && !iAmDead && dansCone(c)) { gain = 1; lp = 20000; } // voyante : toute la carte, devant elle
       if (wolfForm(id)) ratio = VOICE.wolfRatio;
       if (o && o.spk) { // haut-parleur : visible seulement si on l'entend vraiment
         const lvl = speakLevel(p), tn = performance.now();
@@ -3632,7 +3625,7 @@ export function mount(container, ctx) {
       const k = b.rt === a.rt ? 1 : clamp((tnow - a.rt) / (b.rt - a.rt));
       const prev = o.cur;
       let dy = b.yaw - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-      o.cur = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, yaw: a.yaw + dy * k, c: b.c, cry: b.cry, f: b.f || 0, h: CACHES[(b.h || 0) - 1] ? b.h : 0, p: (a.p || 0) + ((b.p || 0) - (a.p || 0)) * k };
+      o.cur = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, yaw: a.yaw + dy * k, c: b.c, cry: b.cry, f: b.f || 0, o: b.o || 0, h: CACHES[(b.h || 0) - 1] ? b.h : 0, p: (a.p || 0) + ((b.p || 0) - (a.p || 0)) * k };
       const sp = prev ? Math.hypot(o.cur.x - prev.x, o.cur.z - prev.z) / Math.max(dt, 1e-3) : 0;
       o.phase += sp * dt * 3.2;
       const dead = inGame() && isDead(id);
@@ -4066,7 +4059,7 @@ export function mount(container, ctx) {
     res: ["Une ressource rapporte", 6, 1, 100],
     but: ["Par joueur (0 = jamais)", 350, 25, 1500], pend: ["Perdu par pendaison (%)", 10, 5, 100],
     fusil: ["Fusil", 300, 25, 1000], marmite: ["Marmite", 250, 25, 1000], boule: ["Boule de cristal", 200, 25, 1000], poupee: ["Poupée", 150, 25, 1000],
-    balle: ["Une balle", 50, 10, 500], charge: ["Charger la boule", 100, 10, 500],
+    balle: ["Une balle", 50, 10, 500], charge: ["Une vision de la boule", 100, 10, 500],
     // prix des potions : 2 ressources (20 pour la mort) tant que l'hôte n'y touche pas
     p_vitesse: ["Potion de vitesse", 12, 2, 2000], p_soins: ["Potion de soins", 12, 2, 2000], p_invis: ["Potion d'invisibilité", 12, 2, 2000], p_tp: ["Potion de téléportation", 12, 2, 2000], p_hallu: ["Potion d'hallucination", 12, 2, 2000], p_ralenti: ["Potion de ralentissement", 12, 2, 2000], p_mort: ["Potion de mort", 120, 10, 2000]
   };
@@ -4092,7 +4085,7 @@ export function mount(container, ctx) {
   const POT_COST = (p) => avN("p_" + p); // en XP
   const POT_TIME = (p) => (p === "mort" ? 10 : 5); // secondes immobile
   const POT_MAX = (p) => (p === "mort" ? 1 : 3); // potions identiques portées au maximum
-  const CRAFT = { balle: { get cost() { return avN("balle"); }, dur: 10, name: "une balle" }, charge: { get cost() { return avN("charge"); }, dur: 5, name: "une charge de la boule" } };
+  const CRAFT = { balle: { get cost() { return avN("balle"); }, dur: 10, name: "une balle" }, charge: { get cost() { return avN("charge"); }, dur: 10, name: "une vision" } };
   const POT_COLORS = [0xd8343a, 0x2f6fe0, 0x3cbf4a, 0xf2c230, 0xa64ee0, 0xf07a1e, 0x3fd6dc, 0xf2f2f2];
   const RES_N = 175; // ressources sur la carte, qui repoussent chaque matin
   const rngOf = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -4268,7 +4261,7 @@ export function mount(container, ctx) {
   const itemObj = new Map(); // id -> { k, p?, q?, at, mesh }
   let itS = {}, drS = {}, ocS = {}, trapS = {}, knownS = {}, myXp = 0, xpLoaded = false;
   const dropObj = new Map(), trapObj = new Map();
-  const inv = { trap: 0, fum: 0, pots: [], potI: 0, res: 0, obj: null, oid: null, sel: 0 }; // sel 0 = objet de rôle en main
+  const inv = { trap: 0, fum: 0, pots: [], potI: 0, res: 0, obj: null, oid: null, sel: 5 }; // sel 0 = objet de rôle en main (visible par tous), 5 = mains vides
   const fxL = { speed: 0, slow: 0, trapSlow: 0, invis: 0, giant: 0, hallu: 0, seer: 0, pet: 0, obese: false };
   let potMenu = false, catOpen = false, lastShot = 0, craft = null, brewOpen = false;
   const tnow = () => performance.now() / 1000;
@@ -4282,7 +4275,7 @@ export function mount(container, ctx) {
     if (resIM) { itemsRoot.remove(resIM); resIM = null; }
     if (!st || !st.loot) { loot = null; lootSeed = null; return; }
     lootSeed = st.loot.seed; loot = genLoot(st.loot.seed, st.loot.n || 2, st.loot.q, st.loot.pts);
-    Object.assign(inv, { trap: 0, fum: 0, pots: [], potI: 0, res: 0, obj: null, sel: 0 }); potMenu = false; craft = null; myXp = 0;
+    Object.assign(inv, { trap: 0, fum: 0, pots: [], potI: 0, res: 0, obj: null, sel: 5 }); potMenu = false; craft = null; myXp = 0;
     resIM = new THREE.InstancedMesh(resGeo, resMat, loot.res.length); resIM.castShadow = true; itemsRoot.add(resIM);
     loot.res.forEach((r, i) => itemObj.set("r" + i, { k: "res", at: r, i }));
     for (const it of loot.items) {
@@ -4353,7 +4346,6 @@ export function mount(container, ctx) {
   }
   const fxFlags = () => { const t = tnow(); return (t < fxL.invis ? 1 : 0) | (t < fxL.giant ? 2 : 0) | (fxL.obese ? 4 : 0) | (spec ? 8 : 0) | (t < fxL.pet ? 16 : 0); };
   const hallucinating = () => tnow() < fxL.hallu;
-  const seerOn = () => tnow() < fxL.seer;
   function safeSpot() { const sp = TP_SPOTS.filter((t) => !t[0].startsWith("Mine")); const t = sp[Math.floor(Math.random() * sp.length)]; return [t[1] + (Math.random() - 0.5) * 6, t[2] + (Math.random() - 0.5) * 6]; }
   function fxSend(o) {
     const k = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -4510,14 +4502,22 @@ export function mount(container, ctx) {
     const oid0 = inv.oid; dropRoleObject(); ctx.updateData(`oc/${oid0}`, { lock: me, until: now() + 30000 });
     toast("Pan ! C'était un innocent : ton fusil tombe, tu ne peux pas le reprendre pendant 30 s.", 4500);
   }
-  function useBoule() {
-    if (inv.obj !== "boule" || amGhost()) return;
+  // ----- boule de cristal : une vision par jour et par boule (de l'aube à l'aube) ; on choisit un joueur dans la liste, mort ou vif, et 10 s plus tard son rôle s'affiche dans la liste de droite -----
+  const visions = new Map(); let visM = null; // id -> loup ?
+  const bouleVue = () => !!(monObjet() && monObjet().v === (st.day || 1)) && !st.test;
+  const mesVisions = () => { if (visM !== (st && st.matchId)) { visM = st && st.matchId; visions.clear(); } return visions; };
+  const listeBoule = () => Object.keys(roster()).filter((id) => id !== me).slice(0, 9); // tout le monde, sans dire qui est mort
+  function useBoule() { // ouvre ou ferme la liste
+    if (potMenu) { potMenu = false; return; }
     if (!canUse("boule")) { toast(`Il faut ${QDEF.boule.need} XP pour te servir de la boule.`, 1800); return; }
-    const c = (monObjet() && monObjet().c) || 0;
-    if (c < 1) { toast("La boule n'est pas chargée (clic droit : 100 XP).", 1800); return; }
-    ctx.updateData(`oc/${inv.oid}`, { c: 0 });
-    if (isWolfCamp()) { toast("La boule reste muette.", 2000); return; } // un loup ne l'entend pas (lui seul le sait)
-    fxL.seer = tnow() + 20; toast("Tu entends toute la carte devant toi pendant 20 s : tourne-toi pour chercher.", 4000);
+    if (bouleVue()) { toast("La boule a déjà parlé aujourd'hui. Attends l'aube.", 2200); return; }
+    potMenu = true;
+  }
+  function finVision(id) {
+    ctx.updateData(`oc/${inv.oid}`, { v: st.day || 1 });
+    if (isWolfCamp()) { toast("La boule reste trouble : un loup n'y voit rien. Toi seul le sais.", 3500); return; }
+    const loup = st.roles[id] === "w"; mesVisions().set(id, loup); snd.ramasser();
+    toast(`<b>${esc(nameOf(id))}</b> est ${loup ? "un <b>loup-garou</b>" : "un <b>villageois</b>"}. C'est noté dans la liste des joueurs.`, 5000);
   }
 
   // ----- pièges -----
@@ -4593,7 +4593,7 @@ export function mount(container, ctx) {
       need = QDEF.marmite.need; cost = POT_COST(p); dur = POT_TIME(p); label = `potion de ${POTS[p].name}`;
       if (potCount(p) >= POT_MAX(p)) { toast(`Tu as déjà ${POT_MAX(p)} potion${POT_MAX(p) > 1 ? "s" : ""} de ${POTS[p].name}.`, 1800); return; }
     } else { need = kind === "balle" ? QDEF.fusil.need : QDEF.boule.need; ({ cost, dur, name: label } = CRAFT[kind]); }
-    if (kind === "charge" && ((monObjet() && monObjet().c) || 0) >= 1) { toast("La boule est déjà chargée.", 1500); return; }
+    if (kind === "charge") { if (bouleVue() || !roster()[p]) return; label = `rôle de ${esc(nameOf(p))}`; }
     if (myXp < need) { toast(`Il faut ${need} XP pour fabriquer (tu en as ${myXp}).`, 1800); return; }
     if (myXp < cost) { toast(`Il faut ${cost} XP.`, 1500); return; }
     potMenu = false;
@@ -4609,19 +4609,20 @@ export function mount(container, ctx) {
     if (amWolfForm() || amGhost() || !inGame() || !inv.obj) { cancelCraft(true); return null; }
     P.frozenUntil = Math.max(P.frozenUntil, tnow() + 0.12); // immobile, mais la caméra tourne
     const k = (tnow() - craft.t0) / craft.dur;
-    if (k < 1) return { k, label: `Fabrication : ${craft.label} · ${Math.ceil(craft.dur * (1 - k))} s · <b>${touche("annuler")}</b> annuler (−${Math.floor(craft.cost / 2)} XP)` };
+    if (k < 1) return { k, label: `${craft.kind === "charge" ? "Vision" : "Fabrication"} : ${craft.label} · ${Math.ceil(craft.dur * (1 - k))} s · <b>${touche("annuler")}</b> annuler (−${Math.floor(craft.cost / 2)} XP)` };
     const c = craft; craft = null; setXp(myXp - c.cost);
     if (c.kind === "pot") { inv.pots.push({ p: c.p, w: 1, nul: isWolfCamp() ? 1 : 0 }); inv.potI = inv.pots.length - 1; toast(`Potion de ${POTS[c.p].name} prête (touche 3). −${c.cost} XP`, 2200); }
     else if (c.kind === "balle") { ctx.updateData(`oc/${inv.oid}`, { b: (gunState().b || 0) + 1 }); toast(`Une balle de plus dans le fusil. −${c.cost} XP`, 2200); }
-    else { ctx.updateData(`oc/${inv.oid}`, { c: 1 }); toast(`La boule est chargée. −${c.cost} XP`, 2200); }
+    else finVision(c.p);
     return null;
   }
   function objCraft() { // clic droit
     if (!inv.obj || amWolfForm() || amGhost() || craft) return;
+    if (inv.sel !== 0) { toast(`Prends d'abord ton objet en main (touche 4).`, 1500); return; }
     if (inv.obj === "fusil") startCraft("balle");
-    else if (inv.obj === "boule") startCraft("charge");
+    else if (inv.obj === "boule") useBoule();
     else if (inv.obj === "marmite") { if (myXp < QDEF.marmite.need) { toast(`Il faut ${QDEF.marmite.need} XP pour te servir de la marmite.`, 1800); return; } potMenu = !potMenu; }
-    else toast("La poupée sert à emprunter les passages secrets : ils brillent quand tu la portes.", 2500);
+    else toast("La poupée sert à emprunter les passages secrets : ils brillent quand tu l'as en main.", 2500);
   }
   function objUse() { // clic gauche, objet en main
     if (inv.obj === "fusil") shoot();
@@ -4667,7 +4668,7 @@ export function mount(container, ctx) {
   }
   // ================= CACHETTES de la petite fille : armoires, coffres et dessous de lit =================
   const nomCache = { Closet: "dans l'armoire", Chest_Wood: "dans le coffre", Bed_Twin1: "sous le lit" };
-  const poupeeEnMain = () => inGame() && !amGhost() && !amWolfForm() && inv.obj === "poupee";
+  const poupeeEnMain = () => inGame() && !amGhost() && !amWolfForm() && inv.obj === "poupee" && inv.sel === 0;
   // ce qui empêche de se cacher (null si rien) ; en mode créatif, un loup peut essayer aussi
   const refusCache = () => !canUse("poupee") ? `Il faut ${QDEF.poupee.need} XP pour te cacher ici` : isWolfCamp() && !st.test ? "Un loup ne peut pas se cacher (toi seul le sais)" : fxL.obese || geantK >= 1.3 ? "Tu es trop gros pour te cacher ici" : null;
   const peutCacher = () => poupeeEnMain() && !refusCache();
@@ -4705,8 +4706,8 @@ export function mount(container, ctx) {
       const lk = ocS[o.oid]; if (lk && lk.lock === me && now() < lk.until) { toast(`Tu ne peux pas le reprendre avant ${Math.ceil((lk.until - now()) / 1000)} s.`, 1800); return; }
       if (enDuel()) { toast("Tu es le dernier villageois : garde ton fusil.", 2000); return; }
       if (inv.obj) dropRoleObject(); // l'objet porté est posé à la place : échange
-      inv.obj = o.q; inv.oid = o.oid; inv.sel = 0; ctx.setData(`it/${id}`, { h: me }); snd.ramasser();
-      toast(`${QDEF[o.q].name} ramassé(e). ${canUse(o.q) ? "Tu peux t'en servir." : `Il te faut ${QDEF[o.q].need} XP pour t'en servir.`}`, 3000);
+      inv.obj = o.q; inv.oid = o.oid; inv.sel = 5; ctx.setData(`it/${id}`, { h: me }); snd.ramasser();
+      toast(`${QDEF[o.q].name} ramassé(e), caché(e) sur toi : 4 pour l'avoir en main. ${canUse(o.q) ? "Tu peux t'en servir." : `Il te faut ${QDEF[o.q].need} XP pour t'en servir.`}`, 3000);
       return;
     }
     if (isDrop) ctx.removeData(`dr/${id.slice(3)}`); else ctx.setData(`it/${id}`, { g: 1 });
@@ -4734,11 +4735,11 @@ export function mount(container, ctx) {
     if (inv.obj === "fusil") { const g = gunState(); if (!g.du) { ctx.updateData(`oc/${inv.oid}`, { b: Math.max(1, g.b || 0), du: 1 }); annonceDuel(); } return; }
     if (cache) sortCache();
     if (inv.obj) { if (craft) cancelCraft(true); potMenu = false; ctx.setData(`it/q_${inv.oid}`, ailleursRole(null, "q_" + inv.oid)); } // son ancien objet réapparaît ailleurs
-    inv.obj = "fusil"; inv.oid = "fusil_duel"; inv.sel = 0; ctx.setData("it/q_fusil_duel", { h: me });
+    inv.obj = "fusil"; inv.oid = "fusil_duel"; inv.sel = 5; ctx.setData("it/q_fusil_duel", { h: me });
     if (!(ocS.fusil_duel && ocS.fusil_duel.du)) { ctx.updateData("oc/fusil_duel", { b: 1, du: 1 }); annonceDuel(); }
     snd.ramasser();
   }
-  function annonceDuel() { toast(`<b>Tu es le dernier villageois.</b> Un fusil est entre tes mains${canUse("fusil") ? "." : `, mais il faut ${QDEF.fusil.need} XP pour tirer.`}`, 7000); }
+  function annonceDuel() { toast(`<b>Tu es le dernier villageois.</b> Tu as un fusil, caché sur toi (touche 4)${canUse("fusil") ? "." : `, mais il faut ${QDEF.fusil.need} XP pour tirer.`}`, 7000); }
   function dropRoleObject() {
     if (!inv.obj) return;
     const y = groundAt(P.x, P.z, P.y + 0.5);
@@ -4761,7 +4762,7 @@ export function mount(container, ctx) {
     for (let i = 0; i < inv.trap; i++) dropItem({ k: "trap" }, 1.2);
     for (let i = 0; i < inv.fum; i++) dropItem({ k: "fum" }, 1.2);
     for (const pt of inv.pots) dropItem({ k: "pot", p: pt.p, nul: pt.nul ? 1 : 0 }, 1.2);
-    Object.assign(inv, { trap: 0, fum: 0, pots: [], potI: 0, res: 0, obj: null, sel: 0 }); craft = null; potMenu = false;
+    Object.assign(inv, { trap: 0, fum: 0, pots: [], potI: 0, res: 0, obj: null, sel: 5 }); craft = null; potMenu = false;
   }
   function eKeyDown() {
     if (cache) return sortCache();
@@ -4779,26 +4780,29 @@ export function mount(container, ctx) {
   // ----- touches -----
   function selectSlot(n) {
     if (!inGame() || amGhost()) return;
+    if (potMenu && inv.obj === "boule") { const id = listeBoule()[n - 1]; if (id) startCraft("charge", id); return; }
     if (potMenu) { const p = POT_IDS[n - 1]; if (p) startCraft("pot", p); return; }
-    if (n === 4) { inv.sel = 0; return; }
+    if (cache || craft) return; // caché ou en train de fabriquer : on garde l'objet en main
+    if (n === 4) { inv.sel = inv.sel === 0 && inv.obj ? 5 : 0; return; }
     if (n === 3 && inv.sel === 3 && inv.pots.length > 1) { inv.potI = (inv.potI + 1) % inv.pots.length; return; }
-    inv.sel = inv.sel === n ? 0 : n;
+    inv.sel = inv.sel === n ? 5 : n;
   }
   // molette : objet suivant ou précédent (cases 1 à 4) ; un cran de souris = une case, l'élan d'un pavé tactile est freiné
   let molT = 0, molA = 0;
   function moletteObjets(e) {
-    if (!locked || !inGame() || amGhost() || amWolfForm() || potMenu || orgueOn || !e.deltaY) return;
+    if (!locked || !inGame() || amGhost() || amWolfForm() || potMenu || orgueOn || cache || craft || !e.deltaY) return;
     e.preventDefault(); const t = tnow(), neuf = t - molT > 0.25;
     molA = neuf || Math.sign(e.deltaY) !== Math.sign(molA) ? e.deltaY : molA + e.deltaY;
     if (!neuf && (t - molT < 0.13 || Math.abs(molA) < 40)) return;
     molT = t; molA = 0;
-    const n = ((inv.sel || 4) - 1 + (e.deltaY > 0 ? 1 : 3)) % 4 + 1; inv.sel = n === 4 ? 0 : n;
+    const n = ((inv.sel || 4) - 1 + (e.deltaY > 0 ? 1 : 4)) % 5 + 1; inv.sel = n === 4 ? 0 : n;
   }
   function useSelected() { // clic gauche (hors forme de loup)
     if (!inGame() || amGhost() || craft || cache) return false;
     if (inv.sel === 1) { placeTrap(); return true; }
     if (inv.sel === 2) { throwFum(); return true; }
     if (inv.sel === 3) { if (inv.pots.length) throwPotion(); return true; }
+    if (inv.sel !== 0) return false; // mains vides
     objUse(); return true;
   }
   function seerPower() {} // la voyante utilise la boule au clic gauche
@@ -4812,7 +4816,8 @@ export function mount(container, ctx) {
     let t = "";
     const a = interaction();
     if (potMenu) {
-      if (inv.obj !== "marmite" || amWolfForm()) potMenu = false;
+      if (!["marmite", "boule"].includes(inv.obj) || inv.sel !== 0 || amWolfForm()) potMenu = false;
+      else if (inv.obj === "boule") t = `<b>Boule de cristal · ${myXp} XP</b><br>De qui veux-tu connaître le rôle ? (${CRAFT.charge.cost} XP, 10 s sans bouger)<br>${listeBoule().map((id, i) => `<b>${i + 1}</b> ${esc(nameOf(id))}`).join(" · ")}<br><small>Échap ou clic droit pour fermer sans rien dépenser</small>`;
       else t = `<b>Marmite · ${myXp} XP</b><br>${POT_IDS.map((p, i) => `<b>${i + 1}</b> ${POTS[p].name} (${POT_COST(p)} XP${potCount(p) >= POT_MAX(p) ? ", complet" : ""})`).join(" · ")}<br><small>Échap ou clic droit pour fermer sans rien dépenser</small>`;
     }
     if (!t && a && !hold) {
@@ -4868,7 +4873,7 @@ export function mount(container, ctx) {
     return g;
   }
   function otherHeld(o, id) {
-    let q = null; for (const k in itS) if (k.startsWith("q_") && itS[k] && itS[k].h === id) { q = k.split("_")[1]; break; }
+    let q = null; if (o.cur && o.cur.o) for (const k in itS) if (k.startsWith("q_") && itS[k] && itS[k].h === id) { q = k.split("_")[1]; break; }
     if (o.heldQ === q) return;
     if (o.held) { o.vil.remove(o.held); o.held = null; }
     o.heldQ = q; if (q) { o.held = heldModel(q); o.vil.add(o.held); }
@@ -5100,7 +5105,7 @@ export function mount(container, ctx) {
       const o = others.get(id), c = o && o.cur; if (!c) { stopEmote(id); continue; }
       let v = 0, lp = 20000;
       if (amGhost() && !spec) v = 0.85;
-      else if ((st && ["vote", "hang"].includes(st.phase) && inGame()) || dansCone(c)) v = 1;
+      else if ((st && ["vote", "hang"].includes(st.phase) && inGame())) v = 1;
       else {
         const d = Math.hypot(c.x - P.x, (c.y - P.y) * 0.5, c.z - P.z), R = VOICE.radius;
         v = d > R ? 0 : (1 - 0.5 * clamp((d - 2) / (R - 2))) * clamp((R - d) / 1.5);
@@ -5459,7 +5464,7 @@ export function mount(container, ctx) {
   function fxHud() {
     if (!inGame() || amGhost()) return H("lg-fx", "");
     const t = tnow(), L = [], add = (until, i, bad) => { if (until > t) L.push([i, Math.ceil(until - t) + " s", bad]); };
-    add(fxL.speed, "vitesse"); add(fxL.invis, "oeil"); add(fxL.seer, "boule"); add(scentUntil, "odeurs");
+    add(fxL.speed, "vitesse"); add(fxL.invis, "oeil"); add(scentUntil, "odeurs");
     if (!(st && ["dawn", "dusk", "vote"].includes(st.phase)) && etatLoup(me) % 2 === 0 && !craft) add(P.frozenUntil, "piege", 1);
     add(Math.max(fxL.trapSlow, fxL.slow, fxL.fallSlow || 0), "souffle", 1); add(fxL.giant, "geant", 1); add(fxL.hallu, "loup", 1); add(fxL.pet, "pet", 1);
     add(fxL.obese || 0, "geant", 1);
@@ -5523,7 +5528,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
 
   function listHud() {
     const ig = inGame(), ids = ig ? [...Object.keys(roster()), ...(isDead(me) ? Object.keys(players()).filter((id) => !roster()[id]) : [])] : Object.keys(players()), nuit = nuitVox(); // les spectateurs arrivés en cours ne sont montrés qu'aux morts
-    H("lg-right", ids.map((id) => { const d = ig && isDead(id) && isDead(me); return `<div class="j ${d ? "dead" : ""}"><i style="background:${esc(colorOf(id))}"></i><div class="m"><div class="n">${esc(nameOf(id))}${id === me ? " (toi)" : ""}</div><div class="v"><b style="background:${esc(colorOf(id))}"></b></div></div><span class="p">${d ? ico("crane") : enSalon() && estPret(id) ? ico("coche", "#7ED68A") : ""}</span></div>`; }).join(""));
+    H("lg-right", ids.map((id) => { const d = ig && isDead(id) && isDead(me); return `<div class="j ${d ? "dead" : ""}"><i style="background:${esc(colorOf(id))}"></i><div class="m"><div class="n">${ig && mesVisions().has(id) ? (visions.get(id) ? icoS("loup", 20, "#FF8A78", "display:inline-block;vertical-align:-4px;margin-right:6px") : icoS("maison", 20, "#C4E88F", "display:inline-block;vertical-align:-4px;margin-right:6px")) : ""}${esc(nameOf(id))}${id === me ? " (toi)" : ""}</div><div class="v"><b style="background:${esc(colorOf(id))}"></b></div></div><span class="p">${d ? ico("crane") : enSalon() && estPret(id) ? ico("coche", "#7ED68A") : ""}</span></div>`; }).join(""));
     const L = elc["lg-right"].e.children, t = performance.now();
     ids.forEach((id, i) => { // la nuit, toutes les barres restent vides : elles trahiraient les loups, même par élimination
       const r = L[i]; if (!r) return;
@@ -5575,8 +5580,8 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
         C(touche("hurler"), "hurler", hu ? "utilisé" : n2 ? "×1" : "nuit 2", { t: R, op: hu || !n2 || !nt ? 0.35 : 1 }) + C(touche("traque"), "odeurs", od ? "utilisé" : n2 ? "×1" : "nuit 2", { t: R, op: od || !n2 || !nt ? 0.35 : 1 });
     } else {
       const pt = inv.pots[inv.potI], o = inv.obj, manque = o ? QDEF[o].need - myXp : 0;
-      if (inv.sel === 1) main = "Piège"; else if (inv.sel === 2) main = "Fumigène"; else if (inv.sel === 3) { const pn = pt && potName(pt.p, pt.w); main = !pt ? "Aucune potion" : pn === "?" ? "Potion inconnue" : `Potion : ${pn}`; } else if (o) main = QDEF[o].name;
-      const q4 = !o ? "" : manque > 0 ? manque + " XP" : o === "fusil" ? String(gunState().b || 0) : o === "boule" ? (monObjet() && monObjet().c ? "prête" : "vide") : "";
+      if (inv.sel === 1) main = "Piège"; else if (inv.sel === 2) main = "Fumigène"; else if (inv.sel === 3) { const pn = pt && potName(pt.p, pt.w); main = !pt ? "Aucune potion" : pn === "?" ? "Potion inconnue" : `Potion : ${pn}`; } else if (inv.sel === 5) main = "Mains vides"; else if (o) main = QDEF[o].name;
+      const q4 = !o ? "" : manque > 0 ? manque + " XP" : o === "fusil" ? String(gunState().b || 0) : o === "boule" ? (bouleVue() ? "demain" : "prête") : "";
       h = C("1", "piege", inv.trap, { on: inv.sel === 1, op: inv.trap ? 1 : 0.3 }) + C("2", "fumigene", inv.fum, { on: inv.sel === 2, op: inv.fum ? 1 : 0.3 }) +
         C("3", "potion", inv.pots.length, { on: inv.sel === 3, op: pt ? 1 : 0.3, t: pt && loot ? hexCss(loot.colors[pt.p]) : "#AEB7C4" }) +
         C("4", o, q4, { on: !!o && inv.sel === 0, op: manque > 0 ? 0.45 : 1, non: manque > 0 }) + C("", "ressource", `${inv.res}/${RES_CARRY}`, { r: 1, op: inv.res ? 1 : 0.3 });
@@ -5598,7 +5603,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
       const pw = (i, n, k, d, e, ok = true) => `<div class="o">${icoS(i, 42, "#FF8A78", ok ? "" : "opacity:.4")}<div><strong>${n}${keyT(k)}</strong><small>${d}</small><small style="font-weight:600;color:${ok ? "#c4e88f" : "#f2f4f8"}">${e}</small></div></div>`;
       const od = traqueFaite(), hu = hurleFait();
       h = tete("loup", "Loup-garou", "#FF8A78", `Objectif : éliminer tous les villageois${st.but > 0 ? ` avant qu'ils réunissent ${st.but} XP à la fontaine` : ""}.`) + `<div class="g" style="grid-template-columns:1fr 1fr"><div style="gap:20px">` +
-        bl("soleil", "Le jour, feindre", "#F0C567", "Joue au villageois : ramasse, dépose à la fontaine, porte un objet de rôle. Tes potions de la marmite n'ont aucun effet et la boule reste muette. Tu es seul à le savoir.") +
+        bl("soleil", "Le jour, feindre", "#F0C567", "Joue au villageois : ramasse, dépose à la fontaine, porte un objet de rôle. Tes potions de la marmite n'ont aucun effet et la boule reste trouble. Tu es seul à le savoir.") +
         bl("loup", "La nuit, se transformer", "#FF8A78", `${touche("transformer")} pour devenir loup, puis pour redevenir humain : un seul aller-retour par nuit, ou pas du tout. Tu es immobile 3 secondes à chaque fois, et ceux qui te voient sauront qui tu es.`) +
         bl("lune", "La nuit, chasser", "#B4C6F0", `Les villageois voient ??? à la place de ton nom et entendent une voix déformée. À moins de 35 m, ils entendent aussi leur cœur battre. ${meute.length ? `Les loups, eux, se reconnaissent : ta meute, c'est ${meute.join(" et ")}.` : "Tu es le seul loup de la partie."} Ton sprint est très rapide mais ne dure que ${SPEED.wSprintDur} secondes.`) +
         `</div><div><h3>Pouvoirs</h3>` + pw("griffe", "Griffe", "Clic gauche", `${ATTACK.quickDmg} dégâts, à courte portée`, "Toujours disponible") + pw("charge", "Coup chargé", "Clic droit 1 s", `${ATTACK.chargedDmg} dégâts, droit devant`, "Toujours disponible") +
@@ -5610,7 +5615,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
       h = tete("maison", "Villageois", "#F2F4F8", `Objectif : éliminer les loups-garous${st.but > 0 ? `, ou réunir ${st.but} XP à la fontaine` : ""}.`) + `<div class="g" style="grid-template-columns:300px 1fr 290px"><div><h3>Gagner de l'expérience</h3><div class="o">${icoS("ressource", 44)}<div>Ramasse des ressources et dépose-les à la fontaine. ${RES_CARRY} portées au maximum, ${xpRes()} XP chacune.</div></div>` +
         `<div><strong style="display:flex;justify-content:space-between;font-size:18px"><span>Ton expérience</span><span style="color:#c4e88f">${myXp} / ${xpMax()}</span></strong><div style="height:14px;margin-top:5px;background:#0a0e16"><div style="height:14px;width:${(myXp / xpMax()) * 100}%;background:#8fc74a"></div></div></div>` +
         `<strong style="display:flex;justify-content:space-between;font-size:18px"><span>Ressources portées</span><span>${inv.res} / ${RES_CARRY}</span></strong><h3>Survivre</h3><div>La nuit, cache-toi et parle bas : les loups t'entendent. Le jour, sonne la cloche de l'église pour réunir tout le monde et voter.</div></div>` +
-        `<div><h3>Objets de rôle</h3>${ob("fusil", `Une balle coûte ${CRAFT.balle.cost} XP.`)}${ob("marmite", `Prépare des potions, de ${Math.min(...POT_IDS.map(POT_COST))} à ${Math.max(...POT_IDS.map(POT_COST))} XP.`)}${ob("boule", `Entends toute la carte devant toi (cône de 90°) pendant 20 s. La charger coûte ${CRAFT.charge.cost} XP.`)}${ob("poupee", "Emprunte les passages secrets et cache-toi dans les armoires, les coffres ou sous les lits.")}<small>Tout le monde peut ramasser ces objets, loups compris.</small></div>` +
+        `<div><h3>Objets de rôle</h3>${ob("fusil", `Une balle coûte ${CRAFT.balle.cost} XP.`)}${ob("marmite", `Prépare des potions, de ${Math.min(...POT_IDS.map(POT_COST))} à ${Math.max(...POT_IDS.map(POT_COST))} XP.`)}${ob("boule", `Choisis un joueur, mort ou vif : 10 s plus tard, son rôle s'affiche dans la liste. Une fois par jour, ${CRAFT.charge.cost} XP.`)}${ob("poupee", "Emprunte les passages secrets et cache-toi dans les armoires, les coffres ou sous les lits.")}<small>Tout le monde peut ramasser ces objets, loups compris.</small></div>` +
         `<div style="gap:9px"><h3>Potions de la partie</h3>${co.map((p) => `<div class="o" style="gap:10px">${icoS("potion", 30, hx(p))}<div><div style="font-size:17px;line-height:19px;font-weight:700">${POTS[p].name}</div><small style="font-size:15px;line-height:17px">${POT_COURT[p]}</small></div></div>`).join("")}` +
         (inc.length ? `<div style="font-weight:700">Pas encore identifiées</div><div style="display:flex;gap:4px;flex-wrap:wrap">${inc.map((p) => icoS("potion", 32, hx(p))).join("")}</div>` : "") + `<small>${keyT(touche("boire"))} Boire &nbsp; ${keyT(touche("lacher"))} Lâcher</small><small>${keyT("Clic gauche")} Lancer, zone de 4 m</small></div></div>`;
     }
@@ -5682,7 +5687,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
     if (!vis) { if (moi) moi.g.visible = false; return; }
     const col = colorOf(me) + coiffeOf(me);
     if (!moi || moi.col !== col) { if (moi) scene.remove(moi.g); const g = new THREE.Group(), vil = buildVillager(colorOf(me), coiffeOf(me)), wolf = buildWolf(); g.add(vil, wolf); scene.add(g); moi = { g, vil, wolf, col, q: null, held: null }; }
-    const wf = corpsLoup(me), sp = P.hv.length(), q = inv.obj && !amWolfForm() ? inv.obj : null;
+    const wf = corpsLoup(me), sp = P.hv.length(), q = inv.obj && inv.sel === 0 && !amWolfForm() ? inv.obj : null;
     moi.g.visible = camD > 0.75 || panneau === "perso"; moi.g.position.set(P.x, P.y, P.z);
     poseTete(moiCorps, moi.g, moi.vil, moi.wolf, P.yaw, panneau === "perso" ? 0 : P.pitch, 0, panneau === "perso" || P.climb || orgueOn || Date.now() - myAtkT < 400, sp > 0.6, dt);
     const l = fxL.obese ? 1.45 : 1; moi.g.scale.set(geantK * l, geantK, geantK * l);
@@ -5719,14 +5724,14 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
     PASSAGES[0].vers = mine; mine.vers = PASSAGES[0]; PASSAGES.push(mine);
   }
   const petiteFille = () => inGame() && !amGhost() && !amWolfForm() && inv.obj === "poupee" && canUse("poupee");
-  const passageProche = () => (petiteFille() && !cache ? PASSAGES.find((p) => p.vers && Math.hypot(p.x - P.x, p.z - P.z) < 2 && Math.abs(p.y - P.y) < 1.6) : null);
+  const passageProche = () => (petiteFille() && inv.sel === 0 && !cache ? PASSAGES.find((p) => p.vers && Math.hypot(p.x - P.x, p.z - P.z) < 2 && Math.abs(p.y - P.y) < 1.6) : null);
   function prendrePassage() {
     const p = passageProche(), v = p && p.vers; if (!v) return;
     teleport(v.ax, v.az, v.ay + 0.05); P.yaw = Math.atan2(v.x - v.ax, v.z - v.az); P.pitch = 0; // dos au trou
     snd.porte(true, [P.x, P.y + 1, P.z]); toast("Tu te faufiles dans le passage…", 2000);
   }
   function passageTick() {
-    const pf = petiteFille(), t = tnow();
+    const pf = petiteFille() && inv.sel === 0, t = tnow();
     for (const p of PASSAGES) { p.halo ??= (() => { const s = new THREE.Sprite(sparkMat); s.position.set(p.x, p.y + 0.1, p.z); scene.add(s); return s; })(); p.halo.visible = pf; if (pf) { const k = 1.5 + 0.25 * Math.sin(t * 3); p.halo.scale.set(k, k, 1); } }
     const pp = passageProche(); if (pp) H("lg-passage", `<b>${touche("interagir")}</b><span>Se glisser dans le passage<br><small>Sortie : ${pp.vers.nom}</small></span>`);
     show("lg-passage", !!pp, "flex");
@@ -6067,7 +6072,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
     const t = performance.now();
     if (t - lastSend < 100) return;
     lastSend = t;
-    ctx.updateData(`pos/${me}`, { x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), p: +P.pitch.toFixed(2), c: P.crouch ? 1 : 0, cry: cry ? 1 : 0, f: fxFlags(), h: cache ? cache.i + 1 : 0, a: myAtkT, t: Date.now() });
+    ctx.updateData(`pos/${me}`, { x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), p: +P.pitch.toFixed(2), o: inv.obj && inv.sel === 0 ? 1 : 0, c: P.crouch ? 1 : 0, cry: cry ? 1 : 0, f: fxFlags(), h: cache ? cache.i + 1 : 0, a: myAtkT, t: Date.now() });
   }
 
   // ---------------- BOUCLE ----------------
