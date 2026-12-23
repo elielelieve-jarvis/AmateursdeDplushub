@@ -192,10 +192,30 @@ export function createZombieHud(root, G) {
     }, mode === "nuke" ? 140 : 90);
   }
 
+  function updateTurretAmmoText(nowDate = Date.now()) {
+    const s = G.curSlot(), d = G.curDef();
+    if (!d.isTurret) return;
+    const tier = PAP_TIERS[s.pap] || PAP_TIERS[0];
+    if (s.deployedGid) {
+      const gd = G.activeGadgets.get(s.deployedGid);
+      const remMs = (gd?.readyAt || 0) - nowDate;
+      if (remMs > 0) {
+        els.hudAmmo.textContent = `⏳ DÉPLOIEMENT ${(remMs / 1000).toFixed(1)}s`;
+        els.hudAmmo.style.color = "#f97316";
+      } else {
+        els.hudAmmo.textContent = "DÉPLOYÉE";
+        els.hudAmmo.style.color = s.pap > 0 ? tier.accent : "#2dd4bf";
+      }
+    } else {
+      els.hudAmmo.textContent = "CLIC : POSER (3s)";
+      els.hudAmmo.style.color = "#facc15";
+    }
+  }
+
   function updateWeaponUI() {
     const s = G.curSlot(), d = G.curDef();
     const tier = PAP_TIERS[s.pap] || PAP_TIERS[0];
-    G.fpGun.userData.applyWeapon(WEAPON_BY_ID[s.id] || WEAPONS[0], s.pap);
+    G.fpGun.userData.applyWeapon(WEAPON_BY_ID[s.id] || WEAPONS[0], s.pap, Boolean(s.deployedGid));
 
     els.hudWname.textContent = `${s.pap > 0 ? tier.short + " " : ""}${d.displayName} (${d.cat})`;
     els.hudWname.style.color = s.pap > 0 ? tier.accent : "#f8fafc";
@@ -206,16 +226,9 @@ export function createZombieHud(root, G) {
       if (d.turretType === "burst" && d.burstCount) metaParts.push(`🔥 Rafale ×${d.burstCount}`);
       if (d.pierce > 1) metaParts.push(`🗡️ ×${d.pierce}`);
       if (d.splash > 0) metaParts.push(`💣 ${d.splash}m`);
-      metaParts.push(s.deployedGid ? "🔧 [E] sur tourelle" : "∞ Munitions");
+      metaParts.push(s.deployedGid ? "🔧 [E] sur tourelle pour bouger" : "∞ Munitions • 3s");
       els.hudWmeta.textContent = metaParts.join(" • ");
-
-      if (s.deployedGid) {
-        els.hudAmmo.textContent = "DÉPLOYÉE";
-        els.hudAmmo.style.color = s.pap > 0 ? tier.accent : "#2dd4bf";
-      } else {
-        els.hudAmmo.textContent = "PRÊTE — POSER";
-        els.hudAmmo.style.color = "#facc15";
-      }
+      updateTurretAmmoText(Date.now());
     } else {
       const metaParts = [`💥 ${d.burstDmg}`, `⚡ ${d.dps} DPS`, `🔄 ${d.rel}s`];
       if (d.pierce > 1) metaParts.push(`🗡️ ×${d.pierce}`);
@@ -407,6 +420,7 @@ export function createZombieHud(root, G) {
     triggerHitm,
     flashHurt,
     triggerScreenFlash,
+    updateTurretAmmoText,
     updateWeaponUI,
     updateHpPerksUI,
     updateBossHud,
