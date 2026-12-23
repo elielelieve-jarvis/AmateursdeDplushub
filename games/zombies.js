@@ -45,6 +45,7 @@ export function mount(container, ctx) {
   let showLobbyArsenal = false;
   let currentMatchId = null;
   let engine = null;
+  let isUnmounted = false;
 
   container.innerHTML = `
     <style>${ZOMBIE_STYLES}</style>
@@ -70,11 +71,14 @@ export function mount(container, ctx) {
   }
 
   function destroyEngine() {
-    if (engine) { engine.destroy(); engine = null; }
+    if (engine) {
+      try { engine.destroy(); } catch {}
+      engine = null;
+    }
   }
 
   async function startMatch(overrideMapId = null, overrideDiffId = null) {
-    if (!ctx.isHost()) return;
+    if (isUnmounted || !ctx.isHost()) return;
     const mapId = overrideMapId && MAPS[overrideMapId] ? overrideMapId : getSelectedMapId();
     const diffId = overrideDiffId && DIFFICULTIES[overrideDiffId] ? overrideDiffId : getSelectedDiffId();
     const diffCfg = DIFFICULTIES[diffId];
@@ -134,6 +138,7 @@ export function mount(container, ctx) {
 
   // --- MOTEUR ZOMBIES 3D ORCHESTRÉ ---
   function startZombieEngine(initialState) {
+    if (isUnmounted) return;
     destroyEngine();
     const fx = createZombieAudioFX();
     const chaosAudio = createChaosAudioEngine();
@@ -273,7 +278,7 @@ export function mount(container, ctx) {
     };
 
     G.syncMyStats = () => {
-      if (!amInRoster) return;
+      if (isUnmounted || !amInRoster) return;
       ctx.updateData(`stats/${ctx.myId}`, {
         points: Math.round(G.myPoints), kills: G.myKills, downs: G.myDowns, revives: G.myRevives
       });
@@ -293,7 +298,7 @@ export function mount(container, ctx) {
     };
 
     G.syncMyPose = (force = false) => {
-      if (!amInRoster || G.matchEnded) return;
+      if (isUnmounted || !amInRoster || G.matchEnded) return;
       const now = performance.now();
       if (!force && now - G.lastNetSync < 85) return;
       G.lastNetSync = now;
@@ -357,7 +362,7 @@ export function mount(container, ctx) {
 
     // --- SYNCHRO FIREBASE ---
     function handleStateUpdate(st) {
-      if (!st) return;
+      if (isUnmounted || !st) return;
 
       G.rematchAt = st.rematchAt || 0;
       G.rematchMapId = st.rematchMapId || mapCfg.id;
@@ -587,7 +592,6 @@ export function mount(container, ctx) {
           const endPt = new THREE.Vector3(t.x2, t.y2, t.z2);
           const papLvl = normalizePapLevel(t.pap);
 
-          // Tirs des tourelles TF2 synchronisés aux clients non-hôtes
           if (t.turret) {
             vfx.spawnTurretShotFX(startPt, endPt, t.turret, papLvl);
             const sp = G.computeSpatialParams(startPt);
@@ -642,12 +646,13 @@ export function mount(container, ctx) {
 
     // --- ÉVÉNEMENTS ---
     function requestLock() {
-      if (G.matchEnded) return;
+      if (isUnmounted || G.matchEnded) return;
       hud.hideArsenalOverlay();
       try { const p = renderer.domElement.requestPointerLock(); if (p?.catch) p.catch(() => {}); } catch {}
     }
 
     const onLockChange = () => {
+      if (isUnmounted) return;
       G.isLocked = document.pointerLockElement === renderer.domElement;
       if (!G.matchEnded) hud.els.overlay.classList.toggle("hidden", G.isLocked);
       if (!G.isLocked) {
@@ -689,15 +694,15 @@ export function mount(container, ctx) {
     const onKeyUp = (e) => { G.keys[e.code] = false; };
     const onCtxMenu = (e) => { if (G.isLocked) e.preventDefault(); };
     const onResize = () => {
-      if (!hostEl.clientWidth || !hostEl.clientHeight) return;
+      if (isUnmounted || !hostEl.clientWidth || !hostEl.clientHeight) return;
       camera.aspect = hostEl.clientWidth / hostEl.clientHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(hostEl.clientWidth, hostEl.clientHeight);
     };
-    const onBeforeUnload = () => { horde.saveCurrentRecord(true); };
+    const onBeforeUnload = () => { try { horde.saveCurrentRecord(true); } catch {} };
 
     const triggerCountdownRematch = () => {
-      if (!ctx.isHost() || G.rematchAt > 0) return;
+      if (isUnmounted || !ctx.isHost() || G.rematchAt > 0) return;
       horde.saveCurrentRecord(true);
       ctx.updateData("", {
         rematchAt: serverNow() + 3100,
@@ -706,7 +711,7 @@ export function mount(container, ctx) {
       });
     };
     const goSetup = () => {
-      if (!ctx.isHost()) return;
+      if (isUnmounted || !ctx.isHost()) return;
       horde.saveCurrentRecord(true);
       ctx.updateData("", { phase: "setup", rematchAt: 0 });
     };
@@ -742,6 +747,7 @@ export function mount(container, ctx) {
     let lastZombieBiteAt = 0;
 
     function animate(now) {
+      if (isUnmounted) return;
       rafId = requestAnimationFrame(animate);
       const dt = Math.min(0.05, (now - prevT) / 1000);
       prevT = now;
@@ -1056,8 +1062,8 @@ export function mount(container, ctx) {
     engine = {
       onStateUpdate: handleStateUpdate,
       destroy() {
-        combat.clearMyDeployedTurret();
-        horde.saveCurrentRecord(true);
+        try { if (!isUnmounted) combat.clearMyDeployedTurret(); } catch {}
+        try { horde.saveCurrentRecord(true); } catch {}
         cancelAnimationFrame(rafId);
         if (document.pointerLockElement === renderer.domElement) { try { document.exitPointerLock(); } catch {} }
         document.removeEventListener("pointerlockchange", onLockChange);
@@ -1066,19 +1072,23 @@ export function mount(container, ctx) {
         document.removeEventListener("mousedown", onMouseDown);
         document.removeEventListener("mouseup", onMouseUp);
         document.removeEventListener("contextmenu", onCtxMenu);
-        window.removeEventListener("wheel", onWheel);
+        window.removeEventListener("wheel", onWheel, { passive: true });
         window.removeEventListener("keydown", onKeyDown);
         window.removeEventListener("keyup", onKeyUp);
         window.removeEventListener("resize", onResize);
         window.removeEventListener("beforeunload", onBeforeUnload);
-        hud.dispose();
-        vfx.dispose(); gore.dispose(); chaosAudio.dispose();
-        renderer.dispose(); scene.clear();
+        try { hud.dispose(); } catch {}
+        try { vfx.dispose(); } catch {}
+        try { gore.dispose(); } catch {}
+        try { chaosAudio.dispose(); } catch {}
+        try { renderer.dispose(); } catch {}
+        try { scene.clear(); } catch {}
       }
     };
   }
 
   function renderSetup() {
+    if (isUnmounted) return;
     destroyEngine();
     renderZombieLobby({
       root,
@@ -1105,6 +1115,7 @@ export function mount(container, ctx) {
 
   if (ctx.listenRecords) {
     ctx.listenRecords("zombies", (recs) => {
+      if (isUnmounted) return;
       allRecords = recs || {};
       if (!latestState || !latestState.phase || latestState.phase === "setup") renderSetup();
     });
@@ -1112,12 +1123,14 @@ export function mount(container, ctx) {
 
   if (ctx.onPlayersChange) {
     ctx.onPlayersChange(() => {
+      if (isUnmounted) return;
       if (!latestState || !latestState.phase || latestState.phase === "setup") renderSetup();
       else if (engine) engine.onStateUpdate(latestState);
     });
   }
 
   ctx.listenData("", (data) => {
+    if (isUnmounted) return;
     latestState = data;
     if (!data || !data.phase || data.phase === "setup") {
       currentMatchId = null;
@@ -1133,8 +1146,10 @@ export function mount(container, ctx) {
   });
 
   activeCleanup = () => {
+    isUnmounted = true;
     destroyEngine();
     if (document.fullscreenElement === fsShell) { try { document.exitFullscreen(); } catch {} }
+    container.innerHTML = "";
   };
 }
 
