@@ -18,7 +18,7 @@ export function createZombieHud(root, G) {
         <span class="zm-key"><strong>Clic G / D</strong> Tirer / Viser</span>
         <span class="zm-key"><strong>Molette / 1-2</strong> Armes</span>
         <span class="zm-key"><strong>R</strong> Recharger</span>
-        <span class="zm-key"><strong>E</strong> Acheter / PaP I-III / Réparer</span>
+        <span class="zm-key"><strong>E</strong> Acheter / PaP I-III / Déplacer Tourelle</span>
         <span class="zm-key"><strong>V</strong> Cut 🔪</span>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -201,18 +201,36 @@ export function createZombieHud(root, G) {
     els.hudWname.style.color = s.pap > 0 ? tier.accent : "#f8fafc";
     els.hudWname.style.textShadow = s.pap > 0 ? `0 0 10px ${tier.accent}88` : "none";
 
-    const metaParts = [`💥 ${d.burstDmg}`, `⚡ ${d.dps} DPS`, `🔄 ${d.rel}s`];
-    if (d.pierce > 1) metaParts.push(`🗡️ ×${d.pierce}`);
-    if (d.splash > 0) metaParts.push(`💣 ${d.splash}m`);
-    els.hudWmeta.textContent = metaParts.join(" • ");
+    if (d.isTurret) {
+      const metaParts = [`💥 ${d.dmg}`, `⚡ ${d.dps} DPS`];
+      if (d.turretType === "burst" && d.burstCount) metaParts.push(`🔥 Rafale ×${d.burstCount}`);
+      if (d.pierce > 1) metaParts.push(`🗡️ ×${d.pierce}`);
+      if (d.splash > 0) metaParts.push(`💣 ${d.splash}m`);
+      metaParts.push(s.deployedGid ? "🔧 [E] sur tourelle" : "∞ Munitions");
+      els.hudWmeta.textContent = metaParts.join(" • ");
 
-    els.hudAmmo.textContent = performance.now() < G.reloadUntil ? "RECHARGEMENT..." : `${s.ammo} / ${s.reserve}`;
-    els.hudAmmo.style.color = s.ammo <= Math.ceil(s.magMax * 0.25) ? "#ef4444" : "#facc15";
+      if (s.deployedGid) {
+        els.hudAmmo.textContent = "DÉPLOYÉE";
+        els.hudAmmo.style.color = s.pap > 0 ? tier.accent : "#2dd4bf";
+      } else {
+        els.hudAmmo.textContent = "PRÊTE — POSER";
+        els.hudAmmo.style.color = "#facc15";
+      }
+    } else {
+      const metaParts = [`💥 ${d.burstDmg}`, `⚡ ${d.dps} DPS`, `🔄 ${d.rel}s`];
+      if (d.pierce > 1) metaParts.push(`🗡️ ×${d.pierce}`);
+      if (d.splash > 0) metaParts.push(`💣 ${d.splash}m`);
+      els.hudWmeta.textContent = metaParts.join(" • ");
+
+      els.hudAmmo.textContent = performance.now() < G.reloadUntil ? "RECHARGEMENT..." : `${s.ammo} / ${s.reserve}`;
+      els.hudAmmo.style.color = s.ammo <= Math.ceil(s.magMax * 0.25) ? "#ef4444" : "#facc15";
+    }
 
     els.hudSlots.innerHTML = G.weaponSlots.map((sl, i) => {
       const wd = getWeaponStats(sl.id, sl.pap);
       const stars = sl.pap > 0 ? ` ${"★".repeat(sl.pap)}` : "";
-      return `<span class="zm-slot-pill ${i === G.activeSlot ? "active" : ""}">[${i + 1}] ${ctx.esc(wd.displayName)}${stars}</span>`;
+      const badge = sl.deployedGid ? " 📍" : "";
+      return `<span class="zm-slot-pill ${i === G.activeSlot ? "active" : ""}">[${i + 1}] ${ctx.esc(wd.displayName)}${stars}${badge}</span>`;
     }).join("");
 
     els.hudCh.classList.remove("ret-classic", "ret-holo", "ret-prism", "ret-cosmic");
