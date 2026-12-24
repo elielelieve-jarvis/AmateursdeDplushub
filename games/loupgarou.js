@@ -1,5 +1,5 @@
 // =========================================================
-// LOUP-GAROU 3D — version 0.25 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
+// LOUP-GAROU 3D — version 0.26 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
 // Monde ouvert à la première personne, vocal de proximité, cycle jour/nuit, vote.
 // Règles de référence : document « Loup-garou — règles de référence ».
 // =========================================================
@@ -4274,7 +4274,7 @@ export function mount(container, ctx) {
   // ----- état -----
   let loot = null, lootSeed = null, resIM = null;
   const itemObj = new Map(); // id -> { k, p?, q?, at, mesh }
-  let itS = {}, drS = {}, ocS = {}, trapS = {}, knownS = {}, myXp = 0, xpLoaded = false;
+  let itS = {}, drS = {}, ocS = {}, trapS = {}, myXp = 0, xpLoaded = false;
   const dropObj = new Map(), trapObj = new Map();
   const inv = { trap: 0, fum: 0, pots: [], potI: 0, res: 0, obj: null, oid: null, sel: 5 }; // sel 0 = objet de rôle en main (visible par tous), 5 = mains vides
   const fxL = { speed: 0, slow: 0, trapSlow: 0, invis: 0, giant: 0, hallu: 0, seer: 0, pet: 0, obese: false };
@@ -4349,7 +4349,6 @@ export function mount(container, ctx) {
 
   // ----- effets et potions -----
   const isWolfCamp = () => st && st.roles && st.roles[me] === "w";
-  const potName = (p, forceKnown) => (forceKnown || (knownS && knownS[p]) ? POTS[p].name : "?");
   function speedMul() {
     const t = tnow(); let m = 1;
     if (t < fxL.speed) m *= 1.5;
@@ -4395,11 +4394,9 @@ export function mount(container, ctx) {
     const pt = takePotion(), fail = Math.random() < 0.1;
     snd.boire();
     if (pt.p === "mort") { // bue : elle éclate sur le buveur, avec le même rayon que lancée
-      if (!pt.nul) ctx.setData("known/mort", 1);
       fxSend({ t: "spl", p: "mort", x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), r: 2.5, fail: 0, nul: pt.nul ? 1 : 0 }); return;
     }
     if (pt.nul) return; // potion d'un loup qui tient la marmite : aucun effet (lui seul le sait)
-    ctx.setData(`known/${pt.p}`, 1);
     potionOnMe(pt.p, fail, "drink");
   }
   const flying = [];
@@ -4416,7 +4413,6 @@ export function mount(container, ctx) {
       fxSend({ t: "spl", p: pt.p, x: +tx.toFixed(2), y: +ty.toFixed(2), z: +tz.toFixed(2), r: pt.p === "mort" ? 2.5 : 4, fail: fail ? 1 : 0 });
       if (fail && pt.p === "hallu") potionOnMe("hallu", false, "throw"); // touche aussi le lanceur
     } });
-    if (!pt.nul) ctx.setData(`known/${pt.p}`, 1);
   }
   // ----- une potion se brise : onde au sol à la taille exacte de la zone, dôme, verre, gouttes ; fumée noire pour la mort. Le cercle de ralentissement reste au sol tant qu'il agit -----
   const splashes = [], zones = [], ZONE_S = 8;
@@ -4727,7 +4723,7 @@ export function mount(container, ctx) {
     }
     if (isDrop) ctx.removeData(`dr/${id.slice(3)}`); else ctx.setData(`it/${id}`, { g: 1 });
     snd.ramasser();
-    if (kind === "pot") { inv.pots.push({ p, nul: d && d.nul ? 1 : 0 }); inv.potI = inv.pots.length - 1; toast("Potion ramassée (touche 3).", 1500); }
+    if (kind === "pot") { inv.pots.push({ p, nul: d && d.nul ? 1 : 0 }); inv.potI = inv.pots.length - 1; toast(`Potion ramassée : ${POTS[p].name} (touche 3).`, 1800); }
     else if (kind === "trap") { inv.trap++; toast("Piège ramassé (touche 1).", 1500); }
     else if (kind === "fum") { inv.fum++; toast("Fumigène ramassé (touche 2).", 1500); }
   }
@@ -4941,7 +4937,6 @@ export function mount(container, ctx) {
   ctx.listenData("oc", (v) => { ocS = v || {}; });
   ctx.listenData(`xp/${me}`, (v) => { myXp = typeof v === "number" ? v : 0; xpLoaded = true; });
   ctx.listenData("traps", (v) => { trapS = v || {}; syncTraps(); });
-  ctx.listenData("known", (v) => { knownS = v || {}; });
   ctx.listenData("fx", (v) => {
     for (const [k, f] of Object.entries(v || {})) {
       if (!f || seenFx.has(k)) continue; seenFx.add(k);
@@ -5594,7 +5589,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
         C(touche("hurler"), "hurler", hu ? "utilisé" : "×1", { t: R, op: hu || !nt ? 0.35 : 1 }) + C(touche("traque"), "odeurs", od ? "utilisé" : n2 ? "×1" : "nuit 2", { t: R, op: od || !n2 || !nt ? 0.35 : 1 });
     } else {
       const pt = inv.pots[inv.potI], o = inv.obj, manque = o ? QDEF[o].need - myXp : 0;
-      if (inv.sel === 1) main = "Piège"; else if (inv.sel === 2) main = "Fumigène"; else if (inv.sel === 3) { const pn = pt && potName(pt.p, pt.w); main = !pt ? "Aucune potion" : pn === "?" ? "Potion inconnue" : `Potion : ${pn}`; } else if (inv.sel === 5) main = "Mains vides"; else if (o) main = QDEF[o].name;
+      if (inv.sel === 1) main = "Piège"; else if (inv.sel === 2) main = "Fumigène"; else if (inv.sel === 3) main = pt ? `Potion : ${POTS[pt.p].name}` : "Aucune potion"; else if (inv.sel === 5) main = "Mains vides"; else if (o) main = QDEF[o].name;
       const q4 = !o ? "" : manque > 0 ? manque + " XP" : o === "fusil" ? String(gunState().b || 0) : o === "boule" ? (bouleVue() ? "demain" : "prête") : "";
       h = C("1", "piege", inv.trap, { on: inv.sel === 1, op: inv.trap ? 1 : 0.3 }) + C("2", "fumigene", inv.fum, { on: inv.sel === 2, op: inv.fum ? 1 : 0.3 }) +
         C("3", "potion", inv.pots.length, { on: inv.sel === 3, op: pt ? 1 : 0.3, t: pt && loot ? hexCss(loot.colors[pt.p]) : "#AEB7C4" }) +
@@ -5605,7 +5600,6 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
   }
 
   // ----- Tab : rôle, objectif et ressources -----
-  const POT_COURT = { vitesse: "+50 % pendant 20 s", soins: "+50 PV", invis: "invisible 15 s", tp: "vers un point sûr", hallu: "tous en loup, 20 s", ralenti: "cercle qui ralentit de moitié", mort: "tue tout le monde, zone de 2,5 m" };
   function catHud() {
     if (catOpen && (!inGame() || !loot || amGhost())) catOpen = false;
     show("lg-cat", catOpen); if (!catOpen) return;
@@ -5625,13 +5619,11 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
         pw("odeurs", "Traque", touche("traque"), `Montre les ${TRAQUE.metres} derniers mètres de chaque villageois pendant ${TRAQUE.duree} s`, od ? "1 fois par partie, déjà utilisée" : n2 ? "1 fois par partie, disponible" : "1 fois par partie, dès la 2e nuit", !od && n2) + `</div></div>`;
     } else {
       const ob = (q, d) => { if (((st.loot && st.loot.q && st.loot.q[q]) ?? 1) < 1 && inv.obj !== q) return ""; const m = QDEF[q].need - myXp, ok = m <= 0; return `<div class="o">${icoS(q, 44, undefined, ok ? "" : "opacity:.45")}<div><strong><span>${QDEF[q].name}${inv.obj === q ? ", en ta possession" : ""}</span><span style="color:${ok ? "#c4e88f" : "#ff9c8c"}">${QDEF[q].need} XP</span></strong><small>${ok ? "" : `Il te manque ${m} XP. `}${d}</small></div></div>`; };
-      const co = POT_IDS.filter((p) => knownS && knownS[p]), inc = POT_IDS.filter((p) => !co.includes(p)), hx = (p) => hexCss(loot.colors[p]);
       h = tete("maison", "Villageois", "#F2F4F8", `Objectif : éliminer les loups-garous${st.but > 0 ? `, ou réunir ${st.but} XP à la fontaine` : ""}.`) + `<div class="g" style="grid-template-columns:300px 1fr 290px"><div><h3>Gagner de l'expérience</h3><div class="o">${icoS("ressource", 44)}<div>Ramasse des ressources et dépose-les à la fontaine. ${RES_CARRY} portées au maximum, ${xpRes()} XP chacune.</div></div>` +
         `<div><strong style="display:flex;justify-content:space-between;font-size:18px"><span>Ton expérience</span><span style="color:#c4e88f">${myXp} / ${xpMax()}</span></strong><div style="height:14px;margin-top:5px;background:#0a0e16"><div style="height:14px;width:${(myXp / xpMax()) * 100}%;background:#8fc74a"></div></div></div>` +
         `<strong style="display:flex;justify-content:space-between;font-size:18px"><span>Ressources portées</span><span>${inv.res} / ${RES_CARRY}</span></strong><h3>Survivre</h3><div>La nuit, cache-toi et parle bas : les loups t'entendent. Le jour, sonne la cloche de l'église pour réunir tout le monde et voter.</div></div>` +
-        `<div><h3>Objets de rôle</h3>${ob("fusil", `Une balle coûte ${CRAFT.balle.cost} XP.`)}${ob("marmite", `Prépare des potions, de ${Math.min(...POT_IDS.map(POT_COST))} à ${Math.max(...POT_IDS.map(POT_COST))} XP.`)}${ob("boule", `Choisis un joueur, mort ou vif : 10 s plus tard, son rôle s'affiche dans la liste. Une fois par jour, ${CRAFT.charge.cost} XP.`)}${ob("poupee", "Emprunte les passages secrets et cache-toi dans les armoires, les coffres ou sous les lits.")}<small>Tout le monde peut ramasser ces objets, loups compris.</small></div>` +
-        `<div style="gap:9px"><h3>Potions de la partie</h3>${co.map((p) => `<div class="o" style="gap:10px">${icoS("potion", 30, hx(p))}<div><div style="font-size:17px;line-height:19px;font-weight:700">${POTS[p].name}</div><small style="font-size:15px;line-height:17px">${POT_COURT[p]}</small></div></div>`).join("")}` +
-        (inc.length ? `<div style="font-weight:700">Pas encore identifiées</div><div style="display:flex;gap:4px;flex-wrap:wrap">${inc.map((p) => icoS("potion", 32, hx(p))).join("")}</div>` : "") + `<small>${keyT(touche("boire"))} Boire &nbsp; ${keyT(touche("lacher"))} Lâcher</small><small>${keyT("Clic gauche")} Lancer, zone de 4 m</small></div></div>`;
+        `<div><h3>Objets de rôle</h3>${ob("fusil", `Une balle coûte ${CRAFT.balle.cost} XP.`)}${ob("marmite", `Prépare des potions, de ${Math.min(...POT_IDS.map(POT_COST))} à ${Math.max(...POT_IDS.map(POT_COST))} XP.`)}${ob("boule", `Choisis un joueur, mort ou vif : 10 s plus tard, son rôle s'affiche dans la liste. Une fois par jour, ${CRAFT.charge.cost} XP.`)}${ob("poupee", "Emprunte les trous de souris et les passages secrets (20 XP), et cache-toi dans les armoires, les coffres ou sous les lits.")}<small>Tout le monde peut ramasser ces objets, loups compris.</small></div>` +
+        `<div style="gap:9px"><h3>Potions</h3><small>${keyT(touche("boire"))} Boire &nbsp; ${keyT(touche("lacher"))} Lâcher</small><small>${keyT("Clic gauche")} Lancer, zone de 4 m</small></div></div>`;
     }
     H("lg-cat", `<div class="c">${h}</div>`);
   }
