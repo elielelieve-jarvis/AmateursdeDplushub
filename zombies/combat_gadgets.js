@@ -21,6 +21,19 @@ const TURRET_TURN_CFG = {
   burst:  { yaw: 2.75, pitch: 2.25, scanSpeed: 1.15, scanArc: 1.25 }
 };
 
+function safeNum(v, fallback = 0) {
+  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+}
+function round1(v, fallback = 0) {
+  return Math.round(safeNum(v, fallback) * 10) / 10;
+}
+function round2(v, fallback = 0) {
+  return Math.round(safeNum(v, fallback) * 100) / 100;
+}
+function safeFire(promise) {
+  if (promise && typeof promise.catch === "function") promise.catch(() => {});
+}
+
 function wrapAngle(a) {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a < -Math.PI) a += Math.PI * 2;
@@ -71,6 +84,13 @@ export function createCombatGadgets(G) {
   const laserRaycaster = new THREE.Raycaster();
   const gadgetRuntime = new Map();
 
+  // Slots rotatifs anti-spam pour zones de feu, mines et soins réseau
+  let firezoneSlotIdx = 0;
+  let lastFirezoneAt = 0;
+  let mineSlotIdx = 0;
+  let lastHealNetAt = 0;
+  const recentlyRemovedGadgets = new Map(); // gid -> ts (évite résurrection avant ack Firebase)
+
   const tmpOrigin = new THREE.Vector3();
   const tmpDir = new THREE.Vector3();
   const tmpQuat = new THREE.Quaternion();
@@ -102,6 +122,18 @@ export function createCombatGadgets(G) {
 
   const previewState = { valid: false, x: 0, y: 0, z: 0 };
 
+  function removeGadgetLocallyAndRemote(gid) {
+    recentlyRemovedGadgets.set(gid, Date.now());
+    G.activeGadgets.delete(gid);
+    gadgetRuntime.delete(gid);
+    const gm = G.gadgetMeshes.get(gid);
+    if (gm) {
+      G.scene.remove(gm);
+      G.gadgetMeshes.delete(gid);
+    }
+    safeFire(G.ctx.setData(`gadgets/${gid}`, null));
+  }
+
   function getVisibleWorldHits(rc) {
     return rc.intersectObjects(G.worldMeshes, false).filter((h) => h.object && isObjectActuallyVisible(h.object));
   }
@@ -122,7 +154,7 @@ export function createCombatGadgets(G) {
       rt = {
         nextTick: 0,
         burstLeft: 0,
-        yaw: typeof gd?.yaw === "number" ? gd.yaw : 0,
+        yaw: typeof gd?.yaw === "number" && Number.isFinite(gd.yaw) ? gd.yaw : 0,
         pitch: -0.04,
         scanPhase: Math.random() * Math.PI * 2,
         locked: false,
@@ -130,7 +162,8 @@ export function createCombatGadgets(G) {
         hasTarget: false,
         lastTargetId: null,
         laserTimer: 0,
-        lastBeamLen: 12
+        lastBeamLen: 12,
+        lastTracerAt: 0
       };
       gadgetRuntime.set(gid, rt);
     }
@@ -160,8 +193,8 @@ export function createCombatGadgets(G) {
       rawZ = G.pos.z + horiz.z * 2.6;
     }
 
-    const x = Math.max(G.mapBounds.minX + 0.85, Math.min(G.mapBounds.maxX - 0.85, rawX));
-    const z = Math.max(G.mapBounds.minZ + 0.85, Math.min(G.mapBounds.maxZ - 0.85, rawZ));
+    const x = Math.max(G.mapBounds.minX + 0.85, Math.min(G.mapBounds.maxX - 0.85, safeNum(rawX, G.pos.x)));
+    const z = Math.max(G.mapBounds.minZ + 0.85, Math.min(G.mapBounds.maxZ - 0.85, safeNum(rawZ, G.pos.z)));
     const groundY = G.getTerrainY(x, z);
 
     let y = groundY;
@@ -244,7 +277,7 @@ export function createCombatGadgets(G) {
     let removed = false;
     G.weaponSlots.forEach((sl) => {
       if (sl.deployedGid) {
-        G.ctx.setData(`gadgets/${sl.deployedGid}`, null);
+        removeGadgetLocallyAndRemote(sl.deployedGid);
         sl.deployedGid = null;
         sl.deployedAt = 0;
         removed = true;
@@ -252,7 +285,7 @@ export function createCombatGadgets(G) {
     });
     const fallbackId = `tur_${G.ctx.myId}`;
     if (G.activeGadgets.has(fallbackId)) {
-      G.ctx.setData(`gadgets/${fallbackId}`, null);
+      removeGadgetLocallyAndRemote(fallbackId);
       removed = true;
     }
     return removed;
@@ -277,12 +310,12 @@ export function createCombatGadgets(G) {
       wId: def.id,
       ownerId: G.ctx.myId,
       ownerName: G.ctx.myPseudo || "Allié",
-      x: Math.round(place.x * 10) / 10,
-      y: Math.round(place.y * 10) / 10,
-      z: Math.round(place.z * 10) / 10,
-      yaw: Math.round(G.yaw * 100) / 100,
-      dmg: Math.round(def.dmg || 32),
-      rpm: def.rpm || 78,
+      x: round1(place.x),
+      y: round1(place.y),
+      z: round1(place.z),
+      yaw: round2(G.yaw),
+      dmg: Math.round(safeNum(def.dmg, 32)),
+      rpm: safeNum(def.rpm, 78),
       pierce: def.pierce || 1,
       splash: def.splash || 0,
       range: def.range || 24,
@@ -294,11 +327,12 @@ export function createCombatGadgets(G) {
       expAt: 0
     };
 
+    recentlyRemovedGadgets.delete(gid);
     slot.deployedGid = gid;
     slot.deployedAt = now;
     gadgetRuntime.delete(gid);
     G.activeGadgets.set(gid, payload);
-    G.ctx.setData(`gadgets/${gid}`, payload);
+    safeFire(G.ctx.setData(`gadgets/${gid}`, payload));
 
     const endPt = new THREE.Vector3(place.x, place.y + 0.5, place.z);
     const origin = G.camera.position.clone();
@@ -325,29 +359,49 @@ export function createCombatGadgets(G) {
 
   function deployGadget(kind, pt, def, pap, customId = null, customDurMs = null) {
     const now = Date.now();
-    const gid = customId || `g_${kind}_${G.ctx.myId}_${now}_${Math.random().toString(36).slice(2, 5)}`;
-    const clampedX = Math.max(G.mapBounds.minX + 0.6, Math.min(G.mapBounds.maxX - 0.6, pt.x));
-    const clampedZ = Math.max(G.mapBounds.minZ + 0.6, Math.min(G.mapBounds.maxZ - 0.6, pt.z));
-    const groundY = G.getTerrainY(clampedX, clampedZ);
-    const gy = Math.max(groundY, Math.min(groundY + 12, pt.y));
+    let gid = customId;
 
-    const durMap = { monkey: 4200, mine: 45000, firezone: 5500, orbital: 950 };
+    if (!gid) {
+      if (kind === "firezone") {
+        // Max 2 zones de feu rotatives par joueur + délai 350 ms anti-flood
+        if (now - lastFirezoneAt < 350) return;
+        lastFirezoneAt = now;
+        firezoneSlotIdx = (firezoneSlotIdx + 1) % 2;
+        gid = `fz_${G.ctx.myId}_${firezoneSlotIdx}`;
+      } else if (kind === "mine") {
+        // Max 4 mines rotatives par joueur
+        mineSlotIdx = (mineSlotIdx + 1) % 4;
+        gid = `mn_${G.ctx.myId}_${mineSlotIdx}`;
+      } else {
+        gid = `g_${kind}_${G.ctx.myId}_${now}_${Math.random().toString(36).slice(2, 5)}`;
+      }
+    }
+
+    const px = safeNum(pt?.x, G.pos.x);
+    const pz = safeNum(pt?.z, G.pos.z);
+    const clampedX = Math.max(G.mapBounds.minX + 0.6, Math.min(G.mapBounds.maxX - 0.6, px));
+    const clampedZ = Math.max(G.mapBounds.minZ + 0.6, Math.min(G.mapBounds.maxZ - 0.6, pz));
+    const groundY = G.getTerrainY(clampedX, clampedZ);
+    const gy = Math.max(groundY, Math.min(groundY + 12, safeNum(pt?.y, groundY)));
+
+    const durMap = { monkey: 4200, mine: 45000, firezone: 5000, orbital: 950 };
     const dur = customDurMs ?? durMap[kind] ?? 5000;
     const payload = {
       id: gid,
       kind,
       ownerId: G.ctx.myId,
-      x: Math.round(clampedX * 10) / 10,
-      y: Math.round(gy * 10) / 10,
-      z: Math.round(clampedZ * 10) / 10,
-      dmg: Math.round(computeWeaponHitDamage(def, G.perks.double, false)),
-      splash: def.splash || 5.0,
+      x: round1(clampedX),
+      y: round1(gy),
+      z: round1(clampedZ),
+      dmg: Math.max(10, Math.round(safeNum(computeWeaponHitDamage(def, G.perks.double, false), 120))),
+      splash: safeNum(def?.splash, 5.0),
       pap: normalizePapLevel(pap),
       bornAt: now,
       expAt: now + dur
     };
 
-    G.ctx.setData(`gadgets/${gid}`, payload);
+    recentlyRemovedGadgets.delete(gid);
+    safeFire(G.ctx.setData(`gadgets/${gid}`, payload));
     if (kind === "monkey") G.fx.monkeyChime();
     else if (kind === "mine") G.fx.mineBeep();
   }
@@ -366,6 +420,11 @@ export function createCombatGadgets(G) {
     const validIds = new Set(Object.keys(gMap));
     const nowDate = Date.now();
 
+    // Purge la mémoire des suppressions récentes (> 3s)
+    for (const [rgid, rts] of recentlyRemovedGadgets.entries()) {
+      if (nowDate - rts > 3000) recentlyRemovedGadgets.delete(rgid);
+    }
+
     for (const [gid, gm] of G.gadgetMeshes.entries()) {
       if (!validIds.has(gid)) {
         G.scene.remove(gm);
@@ -382,14 +441,18 @@ export function createCombatGadgets(G) {
     }
 
     for (const [gid, gd] of Object.entries(gMap)) {
-      if (!gd) continue;
+      if (!gd || !Number.isFinite(gd.x) || !Number.isFinite(gd.z)) continue;
+      // Ignore les gadgets qu'on vient de faire exploser/supprimer localement en attendant l'ack Firebase
+      const removedAt = recentlyRemovedGadgets.get(gid);
+      if (removedAt && (gd.bornAt || 0) <= removedAt) continue;
+
       const prevGd = G.activeGadgets.get(gid);
       G.activeGadgets.set(gid, gd);
 
       const papLvl = normalizePapLevel(gd.pap);
       const tType = gd.turretType || "burst";
       const existingMesh = G.gadgetMeshes.get(gid);
-      const gy = typeof gd.y === "number" ? gd.y : G.getTerrainY(gd.x, gd.z);
+      const gy = Number.isFinite(gd.y) ? gd.y : G.getTerrainY(gd.x, gd.z);
 
       if (existingMesh) {
         if (gd.kind === "turret") {
@@ -418,6 +481,9 @@ export function createCombatGadgets(G) {
           } else {
             existingMesh.position.set(gd.x, gy, gd.z);
           }
+        } else {
+          // Met à jour la position si un slot rotatif (firezone / mine) est réutilisé ailleurs
+          existingMesh.position.set(gd.x, gd.kind === "firezone" || gd.kind === "orbital" ? gy + 0.14 : gy, gd.z);
         }
         continue;
       }
@@ -431,7 +497,7 @@ export function createCombatGadgets(G) {
       } else if (gd.kind === "turret") {
         const mesh = G.vfx.createDeployableMesh("turret", papLvl, tType);
         mesh.position.set(gd.x, gy, gd.z);
-        if (mesh.userData.animPart && typeof gd.yaw === "number") {
+        if (mesh.userData.animPart && Number.isFinite(gd.yaw)) {
           mesh.userData.animPart.rotation.y = gd.yaw;
         }
         const meta = TURRET_META[tType] || TURRET_META.burst;
@@ -470,22 +536,27 @@ export function createCombatGadgets(G) {
     }
   }
 
-  function emitTurretTracer(gd, tOrigin, tTarget, tType, papLvl, colHex) {
+  function emitTurretTracer(gd, rt, tOrigin, tTarget, tType, papLvl, colHex) {
     const nbOnline = Object.keys(G.ctx.getPlayers()).length;
     if (nbOnline <= 1) return;
-    const tid = `tt_${gd.id}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-    G.ctx.setData(`tracers/${tid}`, {
+    const now = Date.now();
+    const minInterval = tType === "burst" ? 220 : 140;
+    if (now - (rt.lastTracerAt || 0) < minInterval) return;
+    rt.lastTracerAt = now;
+
+    const tid = `tt_${gd.id}_${now}_${Math.random().toString(36).slice(2, 5)}`;
+    safeFire(G.ctx.setData(`tracers/${tid}`, {
       id: tid,
       gid: gd.id,
       fromId: G.ctx.myId,
       turret: tType,
       pap: papLvl,
       sp: tType === "mortar" ? (gd.splash || 4.4) : 0,
-      x1: Math.round(tOrigin.x * 10) / 10, y1: Math.round(tOrigin.y * 10) / 10, z1: Math.round(tOrigin.z * 10) / 10,
-      x2: Math.round(tTarget.x * 10) / 10, y2: Math.round(tTarget.y * 10) / 10, z2: Math.round(tTarget.z * 10) / 10,
+      x1: round1(tOrigin.x), y1: round1(tOrigin.y), z1: round1(tOrigin.z),
+      x2: round1(tTarget.x), y2: round1(tTarget.y), z2: round1(tTarget.z),
       col: colHex,
-      ts: Date.now()
-    });
+      ts: now
+    }));
   }
 
   function onRemoteTurretShot(t) {
@@ -512,7 +583,7 @@ export function createCombatGadgets(G) {
     const yawStep = cfg.yaw * papMult * dt;
     const pitchStep = cfg.pitch * papMult * dt;
 
-    const gy = typeof gd.y === "number" ? gd.y : G.getTerrainY(gd.x, gd.z);
+    const gy = Number.isFinite(gd.y) ? gd.y : G.getTerrainY(gd.x, gd.z);
     const headY = gy + 0.80;
 
     if (bestTargetPt) {
@@ -536,7 +607,7 @@ export function createCombatGadgets(G) {
       rt.wasLocked = false;
       rt.lastTargetId = null;
       rt.scanPhase += dt * cfg.scanSpeed;
-      const baseYaw = typeof gd.yaw === "number" ? gd.yaw : 0;
+      const baseYaw = Number.isFinite(gd.yaw) ? gd.yaw : 0;
       const scanYaw = wrapAngle(baseYaw + Math.sin(rt.scanPhase) * cfg.scanArc);
       rt.yaw = stepAngle(rt.yaw, scanYaw, yawStep * 0.65).val;
       rt.pitch = stepLinear(rt.pitch, -0.04, pitchStep * 0.65).val;
@@ -566,7 +637,7 @@ export function createCombatGadgets(G) {
       }
 
       if (!isHost) {
-        const gy = typeof gd.y === "number" ? gd.y : G.getTerrainY(gd.x, gd.z);
+        const gy = Number.isFinite(gd.y) ? gd.y : G.getTerrainY(gd.x, gd.z);
         const tOrigin = new THREE.Vector3(gd.x, gy + 0.84, gd.z);
         const tType = gd.turretType || "burst";
         const range = gd.range || (tType === "pierce" ? 30 : (tType === "mortar" ? 28 : 24));
@@ -602,7 +673,7 @@ export function createCombatGadgets(G) {
 
         rt.laserTimer -= dt;
         if (rt.laserTimer <= 0) {
-          rt.laserTimer = 0.045;
+          rt.laserTimer = 0.06;
           const range = gd.range || 24;
           gm.updateMatrixWorld(true);
           tmpOrigin.copy(u.laserOffset);
@@ -651,24 +722,30 @@ export function createCombatGadgets(G) {
     const pStates = G.getLatestState()?.playersState || {};
 
     const latestTurretByOwner = new Map();
-    for (const [gid, gd] of G.activeGadgets.entries()) {
+    for (const [gid, gd] of [...G.activeGadgets.entries()]) {
+      if (!gd || !Number.isFinite(gd.x) || !Number.isFinite(gd.z)) {
+        removeGadgetLocallyAndRemote(gid);
+        continue;
+      }
       if (gd.kind !== "turret") continue;
       const prev = latestTurretByOwner.get(gd.ownerId);
       if (!prev || (gd.bornAt || 0) >= (prev.bornAt || 0)) {
-        if (prev) G.ctx.setData(`gadgets/${prev.gid}`, null);
+        if (prev) removeGadgetLocallyAndRemote(prev.gid);
         latestTurretByOwner.set(gd.ownerId, { gid, bornAt: gd.bornAt || 0 });
       } else {
-        G.ctx.setData(`gadgets/${gid}`, null);
+        removeGadgetLocallyAndRemote(gid);
       }
     }
 
-    for (const [gid, gd] of G.activeGadgets.entries()) {
-      const gy = typeof gd.y === "number" ? gd.y : G.getTerrainY(gd.x, gd.z);
+    for (const [gid, gd] of [...G.activeGadgets.entries()]) {
+      if (!gd) continue;
+      const gy = Number.isFinite(gd.y) ? gd.y : G.getTerrainY(gd.x, gd.z);
       const gPt = new THREE.Vector3(gd.x, gy + 0.5, gd.z);
       const rt = getOrCreateRuntime(gid, gd);
 
       if (gd.kind === "monkey" && nowDate >= gd.expAt) {
-        G.ctx.setData(`gadgets/${gid}`, null);
+        // Retire IMMÉDIATEMENT en local pour empêcher l'explosion en boucle 60 FPS !
+        removeGadgetLocallyAndRemote(gid);
         G.vfx.spawnExplosion(gPt, (gd.splash || 7.2) * 0.72, gd.pap >= 3 ? "#ff2a6d" : "#facc15", "fire");
         const sp = G.computeSpatialParams(gPt);
         G.chaosAudio.playRemoteExplosion(sp.dist, sp.pan, false);
@@ -683,7 +760,7 @@ export function createCombatGadgets(G) {
       }
 
       if (gd.kind === "orbital" && nowDate >= gd.expAt) {
-        G.ctx.setData(`gadgets/${gid}`, null);
+        removeGadgetLocallyAndRemote(gid);
         G.vfx.spawnOrbitalBeam(new THREE.Vector3(gd.x, gy, gd.z), gd.splash || 7.2, gd.pap || 0);
         G.fx.orbitalStrike();
         G.triggerCamShake(0.055, 620);
@@ -697,7 +774,7 @@ export function createCombatGadgets(G) {
       }
 
       if (gd.kind === "mine") {
-        if (nowDate >= gd.expAt) { G.ctx.setData(`gadgets/${gid}`, null); continue; }
+        if (nowDate >= gd.expAt) { removeGadgetLocallyAndRemote(gid); continue; }
         let triggered = false;
         for (const z of G.hostZombies.values()) {
           if (Math.hypot(z.x - gd.x, z.z - gd.z) <= 2.2 && Math.abs((z.y || 0) - gy) < 2.2) {
@@ -705,7 +782,7 @@ export function createCombatGadgets(G) {
           }
         }
         if (triggered) {
-          G.ctx.setData(`gadgets/${gid}`, null);
+          removeGadgetLocallyAndRemote(gid);
           G.vfx.spawnExplosion(gPt, (gd.splash || 5.6) * 0.7, gd.pap >= 3 ? "#00f5ff" : "#ef4444", "fire");
           const sp = G.computeSpatialParams(gPt);
           G.chaosAudio.playRemoteExplosion(sp.dist, sp.pan, false);
@@ -723,7 +800,7 @@ export function createCombatGadgets(G) {
       }
 
       if (gd.kind === "firezone") {
-        if (nowDate >= gd.expAt) { G.ctx.setData(`gadgets/${gid}`, null); continue; }
+        if (nowDate >= gd.expAt) { removeGadgetLocallyAndRemote(gid); continue; }
         if (nowDate >= rt.nextTick) {
           rt.nextTick = nowDate + 450;
           const rad = Math.max(2.6, (gd.splash || 4.8) * 0.72);
@@ -742,7 +819,7 @@ export function createCombatGadgets(G) {
         const ownerDead = gd.ownerId === G.ctx.myId ? G.myStatus === "dead" : pStates[gd.ownerId]?.status === "dead";
         const ownerDisconnected = hasConnectedMap && !connected[gd.ownerId];
         if (ownerDisconnected || ownerDead) {
-          G.ctx.setData(`gadgets/${gid}`, null);
+          removeGadgetLocallyAndRemote(gid);
           continue;
         }
         if (latestTurretByOwner.get(gd.ownerId)?.gid !== gid) continue;
@@ -767,7 +844,7 @@ export function createCombatGadgets(G) {
 
         let bestZ = null;
         let bestPt = null;
-        for (let i = 0; i < Math.min(12, inRange.length); i++) {
+        for (let i = 0; i < Math.min(10, inRange.length); i++) {
           const cand = inRange[i].z;
           const sc = cand.isBoss ? 1.46 : 1.0;
           const candPt = new THREE.Vector3(cand.x, (cand.y || 0) + 1.05 * sc, cand.z);
@@ -804,7 +881,7 @@ export function createCombatGadgets(G) {
           if (sp.dist < 38) G.fx.turretShot("mortar", papLvl);
           const expSp = G.computeSpatialParams(tTarget);
           G.chaosAudio.playRemoteExplosion(expSp.dist, expSp.pan, false);
-          emitTurretTracer(gd, tOrigin, tTarget, "mortar", papLvl, colHex);
+          emitTurretTracer(gd, rt, tOrigin, tTarget, "mortar", papLvl, colHex);
 
           for (const [zid, z] of [...G.hostZombies.entries()]) {
             const dist = Math.hypot(z.x - tTarget.x, z.z - tTarget.z);
@@ -818,19 +895,20 @@ export function createCombatGadgets(G) {
           if (papLvl >= 3) {
             const fzId = `mfz_${gd.ownerId}`;
             const fzGy = G.getTerrainY(bestZ.x, bestZ.z);
-            G.ctx.setData(`gadgets/${fzId}`, {
+            recentlyRemovedGadgets.delete(fzId);
+            safeFire(G.ctx.setData(`gadgets/${fzId}`, {
               id: fzId,
               kind: "firezone",
               ownerId: gd.ownerId,
-              x: Math.round(bestZ.x * 10) / 10,
-              y: Math.round(fzGy * 10) / 10,
-              z: Math.round(bestZ.z * 10) / 10,
+              x: round1(bestZ.x),
+              y: round1(fzGy),
+              z: round1(bestZ.z),
               dmg: Math.round((gd.dmg || 566) * 0.35),
               splash: 4.5,
               pap: 3,
               bornAt: nowDate,
               expAt: nowDate + 2800
-            });
+            }));
           }
         } else if (tType === "pierce") {
           rt.nextTick = nowDate + Math.round(60000 / rpm);
@@ -870,7 +948,7 @@ export function createCombatGadgets(G) {
 
           G.vfx.spawnTurretShotFX(tOrigin, beamEnd, "pierce", papLvl);
           if (sp.dist < 38) G.fx.turretShot("pierce", papLvl);
-          emitTurretTracer(gd, tOrigin, beamEnd, "pierce", papLvl, colHex);
+          emitTurretTracer(gd, rt, tOrigin, beamEnd, "pierce", papLvl, colHex);
 
           for (const entry of hitList) {
             const z = entry.z;
@@ -891,7 +969,7 @@ export function createCombatGadgets(G) {
 
           G.vfx.spawnTurretShotFX(tOrigin, tTarget, "burst", papLvl);
           if (sp.dist < 36) G.fx.turretShot("burst", papLvl);
-          emitTurretTracer(gd, tOrigin, tTarget, "burst", papLvl, colHex);
+          emitTurretTracer(gd, rt, tOrigin, tTarget, "burst", papLvl, colHex);
 
           const dmgVal = Math.round((gd.dmg || 32) * (bestZ.isBoss ? 0.85 : 1.0));
           G.horde.applyZombieDamageOnHost(bestZ.id, gd.ownerId, dmgVal, false, "turret", null, null, false);
@@ -982,7 +1060,7 @@ export function createCombatGadgets(G) {
     let firstEnd = null;
     const damagedThisShot = new Set();
 
-    if (d.special === "heal") {
+    if (d.special === "heal" && nowPerf - lastHealNetAt >= 200) {
       for (const [pid, rm] of G.remoteMeshes.entries()) {
         if (!rm.visible) continue;
         const allyC = rm.position.clone().add(new THREE.Vector3(0, 1.1, 0));
@@ -990,9 +1068,10 @@ export function createCombatGadgets(G) {
         if (tA > 0 && tA < 42) {
           const distToRay = origin.clone().addScaledVector(baseDir, tA).distanceTo(allyC);
           if (distToRay <= (papLvl >= 3 ? 2.6 : 1.4)) {
+            lastHealNetAt = nowPerf;
             const healAmt = papLvl >= 3 ? 75 : (papLvl >= 2 ? 50 : 35);
             const hid = `hl_${G.ctx.myId}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-            G.ctx.setData(`heals/${hid}`, { id: hid, toId: pid, fromName: G.ctx.myPseudo, amount: healAmt, revive: papLvl >= 3, ts: Date.now() });
+            safeFire(G.ctx.setData(`heals/${hid}`, { id: hid, toId: pid, fromName: G.ctx.myPseudo, amount: healAmt, revive: papLvl >= 3, ts: Date.now() }));
             G.fx.healPulse();
             G.addPoints(35);
             G.hud.showToast(`💚 Allié soigné (+${healAmt} HP) !`, "#34d399");
@@ -1016,12 +1095,12 @@ export function createCombatGadgets(G) {
       if (!firstEnd) firstEnd = endPt;
 
       if (d.special === "decoy" || d.special === "mine" || d.special === "orbital") {
-        const dropPt = endPt.clone();
-        if (wHits.length === 0) dropPt.y = G.getTerrainY(dropPt.x, dropPt.z);
-        const kind = d.special === "decoy" ? "monkey" : d.special;
-        deployGadget(kind, dropPt, d, papLvl);
-        G.vfx.spawnShotFX(gunMuzzleStart, dropPt, d, papLvl);
         if (p === 0) {
+          const dropPt = endPt.clone();
+          if (wHits.length === 0) dropPt.y = G.getTerrainY(dropPt.x, dropPt.z);
+          const kind = d.special === "decoy" ? "monkey" : d.special;
+          deployGadget(kind, dropPt, d, papLvl);
+          G.vfx.spawnShotFX(gunMuzzleStart, dropPt, d, papLvl);
           const labelMap = {
             monkey: "🐒 Singe à Cymbales lancé ! La horde accourt !",
             mine: "🔴 Mine Claymore laser posée !",
@@ -1134,8 +1213,10 @@ export function createCombatGadgets(G) {
       }
 
       if (d.splash > 0) {
-        G.vfx.spawnExplosion(hitPt, d.splash * 0.62, papLvl > 0 ? PAP_TIERS[papLvl].accent : d.tr, d.special);
-        if (p === 0) G.fx.explode(d.special === "vortex" ? "vortex" : "fire");
+        if (p === 0) {
+          G.vfx.spawnExplosion(hitPt, d.splash * 0.62, papLvl > 0 ? PAP_TIERS[papLvl].accent : d.tr, d.special);
+          G.fx.explode(d.special === "vortex" ? "vortex" : "fire");
+        }
         const splashOrigin = d.special === "knockback"
           ? origin.clone().addScaledVector(dir, Math.min(wallDist, 6.5))
           : hitPt;
@@ -1149,7 +1230,7 @@ export function createCombatGadgets(G) {
             const splashUseInsta = insta && !ozBoss;
             const spDmg = splashUseInsta ? 9999 : (ozBoss ? bossNormalDmg : normalDmg) * factor;
             G.hud.triggerHitm(d.special === "vortex" || d.special === "knockback");
-            G.gore.spawnBloodSpray(op, 5, false);
+            if (p === 0) G.gore.spawnBloodSpray(op, 4, false);
             const extraPos = d.special === "vortex" ? hitPt : (d.special === "knockback" ? G.pos : null);
             G.horde.sendZombieDamage(ozId, spDmg, false, d.special, extraPos, splashUseInsta);
           }
@@ -1159,23 +1240,25 @@ export function createCombatGadgets(G) {
       G.vfx.spawnShotFX(gunMuzzleStart, hitPt, d, papLvl);
     }
 
+    // Cadence réseau strictement plafonnée pour les tracers (anti-saturation à 4 joueurs)
     const nbOnline = Object.keys(G.ctx.getPlayers()).length;
-    if (nbOnline > 1 && firstEnd && (nowPerf - G.lastTracerNetAt >= 75 || d.rpm <= 600)) {
+    const minTracerMs = d.splash > 0 ? 90 : 120;
+    if (nbOnline > 1 && firstEnd && nowPerf - G.lastTracerNetAt >= minTracerMs) {
       G.lastTracerNetAt = nowPerf;
       const tid = `t_${G.ctx.myId}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-      G.ctx.setData(`tracers/${tid}`, {
+      safeFire(G.ctx.setData(`tracers/${tid}`, {
         id: tid, fromId: G.ctx.myId,
         wId: d.id,
         pap: papLvl,
         sp: d.splash || 0,
         spc: d.special || "",
         pel: Math.min(5, d.pel || 1),
-        x1: Math.round(gunMuzzleStart.x * 10) / 10, y1: Math.round(gunMuzzleStart.y * 10) / 10, z1: Math.round(gunMuzzleStart.z * 10) / 10,
-        x2: Math.round(firstEnd.x * 10) / 10, y2: Math.round(firstEnd.y * 10) / 10, z2: Math.round(firstEnd.z * 10) / 10,
+        x1: round1(gunMuzzleStart.x), y1: round1(gunMuzzleStart.y), z1: round1(gunMuzzleStart.z),
+        x2: round1(firstEnd.x), y2: round1(firstEnd.y), z2: round1(firstEnd.z),
         col: papLvl > 0 ? PAP_TIERS[papLvl].accent : (d.special ? d.tr : "#ff6a00"),
         rad: d.dmg >= 150 ? 0.062 : 0.042,
         ts: Date.now()
-      });
+      }));
     }
   }
 
@@ -1251,7 +1334,7 @@ export function createCombatGadgets(G) {
     for (const [gid, gd] of G.activeGadgets.entries()) {
       if (gd.kind !== "turret" || gd.ownerId !== G.ctx.myId) continue;
       const distXZ = Math.hypot(G.pos.x - gd.x, G.pos.z - gd.z);
-      const ty = typeof gd.y === "number" ? gd.y : G.getTerrainY(gd.x, gd.z);
+      const ty = Number.isFinite(gd.y) ? gd.y : G.getTerrainY(gd.x, gd.z);
       if (distXZ <= 3.4 && Math.abs(G.pos.y - ty) < 2.4) {
         const meta = TURRET_META[gd.turretType || "burst"] || TURRET_META.burst;
         return { kind: "turret_pickup", gid, gd, label: `${meta.icon} Tourelle ${meta.name}` };
@@ -1269,8 +1352,7 @@ export function createCombatGadgets(G) {
     if (G.mysteryBox?.handleInteract?.(target)) return;
 
     if (target.kind === "turret_pickup") {
-      G.ctx.setData(`gadgets/${target.gid}`, null);
-      G.activeGadgets.delete(target.gid);
+      removeGadgetLocallyAndRemote(target.gid);
       let turretSlotIdx = -1;
       G.weaponSlots.forEach((sl, idx) => {
         if (sl.deployedGid === target.gid || sl.isTurret) {
@@ -1297,7 +1379,7 @@ export function createCombatGadgets(G) {
       G.fx.doorOpen();
       G.vfx.spawnSparkleBurst(new THREE.Vector3(d.x, (d.y ?? 0) + 1.0, d.z), 0xfacc15, 24);
       G.triggerCamShake(0.02, 260);
-      G.ctx.setData(`unlockedDoors/${d.id}`, true);
+      safeFire(G.ctx.setData(`unlockedDoors/${d.id}`, true));
       G.hud.showToast(`🔓 ${d.name} débloqué !`, "#22c55e");
       return;
     }
@@ -1361,7 +1443,7 @@ export function createCombatGadgets(G) {
       if (prevDeployedGid && G.activeGadgets.has(prevDeployedGid)) {
         upgradedSlot.deployedGid = prevDeployedGid;
         upgradedSlot.deployedAt = prevDeployedAt;
-        G.ctx.updateData(`gadgets/${prevDeployedGid}`, {
+        safeFire(G.ctx.updateData(`gadgets/${prevDeployedGid}`, {
           wId: nextStats.id,
           turretType: nextStats.turretType || "burst",
           dmg: Math.round(nextStats.dmg || 32),
@@ -1371,7 +1453,7 @@ export function createCombatGadgets(G) {
           range: nextStats.range || 24,
           burstCount: nextStats.burstCount || 1,
           pap: nextLvl
-        });
+        }));
       }
 
       G.weaponSlots[G.activeSlot] = upgradedSlot;
