@@ -1,5 +1,5 @@
 // =========================================================
-// LOUP-GAROU 3D — version 0.26.1 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
+// LOUP-GAROU 3D — version 0.27 (carte : Plateau de Hautbourg — village, Bois des Traqueurs, Puechs, Pic du Fau et sa mine, Bladières)
 // Monde ouvert à la première personne, vocal de proximité, cycle jour/nuit, vote.
 // Règles de référence : document « Loup-garou — règles de référence ».
 // =========================================================
@@ -1963,6 +1963,11 @@ export function mount(container, ctx) {
     .lg-charge b { display: block; height: 100%; width: 0; background: #e4574a; }
     .lg-prompt { position: absolute; left: 50%; top: calc(50% + 44px); transform: translateX(-50%); padding: 8px 14px; font-size: 18px; line-height: 24px; font-weight: 600; text-align: center; display: none; max-width: 760px; background: rgba(13,18,28,.88); border: 2px solid #05080d; }
     .lg-prompt b { display: inline-block; min-width: 26px; box-sizing: border-box; padding: 0 6px; background: #f2f4f8; color: #10151f; font-weight: 700; }
+    .lg-roue { position: absolute; left: 50%; top: 50%; width: 480px; height: 480px; margin: -240px 0 0 -240px; display: none; pointer-events: none; }
+    .lg-roue svg { position: absolute; inset: 0; width: 100%; height: 100%; } .lg-roue path { fill: rgba(13,18,28,.88); stroke: #05080d; stroke-width: 3; } .lg-roue path.on { fill: #f0b545; }
+    .lg-roue div { position: absolute; width: 104px; transform: translate(-50%,-50%); text-align: center; font-size: 17px; line-height: 19px; font-weight: 700; color: #f2f4f8; overflow-wrap: anywhere; } .lg-roue div.on { color: #1b1404; } .lg-roue div.vide { color: #7d8393; }
+    .lg-roue div.c { left: 50%; top: 50%; width: 112px; font-size: 15px; line-height: 18px; color: #c3cbd8; }
+    .m-roue { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; margin: 4px 0 8px; } .m-roue > div { display: grid; grid-template-columns: 26px minmax(0,1fr) auto; gap: 8px; align-items: center; font-size: 19px; font-weight: 700; } .m-roue select { width: 100%; min-width: 0; }
     .lg-prompt.passage { top: calc(50% - 120px); border-color: #f0b545; display: none; align-items: center; gap: 12px; padding: 7px 16px 7px 8px; text-align: left; font-size: 20px; line-height: 22px; font-weight: 700; }
     .lg-prompt.passage b { width: 40px; height: 40px; font-size: 26px; line-height: 40px; text-align: center; padding: 0; }
     .lg-prompt.passage small { font-size: 16px; line-height: 19px; font-weight: 600; color: #c3cbd8; }
@@ -2054,6 +2059,7 @@ export function mount(container, ctx) {
       <div class="h-nom h-pan" id="lg-nom"></div>
       <div class="lg-charge" id="lg-charge"><b></b></div>
       <div class="lg-prompt" id="lg-prompt"></div>
+      <div class="lg-roue" id="lg-roue"></div>
       <div class="lg-prompt passage" id="lg-passage"><b>E</b><span>Se glisser dans le passage<br><small>Sortie : la mine</small></span></div>
       <div class="h-bar" id="lg-bar">
         <div class="h-main" id="lg-main"></div>
@@ -3940,7 +3946,7 @@ export function mount(container, ctx) {
   const ACT = {
     avancer: ["Avancer", "KeyW", "Z"], reculer: ["Reculer", "KeyS", "S"], gauche: ["Gauche", "KeyA", "Q"], droite: ["Droite", "KeyD", "D"], sprinter: ["Sprinter", "ShiftLeft", "Maj"], sauter: ["Sauter", "Space", "Espace"], accroupir: ["S'accroupir", "KeyC", "C"], crier: ["Crier", "KeyV", "V"], voter: ["Voter", "KeyB", "B"],
     interagir: ["Interagir", "KeyE", "E"], boire: ["Boire", "KeyF", "F"], lacher: ["Lâcher", "KeyG", "G"], annuler: ["Annuler", "KeyX", "X"], role: ["Rôle", "Tab", "Tab"], carte: ["Carte", "KeyN", "N", "n"], vue: ["Vue", "KeyP", "P", "p"],
-    menu: ["Menu", "_menu", "M", "m"], hurler: ["Hurlement", "_hurler", "A", "a"], traque: ["Traque", "KeyR", "R"], transformer: ["Se transformer", "KeyT", "T"], emote: ["Emote", "KeyY", "Y"], ecran: ["Plein écran", "KeyL", "L"],
+    menu: ["Menu", "_menu", "M", "m"], hurler: ["Hurlement", "_hurler", "A", "a"], traque: ["Traque", "KeyR", "R"], transformer: ["Se transformer", "KeyT", "T"], emote: ["Emote", "KeyY", "Y"], roue: ["Roue des emotes", "_roue", "Clic molette", "_"], ecran: ["Plein écran", "KeyL", "L"],
   };
   const INTERNES = new Set(Object.values(ACT).map((a) => a[1]));
   const codeN = (c) => c.replace(/^(Shift|Control|Alt)Right$/, "$1Left");
@@ -4004,7 +4010,7 @@ export function mount(container, ctx) {
     } else if (onglet === "raccourcis") {
       const li = (a) => `<p><span>${ACT[a][0]}</span><button data-t="${a}" ${ecoute === a ? 'class="on"' : ""} aria-label="Changer la touche : ${ACT[a][0]}">${ecoute === a ? "…" : touche(a)}</button></p>`, fx = (n, t) => `<p><span>${n}</span><em>${t}</em></p>`;
       c = `<div class="m-tete"><h2>Raccourcis</h2><span style="${touchesMsg && !ecoute ? "color:#ff9c8c" : ""}">${ecoute ? "Appuie sur la nouvelle touche, Échap pour annuler" : esc(touchesMsg) || "Clique sur une touche pour la changer"}</span>${bt("Tout remettre par défaut", "touches0")}</div>
-        <div class="m-t"><div>${["avancer", "reculer", "gauche", "droite", "sprinter", "sauter", "accroupir", "crier", "emote", "voter"].map(li).join("")}</div>
+        <div class="m-t"><div>${["avancer", "reculer", "gauche", "droite", "sprinter", "sauter", "accroupir", "crier", "emote", "roue", "voter"].map(li).join("")}</div>
         <div>${li("interagir")}${fx("Objets", "1 à 4, molette")}${fx("Utiliser", "Clic gauche")}${fx("Fabriquer", "Clic droit")}${["boire", "lacher", "annuler", "role", "carte", "vue"].map(li).join("")}</div>
         <div>${li("menu")}${li("ecran")}${fx("Prêt (salon)", "Entrée")}${fx("Règles (hôte)", "R")}<div class="h-tit">En loup</div>${fx("Griffe", "Clic gauche")}${fx("Coup chargé", "Clic droit 1 s")}${["transformer", "hurler", "traque"].map(li).join("")}</div></div>`;
     } else if (onglet === "audio") {
@@ -4014,6 +4020,8 @@ export function mount(container, ctx) {
         `<div class="m-loup">${icoS("loup", 40, "#FF8A78")}<div><strong>Ta voix de loup</strong>${echoN ? "Parle : tu entends ta voix transformée. Personne d'autre ne l'entend." : "Écoute ce que les villageois entendent la nuit. Mets un casque."}</div><button data-m="echo" style="background:${echoN ? "#c8362a" : "#f0b545"};color:${echoN ? "#fff" : "#1b1404"}">${echoN ? "Arrêter" : "M'écouter"}</button></div>
         <h2>Emote</h2><label class="m-l d"><span>Son lancé avec ${keyT(touche("emote"))}</span><select data-emote>${EMOTES.map((k) => `<option value="${esc(k)}" ${k === monEmote() ? "selected" : ""}>${esc(k.slice(6))}</option>`).join("")}</select></label>
         <div class="m-l d"><span>L'écouter, toi seul l'entends</span><div>${bt("Écouter", "ecouteEmote")}</div></div>
+        <h2>Roue des emotes</h2><p>En jeu, maintiens ${keyT(touche("roue"))}, bouge la souris vers une emote et relâche. Au centre, rien n'est lancé.</p>
+        <div class="m-roue">${maRoue().map((r, i) => `<div><span>${ROUE_FL[i]}</span><select data-roue="${i}" aria-label="Emote ${i + 1} de la roue"><option value="" ${r ? "" : "selected"}>Vide</option>${EMOTES.map((k) => `<option value="${esc(k)}" ${k === r ? "selected" : ""}>${esc(k.slice(6))}</option>`).join("")}</select><button class="m-bt" data-m="ecouteRoue" data-v="${i}">Écouter</button></div>`).join("")}</div>
         <h2>Volumes</h2>${cu("Voix des joueurs", "vol", 0, 300, 5)}${cu("Effets sonores", "sfx", 0, 200, 5)}${cu("Ambiances", "amb", 0, 200, 5)}
         <label class="m-coche"><input type="checkbox" data-c="spk" ${settings.spk !== false ? "checked" : ""}>Haut-parleur au-dessus des joueurs que j'entends</label>`;
       listeMicros();
@@ -4039,6 +4047,7 @@ export function mount(container, ctx) {
     mic: () => enableMic().then(renderMenu), echo: async () => { if (echoN) return echoLoup(false); if (await enableMic()) echoLoup(true); renderMenu(); },
     endgame: () => { retourSalon(); closeMenu(); }, site: () => ctx.backToLobby?.(),
     abandon: () => { elimine(me, { by: "abandon", x: P.x, y: P.y, z: P.z }); closeMenu(); },
+    ecouteRoue: (b) => { const k = maRoue()[+b.dataset.v]; stopEmote(me); if (k) recoitEmote({ by: me, k }); },
     ecouteEmote: () => { if (emotes.has(me)) stopEmote(me); else recoitEmote({ by: me, k: monEmote() }); },
     placer: () => { placement = !placement; ptsMaj(); if (placement) closeMenu(); }, copiePts: () => copiePoints(),
     end0: () => nextPhase(true), plus60: () => ctx.updateData("state", { phaseEnd: Math.max(now(), st.phaseEnd) + 60000 }), pause: () => ctx.updateData("state", { phaseEnd: now() + 1e9 }), day1: () => ctx.updateData("state", { day: (st.day || 1) + 1 }),
@@ -4060,7 +4069,7 @@ export function mount(container, ctx) {
     confirmer = null; menuAct[m]?.(b); renderMenu(); setTimeout(renderMenu, 150);
   });
   on($("lg-menu"), "input", (e) => { const k = e.target.dataset.r; if (!k) return; REGLAGES[k][1](+e.target.value); saveSettings(); e.target.nextElementSibling.textContent = Math.round(+e.target.value) + " %"; });
-  on($("lg-menu"), "change", (e) => { const t = e.target; if (t.dataset.c) { settings[t.dataset.c] = t.checked; saveSettings(); } if ("emote" in t.dataset) { settings.emote = t.value; saveSettings(); stopEmote(me); } if ("mic" in t.dataset) changeMicro(t.value).then(renderMenu); if (t.id !== "lg-dest") t.blur(); });
+  on($("lg-menu"), "change", (e) => { const t = e.target; if (t.dataset.c) { settings[t.dataset.c] = t.checked; saveSettings(); } if ("roue" in t.dataset) { const r = maRoue(); r[+t.dataset.roue] = t.value; settings.roue = r; saveSettings(); stopEmote(me); } if ("emote" in t.dataset) { settings.emote = t.value; saveSettings(); stopEmote(me); } if ("mic" in t.dataset) changeMicro(t.value).then(renderMenu); if (t.id !== "lg-dest") t.blur(); });
   on(document, "fullscreenchange", () => renderMenu());
 
   // ---------------- OBJETS, EXPÉRIENCE ET RÔLES ----------------
@@ -5089,6 +5098,33 @@ export function mount(container, ctx) {
     if (tnow() - emoteT < 0.6) return; emoteT = tnow();
     fxSend(emotes.has(me) ? { t: "emoteStop" } : { t: "emote", k: monEmote() }); // la même touche coupe l'emote en cours
   }
+  // ----- roue : 8 emotes choisies par le joueur ; on maintient le clic molette, on vise, on relâche (au centre : rien) -----
+  const ROUE_DEF = ["Giga chad", "HMMMM", "Suspect", "Boomboclat", "Banjo", "Microwave", "Bye bye...", "Hard mog"].map((n) => "emote_" + n), ROUE_FL = ["↑", "↗", "→", "↘", "↓", "↙", "←", "↖"];
+  const maRoue = () => ROUE_DEF.map((d, i) => { const k = settings.roue && settings.roue[i]; return k === "" || EMOTES.includes(k) ? k : EMOTES.includes(d) ? d : ""; });
+  let roue = null; // { x, y, i } : déplacement de la souris depuis l'ouverture, part visée
+  function roueVue() {
+    show("lg-roue", !!roue); if (!roue) return;
+    const pt = (r, a) => `${(240 + r * Math.sin(a)).toFixed(1)} ${(240 - r * Math.cos(a)).toFixed(1)}`, q = Math.PI / 8;
+    const l = maRoue();
+    H("lg-roue", `<svg viewBox="0 0 480 480">${l.map((k, i) => { const a = i * 2 * q; return `<path class="${roue.i === i && k ? "on" : ""}" d="M${pt(78, a - q)}L${pt(236, a - q)}A236 236 0 0 1 ${pt(236, a + q)}L${pt(78, a + q)}A78 78 0 0 0 ${pt(78, a - q)}Z"/>`; }).join("")}<path d="M${pt(72, 0)}A72 72 0 1 1 ${pt(72, Math.PI)}A72 72 0 1 1 ${pt(72, 0)}Z"/></svg>` +
+      l.map((k, i) => { const [x, y] = pt(166, i * 2 * q).split(" "); return `<div class="${!k ? "vide" : roue.i === i ? "on" : ""}" style="left:${x}px;top:${y}px">${k ? esc(k.slice(6)) : "Vide"}</div>`; }).join("") + `<div class="c">${roue.i < 0 ? "Bouge la souris pour choisir" : "Relâche pour lancer"}</div>`);
+  }
+  function ouvreRoue() {
+    if (roue || !locked || amGhost() || menuOpen || orgueOn || !(inGame() || enSalon())) return;
+    ensureAudio(); roue = { x: 0, y: 0, i: -1 }; roueVue();
+  }
+  function bougeRoue(dx, dy) {
+    roue.x += dx; roue.y += dy; const d = Math.hypot(roue.x, roue.y);
+    if (d > 90) { roue.x *= 90 / d; roue.y *= 90 / d; } // on change de part sans avoir à refaire tout le chemin
+    const i = d < 28 ? -1 : Math.round(Math.atan2(roue.x, -roue.y) / (Math.PI / 4) + 8) % 8;
+    if (i !== roue.i) { roue.i = i; roueVue(); }
+  }
+  async function fermeRoue(lance) {
+    if (!roue) return; const k = lance && roue.i >= 0 ? maRoue()[roue.i] : ""; roue = null; roueVue();
+    if (!k || amGhost()) return;
+    await ensureAudio(); if (tnow() - emoteT < 0.6) return; emoteT = tnow();
+    fxSend({ t: "emote", k }); // remplace l'emote en cours s'il y en a une
+  }
   function stopEmote(id) {
     const e = emotes.get(id); if (!e) return; emotes.delete(id);
     e.src.onended = null; try { e.src.stop(); } catch {} for (const n of [e.src, e.ps, e.lp, e.g, e.pn]) if (n) n.disconnect();
@@ -6003,6 +6039,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
     if (fait("hurler")) wolfHowl();
     if (fait("transformer")) transformer();
     if (fait("emote")) lanceEmote();
+    if (fait("roue")) ouvreRoue();
     if (fait("boire")) drinkPotion();
     if (fait("lacher")) dropCarried();
     if (fait("annuler") && placement) retirePoint();
@@ -6017,8 +6054,8 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
     if ((e.code === "Enter" || e.code === "NumpadEnter") && neuf) { if (enSalon()) { e.preventDefault(); actionPret(); } else if (st.phase === "end" && finT && tnow() - finT > 6.5) { e.preventDefault(); retourSalon(); } }
     if (e.code === "Escape") { if (potMenu) closePotMenu(); if (panneau) { panneau = null; vue = 0; } voteOpen = false; }
   });
-  on(window, "keyup", (e) => { if (orgueOn) orgueLache(e.code); const L = tenues[e.code] || actionsDe(e); delete tenues[e.code]; for (const a of L) keys[ACT[a][1]] = false; if (!INTERNES.has(codeN(e.code))) keys[e.code] = false; if (L.includes("crier")) cry = false; if (L.includes("interagir")) eKeyUp(); });
-  on(window, "blur", () => { for (const k in keys) keys[k] = false; cry = false; charging = 0; if (orgueOn) orgueToutLache(); });
+  on(window, "keyup", (e) => { if (orgueOn) orgueLache(e.code); const L = tenues[e.code] || actionsDe(e); delete tenues[e.code]; for (const a of L) keys[ACT[a][1]] = false; if (!INTERNES.has(codeN(e.code))) keys[e.code] = false; if (L.includes("roue")) fermeRoue(true); if (L.includes("crier")) cry = false; if (L.includes("interagir")) eKeyUp(); });
+  on(window, "blur", () => { fermeRoue(false); for (const k in keys) keys[k] = false; cry = false; charging = 0; if (orgueOn) orgueToutLache(); });
   on(gl, "click", async () => {
     if (sourisLibre()) return; // un panneau est ouvert : la souris reste libre
     await ensureAudio();
@@ -6027,6 +6064,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
   });
   on(document, "pointerlockchange", () => {
     locked = document.pointerLockElement === gl;
+    if (!locked) fermeRoue(false);
     if (!locked && orgueOn) orgueLeve(); // Échap
     if (!locked && potMenu) closePotMenu(); // Échap ferme le menu de la marmite sans rien dépenser
     // le menu ne s'ouvre qu'avec M (Échap libère seulement la souris, sans conflit avec la page)
@@ -6039,6 +6077,10 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
     if (e.button === 2 && canAttack()) charging = 0.0001;
     else if (e.button === 2 && !amWolfForm()) { if (potMenu) closePotMenu(); else objCraft(); } // clic droit : fabriquer avec l'objet en main
   });
+  // clic molette : mousedown et mouseup, car pointerdown ne part pas si un autre bouton est déjà enfoncé
+  on(gl, "mousedown", (e) => { if (e.button === 1) { e.preventDefault(); ouvreRoue(); } });
+  on(window, "mouseup", (e) => { if (e.button === 1) fermeRoue(true); });
+  on(gl, "auxclick", (e) => { if (e.button === 1) e.preventDefault(); });
   on(gl, "contextmenu", (e) => e.preventDefault());
   on(window, "pointerup", (e) => {
     dragLook = null;
@@ -6049,6 +6091,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
     if (locked) { dx = e.movementX; dy = e.movementY; }
     else if (dragLook) { dx = e.clientX - dragLook[0]; dy = e.clientY - dragLook[1]; dragLook = [e.clientX, e.clientY]; }
     else return;
+    if (roue) return bougeRoue(dx, dy); // la caméra ne bouge pas pendant le choix
     P.yaw -= dx * 0.0024 * settings.sens; P.pitch = clamp(P.pitch - dy * 0.0024 * settings.sens, -1.5, 1.5);
   });
 
@@ -6132,7 +6175,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
     applyLook();
     renderOthers(dt);
     updateVoices();
-    cacheTick(dt); emoteTick(); stressTick(); petTick(); orgueTick(); fumeeTick(dt);
+    cacheTick(dt); if (roue && (amGhost() || !(inGame() || enSalon()))) fermeRoue(false); emoteTick(); stressTick(); petTick(); orgueTick(); fumeeTick(dt);
     renderHud(dt);
     const cinematic = st && ["dawn", "dusk"].includes(st.phase) && inGame();
     if (cinematic) { cam.position.lerp(overview, Math.min(1, dt * 2)); cam.lookAt(0, 0, -20); }
@@ -6147,7 +6190,7 @@ fumigene: [P('M11 14h10v14H11z', '#5F6B4A'), P('M11 17h10v4H11z', '#E8E4D8'), P(
   raf = requestAnimationFrame(loop);
   renderOverlay(true);
   if (ctx.debug) window.__lgI = { isDead, genLoot, get loot() { return loot; }, inv, fxL, interaction, itemPos, eKeyDown, selectSlot, useSelected, objCraft, cancelCraft, drinkPotion, dropCarried, deposit, startGame, rayFree, shoot, get myXp() { return myXp; }, setXp, get itS() { return itS; }, get drS() { return drS; }, get ocS() { return ocS; }, get trapS() { return trapS; }, get craft() { return craft; }, get potMenu() { return potMenu; } };
-  if (ctx.debug) window.__lg = { TROUS, PASSAGES, sortieTrou, prendrePassage, passageProche, dansGriffes, rayFree, land, fxL, CACHES, oeilCache, cacheVisee, entreCache, sortCache, get cache() { return cache; }, ailleursRole, quartDe, LABY, DEDANS, ailleurs, insideSolid, peers, updateVoices, camShake: () => camShake, genLoot, mesPts, V3: THREE.Vector3, BATS, batSol, others, sim(ks, sec, yaw) { if (yaw != null) P.yaw = yaw; for (const k of ks) keys[k] = true; for (let i = 0; i < sec * 60; i++) { step(1 / 60); } for (const k of ks) keys[k] = false; return [+P.x.toFixed(2), +P.y.toFixed(2), +P.z.toFixed(2), P.ground, P.climb]; }, HB, R, scene, W, MINE, groundAt, solids, toLoc, ladders, cam, collide, applyLook, get lookKey() { return lookKey; }, P, peers, others, doors, openMenu, toggleDoor, get settings() { return settings; }, quickAttack, chargedAttack, teleport, get st() { return st; }, get dead() { return deadData; }, get actx() { return actx; } };
+  if (ctx.debug) window.__lg = { get roue() { return roue; }, maRoue, TROUS, PASSAGES, sortieTrou, prendrePassage, passageProche, dansGriffes, rayFree, land, fxL, CACHES, oeilCache, cacheVisee, entreCache, sortCache, get cache() { return cache; }, ailleursRole, quartDe, LABY, DEDANS, ailleurs, insideSolid, peers, updateVoices, camShake: () => camShake, genLoot, mesPts, V3: THREE.Vector3, BATS, batSol, others, sim(ks, sec, yaw) { if (yaw != null) P.yaw = yaw; for (const k of ks) keys[k] = true; for (let i = 0; i < sec * 60; i++) { step(1 / 60); } for (const k of ks) keys[k] = false; return [+P.x.toFixed(2), +P.y.toFixed(2), +P.z.toFixed(2), P.ground, P.climb]; }, HB, R, scene, W, MINE, groundAt, solids, toLoc, ladders, cam, collide, applyLook, get lookKey() { return lookKey; }, P, peers, others, doors, openMenu, toggleDoor, get settings() { return settings; }, quickAttack, chargedAttack, teleport, get st() { return st; }, get dead() { return deadData; }, get actx() { return actx; } };
   on(card, "click", () => { ensureAudio(); });
 
   activeCleanup = () => {
