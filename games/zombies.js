@@ -41,6 +41,22 @@ import { createPerkConsumableRig } from "../zombies/perk_anim.js";
 
 let activeCleanup = null;
 
+function safeNum(v, fallback = 0) {
+  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+}
+function safeFire(promise) {
+  if (promise && typeof promise.catch === "function") promise.catch(() => {});
+}
+function pruneSet(set, maxSize = 600) {
+  if (set.size <= maxSize) return;
+  const toDelete = set.size - Math.floor(maxSize * 0.5);
+  let i = 0;
+  for (const k of set) {
+    set.delete(k);
+    if (++i >= toDelete) break;
+  }
+}
+
 function isMeshVisibleInTree(obj) {
   let cur = obj;
   while (cur) {
@@ -211,7 +227,8 @@ export function mount(container, ctx) {
       lastFireAt: 0, reloadUntil: 0, reloadDur: 1000, gunRecoil: 0, flashUntil: 0,
       kickPitch: 0, camShakeUntil: 0, camShakeAmt: 0,
       knifeProg: 0, lastKnifeAt: 0,
-      lastNetSync: 0, lastTracerNetAt: 0, lastHostSimSync: 0, lastGcAt: 0,
+      lastNetSync: 0, lastStatsSyncAt: 0, statsDirty: false,
+      lastTracerNetAt: 0, lastHostSimSync: 0, lastGcAt: 0,
       isRepairingNow: false,
       matchStatsRecorded: false,
       rematchAt: 0, rematchMapId: null, rematchDiffId: null, rematchFired: false,
@@ -220,6 +237,7 @@ export function mount(container, ctx) {
       keys: {},
       barricadeCounts: { bar_1: 5, bar_2: 5, bar_3: 5, bar_4: 5, bar_5: 5, bar_6: 5 },
       seenOpenedDoors: new Set(Object.keys(initialState.unlockedDoors || {})),
+      pendingHitDeletes: new Set(),
       remoteMeshes: new Map(),
       zombieMeshes: new Map(),
       dropMeshes: new Map(),
@@ -286,9 +304,9 @@ export function mount(container, ctx) {
       navNodeById: new Map(builtMap.navNodes.map((n) => [n.id, n]))
     });
 
-    const startX = myInit.x ?? fallbackSpawn.x;
-    const startZ = myInit.z ?? fallbackSpawn.z;
-    const startY = Math.max(myInit.y ?? fallbackSpawn.y ?? 0, getTerrainY(startX, startZ));
+    const startX = safeNum(myInit.x, fallbackSpawn.x);
+    const startZ = safeNum(myInit.z, fallbackSpawn.z);
+    const startY = Math.max(safeNum(myInit.y, fallbackSpawn.y), getTerrainY(startX, startZ));
     G.pos.set(startX, startY, startZ);
 
     // Raycast léger pour le laser tactique 1re personne
@@ -321,43 +339,61 @@ export function mount(container, ctx) {
       else if (dist < 5.5) G.triggerCamShake(0.014, 150);
     };
 
-    G.syncMyStats = () => {
+    // Throttle anti-flood sur les stats joueur (max 1 écriture / 220 ms sauf achat/mort/réa)
+    G.syncMyStats = (force = false) => {
       if (isUnmounted || !amInRoster) return;
-      ctx.updateData(`stats/${ctx.myId}`, {
-        points: Math.round(G.myPoints), kills: G.myKills, downs: G.myDowns, revives: G.myRevives
-      });
+      const now = performance.now();
+      if (!force && now - G.lastStatsSyncAt < 220) {
+        G.statsDirty = true;
+        return;
+      }
+      G.lastStatsSyncAt = now;
+      G.statsDirty = false;
+      safeFire(ctx.updateData(`stats/${ctx.myId}`, {
+        points: Math.max(0, Math.round(safeNum(G.myPoints, 0))),
+        kills: Math.max(0, Math.round(safeNum(G.myKills, 0))),
+        downs: Math.max(0, Math.round(safeNum(G.myDowns, 0))),
+        revives: Math.max(0, Math.round(safeNum(G.myRevives, 0)))
+      }));
     };
 
     G.addPoints = (amount) => {
       const mult = (latestState?.doubleUntil || 0) > Date.now() ? 2 : 1;
-      G.myPoints += Math.round(amount * mult);
-      G.syncMyStats();
+      G.myPoints += Math.round(safeNum(amount, 0) * mult);
+      G.syncMyStats(false);
     };
 
     G.spendPoints = (cost) => {
       if (G.myPoints < cost) { hud.showToast(`❌ Pas assez de points (${cost} pts requis)`, "#ef4444"); return false; }
       G.myPoints -= cost;
-      G.syncMyStats();
+      G.syncMyStats(true);
       return true;
     };
 
     G.syncMyPose = (force = false) => {
       if (isUnmounted || !amInRoster || G.matchEnded) return;
       const now = performance.now();
-      if (!force && now - G.lastNetSync < 85) return;
+      if (!force && now - G.lastNetSync < 95) return;
       G.lastNetSync = now;
       const s = G.curSlot();
       const heldId = G.myStatus === "down" ? "m1911" : s.id;
       const heldPap = G.myStatus === "down" ? 0 : normalizePapLevel(s.pap);
-      ctx.updateData(`playersState/${ctx.myId}`, {
-        x: Math.round(G.pos.x * 100) / 100,
-        y: Math.round(G.pos.y * 100) / 100,
-        z: Math.round(G.pos.z * 100) / 100,
-        yaw: Math.round(G.yaw * 1000) / 1000,
+      const px = safeNum(G.pos.x, fallbackSpawn.x);
+      const pz = safeNum(G.pos.z, fallbackSpawn.z);
+      const py = safeNum(G.pos.y, getTerrainY(px, pz));
+      safeFire(ctx.updateData(`playersState/${ctx.myId}`, {
+        x: Math.round(px * 100) / 100,
+        y: Math.round(py * 100) / 100,
+        z: Math.round(pz * 100) / 100,
+        yaw: Math.round(safeNum(G.yaw, 0) * 1000) / 1000,
         wId: heldId,
         pap: heldPap,
-        hp: Math.round(G.myHp), maxHp: G.myMaxHp, status: G.myStatus, downAt: G.downAt, ts: Date.now()
-      });
+        hp: Math.max(0, Math.round(safeNum(G.myHp, 0))),
+        maxHp: Math.max(100, Math.round(safeNum(G.myMaxHp, 100))),
+        status: G.myStatus,
+        downAt: G.downAt || 0,
+        ts: Date.now()
+      }));
     };
 
     function takeZombieHit(dmg) {
@@ -370,7 +406,7 @@ export function mount(container, ctx) {
       if (G.myHp <= 0) {
         G.myStatus = "down"; G.downAt = now; G.myDowns++; G.isAiming = false;
         perkAnim.cancel();
-        G.syncMyStats();
+        G.syncMyStats(true);
         const solo = Object.keys(latestState?.roster || {}).length <= 1;
         hud.showToast(
           solo && G.perks.revive
@@ -407,7 +443,7 @@ export function mount(container, ctx) {
     const seenRevives = new Set();
     const seenHeals = new Set();
 
-    // --- SYNCHRO FIREBASE ---
+    // --- SYNCHRO FIREBASE (PROTÉGÉE CONTRE LES EXCEPTIONS) ---
     function handleStateUpdate(st) {
       if (isUnmounted || !st) return;
 
@@ -449,7 +485,7 @@ export function mount(container, ctx) {
           const sp = G.playerSpawns?.[0] || fallbackSpawn;
           G.pos.set(sp.x, getTerrainY(sp.x, sp.z), sp.z);
           G.myPoints = Math.max(G.myPoints, diffCfg.startPoints);
-          hud.updateWeaponUI(); hud.updateHpPerksUI(); G.syncMyPose(true); G.syncMyStats();
+          hud.updateWeaponUI(); hud.updateHpPerksUI(); G.syncMyPose(true); G.syncMyStats(true);
         }
       }
 
@@ -470,12 +506,14 @@ export function mount(container, ctx) {
         hud.triggerScreenFlash("nuke");
         G.triggerCamShake(0.065, 900);
         const np = st.nukePos
-          ? new THREE.Vector3(st.nukePos.x, st.nukePos.y ?? getTerrainY(st.nukePos.x, st.nukePos.z), st.nukePos.z)
+          ? new THREE.Vector3(safeNum(st.nukePos.x, G.pos.x), safeNum(st.nukePos.y, getTerrainY(safeNum(st.nukePos.x, G.pos.x), safeNum(st.nukePos.z, G.pos.z))), safeNum(st.nukePos.z, G.pos.z))
           : G.pos.clone();
         vfx.spawnNukeShockwave(np);
         const hasBoss = [...G.zombieMeshes.values()].some((zm) => zm.visible && zm.userData.isBoss);
         hud.showToast(hasBoss ? "☢️ KABOOOOOM ! +400 PTS (Les Boss résistent !)" : "☢️ KABOOOOOM ! +400 PTS !", "#4ade80");
         G.addPoints(400);
+        // Exécution Nuke 100 % locale sur l'hôte (zéro flood réseau de zHits !)
+        if (ctx.isHost()) horde.handleNukeOnHost();
       }
 
       const buffSec = Math.round(diffCfg.buffDurationMs / 1000);
@@ -520,10 +558,10 @@ export function mount(container, ctx) {
       Object.entries(st.roster || {}).forEach(([pid, info]) => {
         if (pid === ctx.myId) return;
         const ps = pStates[pid];
-        const show = Boolean(connected[pid] && ps && ps.status !== "dead");
+        const show = Boolean(connected[pid] && ps && ps.status !== "dead" && Number.isFinite(ps.x) && Number.isFinite(ps.z));
         if (!show) { if (G.remoteMeshes.has(pid)) G.remoteMeshes.get(pid).visible = false; return; }
         let rm = G.remoteMeshes.get(pid);
-        const py = ps.y ?? getTerrainY(ps.x, ps.z);
+        const py = Number.isFinite(ps.y) ? ps.y : getTerrainY(ps.x, ps.z);
         if (!rm) {
           rm = createRemotePlayerMesh(info);
           rm.position.set(ps.x, py, ps.z);
@@ -531,7 +569,7 @@ export function mount(container, ctx) {
         }
         rm.visible = true;
         rm.userData.targetPos.set(ps.x, py + (ps.status === "down" ? -0.65 : 0), ps.z);
-        rm.userData.targetYaw = ps.yaw || 0;
+        rm.userData.targetYaw = safeNum(ps.yaw, 0);
         rm.userData.status = ps.status;
         rm.userData.helpTag.visible = ps.status === "down";
         setRemotePlayerWeapon(
@@ -542,7 +580,7 @@ export function mount(container, ctx) {
       });
 
       Object.values(st.revives || {}).forEach((rv) => {
-        if (seenRevives.has(rv.id)) return;
+        if (!rv || seenRevives.has(rv.id)) return;
         seenRevives.add(rv.id);
         if (rv.toId === ctx.myId && G.myStatus === "down" && Date.now() - (rv.ts || 0) < 8000) {
           G.myStatus = "alive"; G.myHp = G.myMaxHp; G.invulnUntil = Date.now() + 2500;
@@ -551,9 +589,10 @@ export function mount(container, ctx) {
           hud.showToast(`💙 Réanimé par ${rv.fromName} !`, "#38bdf8");
         }
       });
+      pruneSet(seenRevives, 200);
 
       Object.values(st.heals || {}).forEach((hl) => {
-        if (seenHeals.has(hl.id)) return;
+        if (!hl || seenHeals.has(hl.id)) return;
         seenHeals.add(hl.id);
         if (hl.toId === ctx.myId && Date.now() - (hl.ts || 0) < 5000) {
           if (G.myStatus === "alive") {
@@ -570,6 +609,7 @@ export function mount(container, ctx) {
           }
         }
       });
+      pruneSet(seenHeals, 200);
 
       if (!ctx.isHost()) {
         const zMap = st.zombies || {};
@@ -583,10 +623,11 @@ export function mount(container, ctx) {
           }
         }
         for (const [zid, z] of Object.entries(zMap)) {
+          if (!z || !Number.isFinite(z.x) || !Number.isFinite(z.z)) continue;
           let zm = G.zombieMeshes.get(zid);
           const kind = z.k === "s" ? "sprinter" : (z.k === "l" ? "slow" : "normal");
           const isB = Boolean(z.b || z.isBoss);
-          const zy = z.y ?? getTerrainY(z.x, z.z);
+          const zy = Number.isFinite(z.y) ? z.y : getTerrainY(z.x, z.z);
           if (!zm) {
             zm = createStyledZombieMesh({
               isBoss: isB, mapId: mapCfg.zombieTheme || "bunker", variant: z.v || 0, kind
@@ -596,25 +637,36 @@ export function mount(container, ctx) {
           }
           zm.visible = true;
           zm.userData.targetPos.set(z.x, zy, z.z);
-          zm.userData.targetYaw = z.yaw || 0;
+          zm.userData.targetYaw = safeNum(z.yaw, 0);
           zm.userData.state = z.st || "walk";
           zm.userData.frozen = Boolean(z.f || z.frozen);
           if (isB) { zm.userData.hp = z.hp ?? zm.userData.hp ?? 1; zm.userData.maxHp = z.mhp ?? zm.userData.maxHp ?? 1; }
         }
       }
 
+      // Traitement des zHits batchés côté hôte (purgés dans le patch 160 ms -> 0 ping-pong !)
       if (ctx.isHost() && st.phase === "playing" && st.zHits) {
-        const cleanupHits = {};
-        let hasCleanup = false;
         Object.entries(st.zHits).forEach(([hk, h]) => {
           if (!h) return;
-          cleanupHits[`zHits/${hk}`] = null;
-          hasCleanup = true;
-          if (seenZHits.has(h.id)) return;
-          seenZHits.add(h.id);
-          horde.applyZombieDamageOnHost(h.zId, h.fromId, h.dmg, h.headshot, h.special, h.px, h.pz, Boolean(h.insta));
+          G.pendingHitDeletes.add(hk);
+          const dedupKey = h.id || hk;
+          if (seenZHits.has(dedupKey)) return;
+          seenZHits.add(dedupKey);
+
+          if (Array.isArray(h.hits)) {
+            const fromId = h.fromId;
+            h.hits.forEach((item) => {
+              if (!item || !item.zId) return;
+              horde.applyZombieDamageOnHost(
+                item.zId, fromId, item.dmg, Boolean(item.h), item.sp || null,
+                item.px ?? null, item.pz ?? null, Boolean(item.i)
+              );
+            });
+          } else if (h.zId) {
+            horde.applyZombieDamageOnHost(h.zId, h.fromId, h.dmg, h.headshot, h.special, h.px, h.pz, Boolean(h.insta));
+          }
         });
-        if (hasCleanup) ctx.updateData("", cleanupHits);
+        pruneSet(seenZHits, 700);
       } else if (!ctx.isHost() && st.stats?.[ctx.myId]) {
         const remoteSt = st.stats[ctx.myId];
         if ((remoteSt.kills || 0) > G.myKills) {
@@ -630,10 +682,10 @@ export function mount(container, ctx) {
         if (!dIds.has(did)) { scene.remove(dm); G.dropMeshes.delete(did); }
       }
       for (const [did, d] of Object.entries(dropsData)) {
-        if (Date.now() > (d.exp || 0)) continue;
+        if (!d || Date.now() > (d.exp || 0) || !Number.isFinite(d.x) || !Number.isFinite(d.z)) continue;
         if (!G.dropMeshes.has(did)) {
           const meta = DROP_META[d.type] || DROP_META.maxammo;
-          const dy = typeof d.y === "number" ? d.y : getTerrainY(d.x, d.z);
+          const dy = Number.isFinite(d.y) ? d.y : getTerrainY(d.x, d.z);
           const g = createPowerupDropMesh(d.type, meta);
           const sp = createLabelSprite(meta.label, meta.color);
           sp.position.y = 1.22;
@@ -645,12 +697,16 @@ export function mount(container, ctx) {
         }
       }
 
+      // Rendu des tracers distants (plafonné à 8 par frame pour garder 60 FPS en manche 20+)
+      let tracersSpawnedThisTick = 0;
       Object.values(st.tracers || {}).forEach((t) => {
-        if (seenTracers.has(t.id) || t.fromId === ctx.myId) return;
+        if (!t || seenTracers.has(t.id) || t.fromId === ctx.myId) return;
         seenTracers.add(t.id);
-        if (Date.now() - (t.ts || 0) < 1800) {
-          const startPt = new THREE.Vector3(t.x1, t.y1, t.z1);
-          const endPt = new THREE.Vector3(t.x2, t.y2, t.z2);
+        if (tracersSpawnedThisTick >= 8) return;
+        if (Date.now() - (t.ts || 0) < 1600 && Number.isFinite(t.x1) && Number.isFinite(t.x2)) {
+          tracersSpawnedThisTick++;
+          const startPt = new THREE.Vector3(t.x1, safeNum(t.y1), safeNum(t.z1));
+          const endPt = new THREE.Vector3(t.x2, safeNum(t.y2), safeNum(t.z2));
           const papLvl = normalizePapLevel(t.pap);
 
           if (t.turret) {
@@ -670,7 +726,7 @@ export function mount(container, ctx) {
 
           vfx.spawnRemoteShotFX(startPt, endPt, wDef, papLvl);
           if ((t.pel || 1) > 1) {
-            for (let k = 1; k < Math.min(5, t.pel); k++) {
+            for (let k = 1; k < Math.min(4, t.pel); k++) {
               const jitterEnd = endPt.clone().add(new THREE.Vector3(
                 (Math.random() - 0.5) * 1.3, (Math.random() - 0.5) * 1.0, (Math.random() - 0.5) * 1.3
               ));
@@ -695,6 +751,7 @@ export function mount(container, ctx) {
           if (rm) rm.userData.shootKick = 1.0;
         }
       });
+      pruneSet(seenTracers, 600);
 
       hud.updateScoreboard(st);
 
@@ -767,16 +824,16 @@ export function mount(container, ctx) {
     const triggerCountdownRematch = () => {
       if (isUnmounted || !ctx.isHost() || G.rematchAt > 0) return;
       horde.saveCurrentRecord(true);
-      ctx.updateData("", {
+      safeFire(ctx.updateData("", {
         rematchAt: serverNow() + 3100,
         rematchMapId: mapCfg.id,
         rematchDiffId: diffCfg.id
-      });
+      }));
     };
     const goSetup = () => {
       if (isUnmounted || !ctx.isHost()) return;
       horde.saveCurrentRecord(true);
-      ctx.updateData("", { phase: "setup", rematchAt: 0 });
+      safeFire(ctx.updateData("", { phase: "setup", rematchAt: 0 }));
     };
 
     hud.els.playBtn.addEventListener("click", requestLock);
@@ -812,7 +869,7 @@ export function mount(container, ctx) {
     function animate(now) {
       if (isUnmounted) return;
       rafId = requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - prevT) / 1000);
+      const dt = Math.min(0.05, Math.max(0.001, (now - prevT) / 1000));
       prevT = now;
       const nowDate = Date.now();
       const srvNow = serverNow();
@@ -822,7 +879,9 @@ export function mount(container, ctx) {
         G.hostZombies.clear();
       }
 
-      G.animatedProps.forEach((fn) => fn(dt));
+      if (G.statsDirty) G.syncMyStats(false);
+
+      G.animatedProps.forEach((fn) => { try { fn(dt); } catch {} });
 
       for (const [gid, gm] of G.gadgetMeshes.entries()) {
         const gd = G.activeGadgets.get(gid);
@@ -969,9 +1028,9 @@ export function mount(container, ctx) {
             hud.els.hudProgFill.style.width = `${Math.min(100, (reviveHoldTime / req) * 100)}%`;
             if (reviveHoldTime >= req) {
               reviveHoldTime = 0; reviveTargetId = null;
-              G.myRevives++; G.addPoints(250); fx.perkDrink("revive");
+              G.myRevives++; G.addPoints(250); G.syncMyStats(true); fx.perkDrink("revive");
               const rid = `rv_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-              ctx.setData(`revives/${rid}`, { id: rid, toId: near.pid, fromId: ctx.myId, fromName: ctx.myPseudo, ts: Date.now() });
+              safeFire(ctx.setData(`revives/${rid}`, { id: rid, toId: near.pid, fromId: ctx.myId, fromName: ctx.myPseudo, ts: Date.now() }));
               hud.showToast(`💙 ${near.name} réanimé (+250 pts) !`, "#38bdf8");
             }
           } else { reviveHoldTime = 0; hud.els.hudProgFill.style.width = "0%"; }
@@ -991,7 +1050,7 @@ export function mount(container, ctx) {
               const nextP = Math.min(5, (G.barricadeCounts[near.id] ?? 0) + 1);
               G.barricadeCounts[near.id] = nextP;
               G.barricadeObjects.get(near.id)?.setPlanks(nextP);
-              ctx.setData(`barricades/${near.id}`, nextP);
+              safeFire(ctx.setData(`barricades/${near.id}`, nextP));
               fx.repairPlank();
               if (G.repairPtsThisWave < MAX_REPAIR_PTS_PER_WAVE) { G.repairPtsThisWave += 10; G.addPoints(10); }
             }
@@ -1111,36 +1170,34 @@ export function mount(container, ctx) {
           const d = dm.userData.drop;
           const dropPt = dm.position.clone();
           scene.remove(dm); G.dropMeshes.delete(did);
-          ctx.setData(`drops/${did}`, null);
+          safeFire(ctx.setData(`drops/${did}`, null));
 
           if (d.type === "maxammo") {
             vfx.spawnSparkleBurst(dropPt, 0xfacc15, 22);
-            ctx.updateData("", { maxAmmoPulse: Date.now() });
+            safeFire(ctx.updateData("", { maxAmmoPulse: Date.now() }));
           } else if (d.type === "insta") {
             vfx.spawnSparkleBurst(dropPt, 0xef4444, 24);
-            ctx.updateData("", { instaUntil: Date.now() + diffCfg.buffDurationMs });
+            safeFire(ctx.updateData("", { instaUntil: Date.now() + diffCfg.buffDurationMs }));
           } else if (d.type === "double") {
             vfx.spawnSparkleBurst(dropPt, 0x38bdf8, 24);
-            ctx.updateData("", { doubleUntil: Date.now() + diffCfg.buffDurationMs });
+            safeFire(ctx.updateData("", { doubleUntil: Date.now() + diffCfg.buffDurationMs }));
           } else if (d.type === "nuke") {
             vfx.spawnSparkleBurst(dropPt, 0x4ade80, 26);
-            ctx.updateData("", {
+            // Déclenche nukePulse : l'hôte exécute la destruction locale (zéro rafale de zHits !)
+            safeFire(ctx.updateData("", {
               nukePulse: Date.now(),
               nukePos: { x: Math.round(dropPt.x * 10) / 10, y: Math.round(dropPt.y * 10) / 10, z: Math.round(dropPt.z * 10) / 10 }
-            });
-            for (const [zid, zm] of G.zombieMeshes.entries()) {
-              if (zm.userData.isBoss) continue;
-              horde.sendZombieDamage(zid, 99999, false, "nuke");
-            }
+            }));
           }
         }
       }
 
-      combat.hostTickGadgets(nowDate, dt);
-      combat.updateTurretsVisuals(nowDate, dt);
-      mysteryBox.update(dt, srvNow);
-      mysteryBox.hostTick(srvNow);
-      horde.hostTickZombies(now, dt);
+      // Boucles critiques isolées : une erreur ponctuelle ne peut plus geler la partie
+      try { combat.hostTickGadgets(nowDate, dt); } catch (e) { console.warn("[zm] hostTickGadgets:", e); }
+      try { combat.updateTurretsVisuals(nowDate, dt); } catch (e) { console.warn("[zm] updateTurretsVisuals:", e); }
+      try { mysteryBox.update(dt, srvNow); mysteryBox.hostTick(srvNow); } catch (e) { console.warn("[zm] mysteryBox:", e); }
+      try { horde.flushPendingHits(now); } catch (e) { console.warn("[zm] flushPendingHits:", e); }
+      try { horde.hostTickZombies(now, dt); } catch (e) { console.warn("[zm] hostTickZombies:", e); }
 
       if (!G.matchEnded && now >= nextZombieGroanAt && G.zombieMeshes.size > 0) {
         let closestZm = null, closestD = 26;
@@ -1225,11 +1282,13 @@ export function mount(container, ctx) {
 
     hud.updateWeaponUI();
     hud.updateHpPerksUI();
-    handleStateUpdate(initialState);
+    try { handleStateUpdate(initialState); } catch (e) { console.warn("[zm] initState:", e); }
     rafId = requestAnimationFrame(animate);
 
     engine = {
-      onStateUpdate: handleStateUpdate,
+      onStateUpdate(st) {
+        try { handleStateUpdate(st); } catch (e) { console.warn("[zm] onStateUpdate:", e); }
+      },
       destroy() {
         try { if (!isUnmounted) combat.clearMyDeployedTurret(); } catch {}
         try { horde.saveCurrentRecord(true); } catch {}
@@ -1276,10 +1335,10 @@ export function mount(container, ctx) {
       },
       onToggleFullscreen: toggleFullscreen,
       onSelectRecordTab: (tab) => { recordTabDiff = tab; renderSetup(); },
-      onSelectMap: (mapId) => ctx.updateData("", { lobbyMap: mapId }),
+      onSelectMap: (mapId) => safeFire(ctx.updateData("", { lobbyMap: mapId })),
       onSelectDiff: (diffId) => {
         recordTabDiff = diffId;
-        ctx.updateData("", { lobbyDiff: diffId });
+        safeFire(ctx.updateData("", { lobbyDiff: diffId }));
       },
       onLaunch: (mapId, diffId) => startMatch(mapId, diffId)
     });
